@@ -152,6 +152,8 @@ also covers loopback TLS, cookies, corrections and recovery while serving.
 
 Run `npm run bench:small` before sizing a deployment. The first fixture measures
 seven warm reviews over 100 projects and 36,500 synthetic SQLite runs.
+It also compares the scheduler's indexed registry lookups against the
+calendar-aware scan and checks the selected runs for exact equality.
 The second creates 100 temporary installations, each with 65 daily observations
 and the same project ID. It checks access with the wrong credential and the
 correct credential at up to eight in-flight pairs, then separately measures

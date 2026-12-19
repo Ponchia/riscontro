@@ -89,6 +89,11 @@ try {
     3,
   );
   assert.equal((await store.observations('source', window)).length, 1);
+  assert.deepEqual(
+    await store.schedulingHeads([{ resource: config.resources[0]!, group: 'views' }]),
+    await store.regularRunHeads(),
+    'indexed D1 lookup must select the same corrected run on a timestamp tie',
+  );
   const health = await doctor(config, store, { TEST_TOKEN: 'synthetic' }, now);
   assert.equal(health.resources.find((r) => r.group === 'views')?.observedThrough, '2026-10-12');
   assert.ok(

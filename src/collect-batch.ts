@@ -35,7 +35,7 @@ async function nextJob(dir: string, id: string, budget: Budget, now: Date) {
         (resource.provider !== 'github' || group === 'repository' || group === 'releases'),
     );
     if (!eligible.length) return 'excluded';
-    const heads = await store.regularRunHeads();
+    const heads = await store.schedulingHeads(eligible);
     const due = dueJobs(eligible, heads, now);
     if (!due.length) {
       if (

@@ -143,7 +143,7 @@ export async function sync(
     // Regular source-date-qualified heads keep old backfills from postponing
     // fresh collection while honoring longer resource or group intervals and
     // any stored provider wait.
-    const heads = await store.regularRunHeads();
+    const heads = await store.schedulingHeads(selected);
     if (options.incrementalNpm)
       for (const run of heads.successful)
         if (run.group === 'downloads') npmHeads.set(run.resourceId, run.to);

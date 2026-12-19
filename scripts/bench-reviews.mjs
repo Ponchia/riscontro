@@ -72,6 +72,21 @@ for (let i = 0; i < 7; i++) {
   assert.equal(hash(result), fingerprint);
 }
 const median = (values) => Math.round(values.sort((a, b) => a - b)[3] * 10) / 10;
+const selected = config.resources.map((resource) => ({ resource, group: 'downloads' }));
+const allHeads = await store.regularRunHeads();
+assert.equal(allHeads.successful.length, projects);
+const scan = [],
+  indexed = [];
+for (let i = 0; i < 7; i++) {
+  for (const times of i % 2 ? [scan, indexed] : [indexed, scan]) {
+    const start = performance.now();
+    const result = await (times === scan
+      ? store.regularRunHeads()
+      : store.schedulingHeads(selected));
+    times.push(performance.now() - start);
+    assert.deepEqual(result, allHeads);
+  }
+}
 console.log(
   JSON.stringify({
     projects,
@@ -80,6 +95,8 @@ console.log(
     trips,
     medianMs: median(elapsed),
     medianCpuMs: median(cpu),
+    schedulerScanMs: median(scan),
+    schedulerIndexedMs: median(indexed),
     peakProcessMiB: Math.round(process.resourceUsage().maxRSS / 1024),
     fingerprint,
   }),

@@ -63,6 +63,10 @@ test('sparse imports preserve prior publications, retries, provider failures, sc
   assert.equal((await store.runHeads()).successful.length, 0);
   assert.equal((await store.regularRunHeads()).latest[0]?.id, failed);
   assert.deepEqual(
+    await store.schedulingHeads([{ resource: config.resources[0]!, group: 'downloads' }]),
+    await store.regularRunHeads(),
+  );
+  assert.deepEqual(
     await store.earliestPublished([{ resourceId: 'source', group: 'downloads' }]),
     [],
   );
