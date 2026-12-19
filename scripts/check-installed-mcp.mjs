@@ -172,6 +172,32 @@ export async function checkMcp(dir, installed) {
   assert.deepEqual(local.args.slice(1), ['mcp', '--db', db]);
   await session(local.command, local.args);
   const channel = JSON.parse(run('channels', 'bronto-ui', '--db', db, '--json'));
+  assert.ok(!('comparisonWindow' in channel));
+  const compared = JSON.parse(
+    run(
+      'channels',
+      'bronto-ui',
+      '--db',
+      db,
+      '--days',
+      '7',
+      '--to',
+      channel.window.to,
+      '--compare',
+      '--json',
+    ),
+  );
+  assert.equal(compared.asOf, channel.window.to);
+  const downloads = compared.distribution.find((item) => item.metric === 'npm.downloads');
+  assert.deepEqual(downloads.comparison.baselinePeriod, compared.comparisonWindow);
+  assert.equal(downloads.comparison.kind, 'period_change');
+  assert.equal(
+    downloads.comparison.absoluteChange,
+    downloads.value - downloads.comparison.previousValue,
+  );
+  const sampled = compared.other.find((item) => item.quality.includes('sampled'));
+  assert.equal(sampled.comparison.absoluteChange, null);
+  assert.match(sampled.comparison.reason, /sampled/);
   assert.ok(channel.distribution.some((item) => item.metric === 'npm.downloads'));
   assert.ok(
     channel.repository.some((item) => item.metric === 'github.stars' && item.kind === 'snapshot'),

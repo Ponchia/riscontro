@@ -1,9 +1,33 @@
 import type { Config } from './config.js';
 import type { Store } from './storage/store.js';
-import { projectReport, type MetricCard } from './report.js';
-import { dateInZone, reportRange } from './time.js';
+import { PulseError } from './errors.js';
+import { supportedChange } from './investigations.js';
+import { projectReport, seriesIdentity, type MetricCard } from './report.js';
+import { dateInZone, previous, reportRange, type DateRange } from './time.js';
 
-function compact(card: MetricCard) {
+export interface ChannelOptions {
+  days?: number;
+  to?: string;
+  compare?: boolean;
+}
+
+function comparison(card: MetricCard, window: DateRange, now: Date): MetricCard['comparison'] {
+  if (card.comparison.kind === null) return card.comparison;
+  const unfinished = window.to >= dateInZone(now, card.timezone);
+  if (!unfinished && supportedChange(card, window)) return card.comparison;
+  return {
+    kind: null,
+    previousValue: null,
+    absoluteChange: null,
+    relativeChange: null,
+    baselinePeriod: null,
+    reason: unfinished
+      ? 'This window has not ended in the source timezone.'
+      : 'The observations do not support the recorded change.',
+  };
+}
+
+function compact(card: MetricCard, window: DateRange, now: Date, compare: boolean) {
   const {
     resourceId,
     provider,
@@ -37,7 +61,36 @@ function compact(card: MetricCard) {
     quality: card.coverage.qualities,
     coverage: card.coverage.status,
     caveat,
+    ...(compare ? { comparison: comparison(card, window, now) } : {}),
   };
+}
+
+function withCurrentSnapshots(completed: MetricCard[], today: MetricCard[]) {
+  const latest = today.filter((card) => card.aggregation === 'latest' && card.value !== null);
+  const updated = new Set(latest.map(seriesIdentity));
+  // Missing cards have no observed methodology or dimensions to match against.
+  const source = (card: MetricCard) => JSON.stringify([card.resourceId, card.metric, card.scope]);
+  const available = new Set(latest.map(source));
+  return [
+    ...completed.filter(
+      (card) =>
+        card.aggregation !== 'latest' ||
+        (card.coverage.status === 'unavailable'
+          ? !available.has(source(card))
+          : !updated.has(seriesIdentity(card))),
+    ),
+    ...latest,
+  ];
+}
+
+function sectionFor(card: MetricCard) {
+  if (card.provider === 'gsc' || card.provider === 'bing') return 'search';
+  if (
+    card.evidenceClass === 'distribution' ||
+    ['npm', 'artifacthub', 'dockerhub', 'pypi'].includes(card.provider)
+  )
+    return 'distribution';
+  return card.provider === 'github' ? 'repository' : 'other';
 }
 
 /** A read-only index of evidence. No cross-provider totals or raw search terms. */
@@ -45,62 +98,74 @@ export async function channelReview(
   config: Config,
   store: Store,
   projectId: string,
-  days = 28,
+  options: number | ChannelOptions = 28,
   now = new Date(),
 ) {
-  const window = reportRange({ days }, now);
+  const {
+    days = 28,
+    to,
+    compare = false,
+  } = typeof options === 'number' ? { days: options } : options;
+  const window = reportRange({ days, to }, now);
+  const today = dateInZone(now);
+  if (window.to >= today) throw new PulseError('CONFIG', 'Choose a completed UTC date for --to.');
   const completed = await projectReport(config, store, projectId, window, now);
-  // Include today's counters without shortening or polluting the completed daily window.
-  const asOf = dateInZone(now);
-  const current = await projectReport(config, store, projectId, { from: asOf, to: asOf }, now);
-  const latest = current.cards.filter(
-    (card) => card.aggregation === 'latest' && card.value !== null,
-  );
-  const updated = new Set(
-    latest.map((card) => JSON.stringify([card.resourceId, card.metric, card.scope])),
-  );
-  const cards = [
-    ...completed.cards.filter(
-      (card) =>
-        card.aggregation !== 'latest' ||
-        !updated.has(JSON.stringify([card.resourceId, card.metric, card.scope])),
-    ),
-    ...latest,
-  ];
+  // Comparisons and historical reviews must never read a newer counter.
+  const asOf = compare || to !== undefined ? window.to : today;
+  let cards = completed.cards;
+  if (asOf === today) {
+    const current = await projectReport(config, store, projectId, { from: today, to: today }, now);
+    cards = withCurrentSnapshots(cards, current.cards);
+  }
+  const sections: Record<ReturnType<typeof sectionFor>, ReturnType<typeof compact>[]> = {
+    search: [],
+    distribution: [],
+    repository: [],
+    other: [],
+  };
+  for (const card of cards) sections[sectionFor(card)].push(compact(card, window, now, compare));
   return {
     schemaVersion: 1,
     project: completed.project,
     demo: completed.demo,
     window,
     asOf,
-    search: cards.filter((c) => c.provider === 'gsc' || c.provider === 'bing').map(compact),
-    distribution: cards
-      .filter(
-        (c) =>
-          c.evidenceClass === 'distribution' ||
-          ['npm', 'artifacthub', 'dockerhub', 'pypi'].includes(c.provider),
-      )
-      .map(compact),
-    repository: cards
-      .filter((c) => c.provider === 'github' && c.evidenceClass !== 'distribution')
-      .map(compact),
-    other: cards
-      .filter(
-        (c) =>
-          !['npm', 'github', 'pypi', 'dockerhub', 'artifacthub', 'bing', 'gsc'].includes(
-            c.provider,
-          ),
-      )
-      .map(compact),
+    ...(compare ? { comparisonWindow: previous(window) } : {}),
+    ...sections,
     warnings: completed.warnings,
     guidance:
       'Keep sources separate. Google AI is a subset of overall search. Archive downloads, listing views and registry pulls do not establish installations.',
   };
 }
+function display(value: number | null, unit: string) {
+  if (value === null) return '—';
+  return unit === 'ratio' ? `${(100 * value).toFixed(2)}%` : `${Number(value.toFixed(2))} ${unit}`;
+}
+
+function describeChange(change: MetricCard['comparison'], unit: string) {
+  const delta = change.absoluteChange;
+  if (delta === null) return 'Withheld · ' + change.reason;
+  const signed = (n: number) => {
+    if (n === 0) return '0';
+    const magnitude = Math.abs(n);
+    return (n > 0 ? '+' : '-') + (magnitude < 0.01 ? '<0.01' : Number(magnitude.toFixed(2)));
+  };
+  const difference = unit === 'ratio' ? signed(delta * 100) + ' percentage points' : signed(delta);
+  const relative =
+    change.relativeChange === null ? '' : ` (${signed(change.relativeChange * 100)}%)`;
+  const baseline = display(change.previousValue, unit);
+  return change.kind === 'net_change'
+    ? `Net ${difference} since ${change.baselinePeriod?.to} · was ${baseline}`
+    : `Change ${difference}${relative} · was ${baseline}`;
+}
+
 export function formatChannels(review: Awaited<ReturnType<typeof channelReview>>) {
   const lines = [
     `${review.demo ? 'SYNTHETIC DEMO · ' : ''}${review.project.label} · ${review.window.from} to ${review.window.to} · counters through ${review.asOf}`,
   ];
+  if (review.comparisonWindow) {
+    lines.push(`Compared with ${review.comparisonWindow.from} to ${review.comparisonWindow.to}`);
+  }
   for (const section of ['search', 'distribution', 'repository', 'other'] as const) {
     if (!review[section].length) continue;
     lines.push('', section.toUpperCase());
@@ -113,15 +178,10 @@ export function formatChannels(review: Awaited<ReturnType<typeof channelReview>>
         item.kind === 'window'
           ? `${item.observedDays}/${item.expectedDays} days`
           : `${item.kind === 'snapshot' ? 'snapshot' : 'daily value'} ${item.latestPeriod?.to ?? 'unavailable'}`;
-      const display =
-        item.value === null
-          ? '—'
-          : item.unit === 'ratio'
-            ? `${(100 * item.value).toFixed(2)}%`
-            : `${Number(item.value.toFixed(2))} ${item.unit}`;
       lines.push(
-        `${item.resourceId} · ${label}  ${display}  (${period} · ${item.timezone}${item.quality.length ? ' · ' + item.quality.join(', ') : ''})`,
+        `${item.resourceId} · ${label}  ${display(item.value, item.unit)}  (${period} · ${item.timezone}${item.quality.length ? ' · ' + item.quality.join(', ') : ''})`,
       );
+      if (item.comparison) lines.push('  ' + describeChange(item.comparison, item.unit));
     }
   }
   return [...lines, '', ...review.warnings, review.guidance].join('\n');

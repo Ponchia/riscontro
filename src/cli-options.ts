@@ -90,7 +90,11 @@ const contracts: Readonly<Record<string, Contract>> = {
   doctor: { options: [...operator, 'json'], minimum: 0, maximum: 0 },
   mcp: { options: [...installation, 'demo'], minimum: 0, maximum: 0 },
   'mcp-config': { options: [...installation, 'demo'], minimum: 0, maximum: 0 },
-  channels: { options: [...installation, 'demo', 'days', 'json'], minimum: 1, maximum: 1 },
+  channels: {
+    options: [...installation, 'demo', 'days', 'to', 'compare', 'json'],
+    minimum: 1,
+    maximum: 1,
+  },
   'release-review': {
     options: [...installation, 'demo', 'date', 'days', 'metric', 'resource', 'json'],
     minimum: 0,

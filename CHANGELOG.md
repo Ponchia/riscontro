@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Compare completed periods with `channels --compare` and choose a historical
+  cutoff with `--to YYYY-MM-DD`. The report explains withheld changes.
+- Keep the last observed counters for other npm versions and GitHub release
+  assets when only some counters refresh today.
+
 ## 0.2.0-beta.6 — Matomo event reporting
 
 - Accept archived Matomo event counts encoded as decimal strings while
