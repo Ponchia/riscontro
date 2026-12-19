@@ -159,6 +159,9 @@ contracts before atomically restoring an empty database.
 
 ## Dry runs and bounded catch-up
 
+See [history and small installations](history-and-capacity.md) for private
+file imports, resumable history collection and isolated batch reviews.
+
 `riscontro plan` and `riscontro sync --dry-run` do not open a database, read credentials
 or contact a provider. `riscontro backfill --from DATE --to DATE` executes its plan
 serially with a bounded number of independently published chunks. Plans report
@@ -168,7 +171,7 @@ high-cardinality task queue; narrow failed jobs and rerun them explicitly.
 
 `riscontro backfill` writes to the local database. A Worker installation instead
 declares `history` on a resource and a history trigger; each invocation collects
-one older chunk into D1. Progress is the earliest published day per dataset
+one older chunk into D1. Progress is the earliest provider-published day per dataset
 (`partitions`), so nothing else needs resetting. The Worker log reports
 `pendingDatasets`, which falls to 0 when every declared history is complete.
 

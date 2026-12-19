@@ -1,5 +1,7 @@
 import { investigateProject, type InvestigationFinding } from './investigations.js';
-import type { portfolio } from './report.js';
+import { portfolioReports, type portfolio, type ProjectReport } from './report.js';
+import type { Store } from './storage/store.js';
+import type { DateRange } from './time.js';
 import type { Config } from './config.js';
 import { addDays, dateInZone, sourceTimezone } from './time.js';
 
@@ -78,56 +80,69 @@ const order: readonly ReviewLane[] = ['investigate', 'change', 'qualify'];
 
 /** No I/O. Reuses precisely the same deterministic investigation implementation. */
 export function ownerReview(snapshot: PortfolioSnapshot): OwnerReview {
-  const projects = snapshot.reports.map((report): ReviewedProject => {
-    // Normal reports already include a deterministic investigation with up to
-    // twenty leads. Reuse it when complete; source-backed reasons and next
-    // checks must not be recomputed for a typical portfolio request.
-    // If truncated, expand from the same in-memory report (never a new read)
-    // so early coverage barriers cannot hide later supported changes.
-    const cached = report.investigation;
-    const investigation =
-      cached?.schemaVersion === 1 &&
-      cached.omittedFindings === 0 &&
-      Array.isArray(cached.findings) &&
-      cached.findings.length <= 100
-        ? cached
-        : investigateProject(report, 100, report.resources);
-    const grouped: Record<ReviewLane, InvestigationFinding[]> = {
-      investigate: [],
-      change: [],
-      qualify: [],
-    };
-    let otherLeads = 0;
-    for (const finding of investigation.findings) {
-      const destination = lane(finding);
-      if (destination) grouped[destination].push(finding);
-      else otherLeads++;
-    }
-    const focus: ReviewFocus[] = [];
-    for (const kind of order) {
-      // For investigation signals, observed evidence takes precedence over a
-      // limited signal. Every other choice stays in the source's fixed reason
-      // order, not a fabricated rank across metrics or projects.
-      const example =
-        (kind === 'investigate'
-          ? grouped[kind].find((f) => f.evidenceState === 'observed')
-          : undefined) ?? grouped[kind][0];
-      if (example)
-        // Do not expose mutable aliases of the project report's cached leads.
-        focus.push({ lane: kind, lead: structuredClone(example) });
-    }
-    return {
-      project: report.project,
-      counts: {
-        investigate: grouped.investigate.length,
-        change: grouped.change.length,
-        qualify: grouped.qualify.length,
-      },
-      otherLeads,
-      omittedLeads: investigation.omittedFindings,
-      focus,
-    };
-  });
+  return summarize(snapshot, snapshot.reports.map(reviewProject));
+}
+/** Discard detailed series after selecting evidence for each project. */
+export async function readOwnerReview(config: Config, store: Store, window: DateRange, now: Date) {
+  const projects: ReviewedProject[] = [];
+  for await (const report of portfolioReports(config, store, window, now))
+    projects.push(reviewProject(report));
+  return summarize({ demo: config.demo, window, generatedAt: now.toISOString() }, projects);
+}
+function reviewProject(report: ProjectReport): ReviewedProject {
+  // Normal reports already include a deterministic investigation with up to
+  // twenty leads. Reuse it when complete; source-backed reasons and next
+  // checks must not be recomputed for a typical portfolio request.
+  // If truncated, expand from the same in-memory report (never a new read)
+  // so early coverage barriers cannot hide later supported changes.
+  const cached = report.investigation;
+  const investigation =
+    cached?.schemaVersion === 1 &&
+    cached.omittedFindings === 0 &&
+    Array.isArray(cached.findings) &&
+    cached.findings.length <= 100
+      ? cached
+      : investigateProject(report, 100, report.resources);
+  const grouped: Record<ReviewLane, InvestigationFinding[]> = {
+    investigate: [],
+    change: [],
+    qualify: [],
+  };
+  let otherLeads = 0;
+  for (const finding of investigation.findings) {
+    const destination = lane(finding);
+    if (destination) grouped[destination].push(finding);
+    else otherLeads++;
+  }
+  const focus: ReviewFocus[] = [];
+  for (const kind of order) {
+    // For investigation signals, observed evidence takes precedence over a
+    // limited signal. Every other choice stays in the source's fixed reason
+    // order, not a fabricated rank across metrics or projects.
+    const example =
+      (kind === 'investigate'
+        ? grouped[kind].find((f) => f.evidenceState === 'observed')
+        : undefined) ?? grouped[kind][0];
+    if (example)
+      // Do not expose mutable aliases of the project report's cached leads.
+      focus.push({ lane: kind, lead: structuredClone(example) });
+  }
+  return {
+    project: report.project,
+    counts: {
+      investigate: grouped.investigate.length,
+      change: grouped.change.length,
+      qualify: grouped.qualify.length,
+    },
+    otherLeads,
+    omittedLeads: investigation.omittedFindings,
+    focus,
+  };
+}
+function summarize(
+  snapshot: Pick<PortfolioSnapshot, 'window' | 'generatedAt' | 'demo'>,
+  projects: ReviewedProject[],
+): OwnerReview {
   return {
     schemaVersion: 1,
     window: snapshot.window,

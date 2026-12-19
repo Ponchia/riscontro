@@ -57,10 +57,10 @@ export async function archiveDigest(
       }
       try {
         await link(staging, path);
-        return { filename, status: 'Created' };
+        return { filename, status: 'Created' } as const;
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-        if (await matches(path, content)) return { filename, status: 'Unchanged' };
+        if (await matches(path, content)) return { filename, status: 'Unchanged' } as const;
         throw new PulseError(
           'CONFLICT',
           'A different or unsafe digest already exists. Inspect it or choose another archive directory.',

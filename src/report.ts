@@ -205,10 +205,13 @@ function summarize(
   const to =
     binding.effectiveTo && binding.effectiveTo < window.to ? binding.effectiveTo : window.to;
   const expected = from <= to ? days({ from, to }) : [];
-  const seen = new Set(rows.map((x) => x.to));
-  const missing = expected.filter((d) => !seen.has(d));
   const byDay = new Map<string, StoredObservation[]>();
+  const qualities = new Set<Quality>();
+  let latestCollectedAt: string | null = null;
   for (const row of rows) {
+    qualities.add(row.quality);
+    if (latestCollectedAt === null || row.collectedAt > latestCollectedAt)
+      latestCollectedAt = row.collectedAt;
     const items = byDay.get(row.to) ?? [];
     items.push(row);
     byDay.set(row.to, items);
@@ -226,7 +229,7 @@ function summarize(
       to: values[0]!.to,
     }));
   const latest = points.at(-1);
-  const qualities = [...new Set(rows.map((x) => x.quality))];
+  const missing = expected.filter((d) => !byDay.has(d));
   return {
     key: JSON.stringify([resource.id, metric, canonicalDimensions(dimensions), methodology]),
     resourceId: resource.id,
@@ -251,21 +254,16 @@ function summarize(
       effectiveFrom: binding.effectiveFrom,
       effectiveTo: binding.effectiveTo,
     },
-    latestCollectedAt: rows.length
-      ? rows
-          .map((o) => o.collectedAt)
-          .sort()
-          .at(-1)!
-      : null,
+    latestCollectedAt,
     value: aggregate(rows, definition),
     latestValue: latest?.value ?? null,
     latestPeriod: latest ? { from: latest.from, to: latest.to } : null,
     coverage: {
-      observedDays: seen.size,
+      observedDays: byDay.size,
       expectedDays: expected.length,
       missingDays: missing,
       status: !rows.length ? 'unavailable' : missing.length ? 'partial' : 'complete',
-      qualities,
+      qualities: [...qualities],
     },
     points,
     caveat: helm
@@ -394,6 +392,10 @@ export async function projectReport(
       rows.filter((o) => o.to >= window.from),
       window,
     );
+    if (current.some((card) => card.methodology.startsWith('archive-')))
+      warnings.push(
+        `${resource.id}: historical file supplied by the operator. Archived series stay separate from live provider data.`,
+      );
     const previousCards = buildCards(
       resource,
       binding,
@@ -556,11 +558,19 @@ export async function projectReport(
     investigation: investigateProject(completed, 20, completed.resources),
   };
 }
+export async function* portfolioReports(
+  config: Config,
+  store: Store,
+  window: DateRange,
+  now: Date,
+) {
+  for await (const page of store.reportingPages(config, window))
+    for (const project of page.projects)
+      yield await projectReport(config, page.store, project.id, window, now);
+}
 export async function portfolio(config: Config, store: Store, window: DateRange, now = new Date()) {
   const reports = [];
-  const snapshot = await store.reportingSnapshot(config, window);
-  for (const p of config.projects)
-    reports.push(await projectReport(config, snapshot, p.id, window, now));
+  for await (const report of portfolioReports(config, store, window, now)) reports.push(report);
   return {
     schemaVersion: 1,
     name: config.name,

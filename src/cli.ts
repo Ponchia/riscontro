@@ -2,7 +2,7 @@
 import { parseArgs } from 'node:util';
 import { validateCliInput } from './cli-options.js';
 import { readFileSync, realpathSync } from 'node:fs';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
@@ -24,8 +24,11 @@ import { startServer } from './server.js';
 import { dateInZone, day, reportRange, range } from './time.js';
 import { planCollection, markdownPlan } from './plan.js';
 import { projectBrief, markdownBrief } from './brief.js';
-import { ownerReview, markdownReview, reviewPeriods } from './review.js';
+import { readOwnerReview, markdownReview, reviewPeriods } from './review.js';
 import { archiveDigest } from './digest-archive.js';
+import { batchDigests } from './digest-batch.js';
+import { importHistory } from './import-history.js';
+import { collectHistory } from './history.js';
 import { csvReport } from './report-export.js';
 import { visibilityCli, privateJson } from './visibility-cli.js';
 import { inspectUrls } from './inspection.js';
@@ -58,6 +61,9 @@ riscontro plan [--from DATE --to DATE]   Offline, bounded collection plan; no DB
 riscontro sync [--provider github]       Collect bounded source windows; --due-only for due jobs
 riscontro reconcile                    Revisit one opted-in GSC dataset/day; local SQLite only
 riscontro backfill --from DATE --to DATE Collect planned chunks with an explicit job budget
+riscontro history-next [--apply]         Preview or collect one older chunk from an opted-in dataset
+riscontro import-history --resource ID --input FILE [--apply] [--json]
+                                         Preview daily GitHub, npm or PyPI archives. Apply fills gaps.
 riscontro probe [--from DATE --to DATE]  Read-only capability check; explicit windows up to 7 days
 riscontro inspect --resource ID --input FILE  Inspect an explicit JSON list of 1–20 GSC URLs
 riscontro visibility template|report|promptfoo  Offline benchmark; --suite FILE, --session FILE or --input FILE
@@ -68,6 +74,8 @@ riscontro review [--days 30]              Read-only portfolio agenda and next ch
 riscontro digest weekly|monthly [--db FILE | --demo] [--compact] [--archive DIR | --json]
                                          Review the last full week or month without collecting
                                          --compact prints one check per project in Markdown
+riscontro digest-batch weekly|monthly --root DIR --input FILE [--compact] [--apply]
+                                         Preview or archive reviews for up to 100 installations
 riscontro release-review --demo          Compare two synthetic weeks in memory
 riscontro release-review PROJECT --date YYYY-MM-DD [--days 7] [--metric github.views] [--json]
                                          Compare 1–90 complete days either side, excluding release day
@@ -139,6 +147,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       'bing-crawl': { type: 'boolean' },
       db: { type: 'string' },
       archive: { type: 'string' },
+      root: { type: 'string' },
+      apply: { type: 'boolean' },
       compact: { type: 'boolean' },
       demo: { type: 'boolean' },
       compare: { type: 'boolean' },
@@ -324,6 +334,16 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (v.limit !== undefined && Number(v.limit) > 100)
     throw new PulseError('CONFIG', 'Review history limit must be between 1 and 100.');
   const configPath = resolve(v.config ?? 'pulse.config.json');
+  if (command === 'digest-batch') {
+    const result = await batchDigests(v.root!, await privateJson(v.input, 16384), {
+      cadence: positionals[1] as 'weekly' | 'monthly',
+      apply: !!v.apply,
+      compact: !!v.compact,
+      now,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return result.failed ? 2 : 0;
+  }
   if (command === 'graph') {
     if (positionals.length !== 2 || Object.keys(v).some((key) => !['config', 'json'].includes(key)))
       throw new PulseError(
@@ -529,6 +549,75 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   // Read bounded bytes and parse before creating a restore destination. An invalid
   // private JSON file must not create a database or echo its contents.
   const archive = command === 'import' ? await privateJson(v.input, 100 * 1024 * 1024) : undefined;
+  if (command === 'history-next') {
+    const config = await configFrom(configPath);
+    if (config.demo)
+      throw new PulseError('CONFIG', 'History collection requires a non-demo installation.');
+    await stat(dbPath).catch(() => {
+      throw new PulseError('CONFIG', 'Start with a regular sync to initialize the installation.');
+    });
+    const store = new Store(new SqliteDriver(dbPath, { readOnly: !v.apply }));
+    try {
+      if (
+        (await store.getSetting('schema_version')) !== '1' ||
+        JSON.stringify(await store.getConfig()) !== JSON.stringify(config)
+      )
+        throw new PulseError(
+          'CONFLICT',
+          'Run a regular sync with the reviewed configuration before collecting history.',
+        );
+      if (!v.apply) {
+        const next = await collectHistory(config, store, {}, { now, preview: true });
+        console.log(
+          JSON.stringify(
+            { mode: 'preview', pending: next.pending, job: next.next ?? null },
+            null,
+            2,
+          ),
+        );
+        return 0;
+      }
+      const owner = crypto.randomUUID();
+      if (!(await store.acquire('history-scheduler', owner)))
+        throw new PulseError('CONFLICT', 'History scheduler is already running.');
+      try {
+        const result = await collectHistory(config, store, process.env, {
+          now,
+          bindings,
+          ...collectionBounds,
+        });
+        console.log(JSON.stringify(result, null, 2));
+        return result.results.some((row) => row.status !== 'success') ? 2 : 0;
+      } finally {
+        await store.release('history-scheduler', owner);
+      }
+    } finally {
+      store.driver.close?.();
+    }
+  }
+  if (command === 'import-history') {
+    const config = await configFrom(configPath);
+    const result = await importHistory(
+      config,
+      v.resource!,
+      await privateJson(v.input, 1024 * 1024),
+      dbPath,
+      !!v.apply,
+      now,
+    );
+    console.log(
+      v.json
+        ? JSON.stringify(result, null, 2)
+        : [
+            `${result.provider} · ${result.resourceId} · ${result.group} · ${result.window.from} to ${result.window.to}`,
+            `${result.suppliedDays} supplied days · ${result.skippedPublishedDays} already published · ${result.newDays} new`,
+            v.apply
+              ? 'Import complete. Published days were preserved.'
+              : 'Preview only. Review the source and dates before using --apply.',
+          ].join('\n'),
+    );
+    return 0;
+  }
   let inspectionInput: string[] | undefined;
   if (command === 'inspect') {
     const input = await privateJson(v.input, 65536);
@@ -601,7 +690,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       if (command === 'digest') {
         const cadence = positionals[1] as 'weekly' | 'monthly';
         const period = reviewPeriods(config, now)[cadence];
-        const review = ownerReview(await portfolio(config, store, period, now));
+        const review = await readOwnerReview(config, store, period, now);
         if (v.archive) {
           const result = await archiveDigest(v.archive, cadence, review, v.compact);
           console.log(result.status + ' ' + result.filename);
@@ -903,7 +992,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return 0;
     }
     if (command === 'review') {
-      const result = ownerReview(await portfolio(config, store, period, now));
+      const result = await readOwnerReview(config, store, period, now);
       await emit(result, markdownReview(result));
       return 0;
     }

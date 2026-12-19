@@ -20,6 +20,7 @@ export interface HistoryJob {
 export interface HistoryOutcome {
   /** Datasets that still had older dates to collect before this invocation. */
   pending: number;
+  next?: HistoryJob;
   results: SyncResult[];
 }
 
@@ -95,7 +96,9 @@ export async function collectHistory(
   config: Config,
   store: Store,
   secrets: Secrets,
-  options: Omit<SyncOptions, 'resourceId' | 'group' | 'window' | 'rotate' | 'maxJobs'> = {},
+  options: Omit<SyncOptions, 'resourceId' | 'group' | 'window' | 'rotate' | 'maxJobs'> & {
+    preview?: boolean;
+  } = {},
 ): Promise<HistoryOutcome> {
   const now = options.now ?? new Date();
   const datasets = targets(config, options.provider).map(({ resource, group }) => ({
@@ -120,6 +123,7 @@ export async function collectHistory(
   const stored = Number(cursorValue ?? 0),
     cursor = Number.isSafeInteger(stored) && stored >= 0 ? stored % pending.length : 0,
     job = pending[cursor]!;
+  if (options.preview) return { pending: pending.length, next: job, results: [] };
   await store.setSetting(CURSOR, String((cursor + 1) % pending.length));
   const results = await sync(config, store, secrets, {
     ...options,

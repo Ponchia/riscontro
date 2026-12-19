@@ -186,6 +186,7 @@ const resource = z.discriminatedUnion('provider', [
   z.strictObject({
     ...common,
     provider: z.literal('plausible'),
+    history,
     siteId: siteDomain,
     // Query buckets use the site's reporting timezone; never assume UTC.
     timezone: analyticsZone,
@@ -195,6 +196,7 @@ const resource = z.discriminatedUnion('provider', [
   z.strictObject({
     ...common,
     provider: z.literal('umami'),
+    history,
     websiteId: z.string().check(z.maxLength(128), z.regex(/^[A-Za-z0-9_-]+$/)),
     instance: z.optional(id),
   }),

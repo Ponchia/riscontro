@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, readdirSync, symlinkSync } from 'node:fs';
 import { fixture } from './helpers.js';
 import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
@@ -23,6 +24,85 @@ function run(dir: string, args: string[]) {
     timeout: 15000,
   });
 }
+test('history CLI previews offline, applies explicitly and does not advance live history from a file', () => {
+  const dir = setup();
+  try {
+    const file = join(dir, 'history.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        package: '@example/package',
+        start: '2024-01-01',
+        end: '2024-01-01',
+        downloads: [{ day: '2024-01-01', downloads: 9 }],
+      }),
+    );
+    const args = ['import-history', '--resource', 'source', '--input', file, '--json'];
+    const runJson = (a: string[]) => {
+      const r = run(dir, a);
+      assert.equal(r.status, 0, r.stderr);
+      return JSON.parse(r.stdout);
+    };
+    assert.equal(runJson(args).newDays, 1);
+    assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(runJson([...args, '--apply']).mode, 'apply');
+    assert.equal(runJson(args).skippedPublishedDays, 1);
+    assert.deepEqual(runJson(['history-next']), { mode: 'preview', pending: 0, job: null });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test('batch CLI isolates per-owner failures, rejects unsafe lists, and never prints findings', async () => {
+  const dir = setup();
+  try {
+    const config = fixture('npm');
+    config.demo = true;
+    config.projects[0]!.label = 'Confidential synthetic label';
+    const folder = join(dir, 'private-owner');
+    const output = join(folder, 'digests');
+    mkdirSync(output, { recursive: true });
+    writeFileSync(join(folder, 'pulse.config.json'), JSON.stringify(config));
+    const store = new Store(new SqliteDriver(join(folder, 'data', 'pulse.db')));
+    try {
+      await store.migrate();
+      await store.register(config);
+    } finally {
+      store.driver.close?.();
+    }
+    const file = join(dir, 'list.json');
+    const args = ['digest-batch', 'weekly', '--root', dir, '--input', file, '--compact'];
+    for (const list of [
+      ['../owner'],
+      ['private-owner', 'private-owner'],
+      Array.from({ length: 101 }, (_, i) => 'id-' + i),
+    ]) {
+      writeFileSync(file, JSON.stringify(list));
+      assert.equal(run(dir, [...args, '--apply']).status, 1);
+    }
+    if (process.platform !== 'win32') symlinkSync(folder, join(dir, 'alias'), 'dir');
+    writeFileSync(file, JSON.stringify(['alias', 'private-owner']));
+    const preview = run(dir, args);
+    assert.equal(preview.status, 2, preview.stderr);
+    assert.deepEqual(
+      JSON.parse(preview.stdout).outcomes.map((o: { status: string }) => o.status),
+      ['Failed', 'Ready'],
+    );
+    assert.deepEqual(readdirSync(output), []);
+    for (const status of ['Created', 'Unchanged']) {
+      const result = run(dir, [...args, '--apply']);
+      assert.equal(result.status, 2);
+      assert.doesNotMatch(result.stdout + result.stderr, /Confidential|private-owner|alias/);
+      assert.equal(JSON.parse(result.stdout).outcomes[1].status, status);
+      assert.equal(readdirSync(output).length, 1);
+      assert.match(
+        readFileSync(join(output, readdirSync(output)[0]!), 'utf8'),
+        /Confidential synthetic label/,
+      );
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('invalid digest options are rejected before opening a database or writing a report', () => {
   const dir = setup();
   try {

@@ -6,6 +6,7 @@ import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
 import { D1Driver, type D1Prepared } from '../src/storage/driver.js';
 import { projectReport, portfolio } from '../src/report.js';
+import { ownerReview, readOwnerReview } from '../src/review.js';
 import { parseConfig } from '../src/config.js';
 import { sync } from '../src/sync.js';
 
@@ -344,6 +345,41 @@ test('small portfolio uses one request-scoped snapshot with identical report con
   } finally {
     s.driver.close?.();
   }
+});
+test('a large portfolio uses bounded read batches with the same project evidence and order', async (t) => {
+  const ids = Array.from({ length: 30 }, (_, i) => 'package-' + i);
+  const config = parseConfig({
+    ...fixture('npm'),
+    resources: ids.map((id) => ({ id, provider: 'npm', package: id })),
+    projects: ids.map((id) => ({ id, label: id, resources: [{ resource: id }] })),
+  });
+  const backing = await database(config);
+  t.after(() => backing.driver.close?.());
+  for (const [i, resource] of config.resources.entries())
+    await publish(
+      backing,
+      { ...config, resources: [resource] },
+      [entry('npm.downloads', window.from, i)],
+      'downloads',
+    );
+  const direct = [];
+  for (const id of ids) direct.push(await projectReport(config, backing, id, window, now));
+  const pages: number[] = [];
+  const store = new Store({
+    all: async () => assert.fail('Unbatched read'),
+    batch: async () => assert.fail('Unexpected write'),
+    readBatch: async (statements) => {
+      pages.push(statements.length);
+      return backing.driver.readBatch(statements);
+    },
+  });
+  const full = await portfolio(config, store, window, now);
+  assert.deepEqual(full.reports, direct);
+  assert.equal(pages.length, 3);
+  assert.deepEqual(await readOwnerReview(config, store, window, now), ownerReview(full));
+  assert.equal(pages.length, 6);
+  assert.ok(pages.every((n) => n <= 40));
+  assert.equal((await backing.runs()).length, 30);
 });
 test('malformed portfolio snapshot results fail closed', async () => {
   const c = fixture();

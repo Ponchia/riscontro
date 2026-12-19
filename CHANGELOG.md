@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preview and fill unpublished days from saved GitHub traffic, npm and PyPI
+  Stats files. Collect earlier dates one job at a time with `history-next`,
+  including opted-in Plausible and Umami sources.
+- Batch large portfolio reads and release detailed series as owner reviews
+  progress. Use `digest-batch` to process up to 100 private installations
+  sequentially. Measure the synthetic workloads with `npm run bench:small`.
+
 - Generate setup commands for public sources in the browser.
 - Select the last completed week or month in Owner review and create
   private Markdown reports with `digest weekly` or `digest monthly`.

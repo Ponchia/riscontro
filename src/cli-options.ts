@@ -123,6 +123,23 @@ const contracts: Readonly<Record<string, Contract>> = {
   portfolio: { options: reports, minimum: 0, maximum: 0 },
   export: { options: [...installation, 'out'], minimum: 0, maximum: 0, required: ['out'] },
   import: { options: ['db', 'input'], minimum: 0, maximum: 0, required: ['input'] },
+  'digest-batch': {
+    options: ['root', 'input', 'apply', 'compact'],
+    minimum: 1,
+    maximum: 1,
+    required: ['root', 'input'],
+  },
+  'history-next': {
+    options: [...installation, 'apply', 'execution-profile'],
+    minimum: 0,
+    maximum: 0,
+  },
+  'import-history': {
+    options: [...installation, 'input', 'resource', 'apply', 'json'],
+    minimum: 0,
+    maximum: 0,
+    required: ['input', 'resource'],
+  },
   annotate: {
     options: [...operator, 'resource', 'title', 'date'],
     minimum: 0,
@@ -167,7 +184,7 @@ export function validateCliInput(
     throw new PulseError('CONFIG', 'Option values must not be empty.');
   if (values.demo && (values.db !== undefined || values.config !== undefined))
     throw new PulseError('CONFIG', 'The in-memory demo cannot use --db or --config.');
-  if (command === 'digest') {
+  if (command === 'digest' || command === 'digest-batch') {
     if (!['weekly', 'monthly'].includes(args[0]!))
       throw new PulseError('CONFIG', 'Choose digest weekly or digest monthly.');
     if (values.compact && values.json)

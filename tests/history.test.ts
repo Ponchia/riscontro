@@ -44,6 +44,32 @@ test('history leaves unpublished, disabled and unselected datasets to the regula
   );
 });
 
+test('one history lookup covers large catalogs without shifting empty dataset positions', async (t) => {
+  const config = npmConfig({ from: '2026-10-01' });
+  const store = await database(config);
+  t.after(() => store.driver.close?.());
+  await sync(
+    config,
+    store,
+    {},
+    { now, fetcher: npmFetcher([]), window: { from: '2026-10-20', to: '2026-10-22' } },
+  );
+  const selection = Array.from({ length: 125 }, (_, i) => ({
+    resourceId: 'other-' + i,
+    group: 'downloads',
+  }));
+  selection[112] = downloads[0]!;
+  const read = store.driver.all.bind(store.driver);
+  let queries = 0;
+  store.driver.all = (s) => {
+    queries++;
+    return read(s);
+  };
+  assert.deepEqual(await store.earliestPublished(selection), [
+    { ...downloads[0], date: '2026-10-20' },
+  ]);
+  assert.equal(queries, 1);
+});
 test('a stored budget override narrows only its own dataset', () => {
   const config = npmConfig({ from: '2026-01-01', chunkDays: 8 });
   const [job] = pendingHistory(
@@ -106,6 +132,47 @@ test('collectHistory publishes older chunks through the regular path, then stops
   assert.equal(requests.length, 3, 'a finished history makes no provider request');
 });
 
+test('website history previews and collects one earlier native window without advancing on preview', async (t) => {
+  for (const provider of ['plausible', 'umami']) {
+    const config = fixture(provider, {
+      connection: 'auth',
+      history: { from: '2026-10-17', chunkDays: 3 },
+      ...(provider === 'plausible'
+        ? { siteId: 'example.invalid', timezone: 'Europe/Zurich' }
+        : { websiteId: 'site' }),
+    });
+    const store = await database(config);
+    t.after(() => store.driver.close?.());
+    const credentials = { TEST_TOKEN: 'synthetic' };
+    const requests: string[] = [];
+    const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      const date =
+        provider === 'plausible'
+          ? JSON.parse(String(init?.body)).date_range[0]
+          : new Date(Number(url.searchParams.get('startAt'))).toISOString().slice(0, 10);
+      requests.push(date);
+      return Response.json(
+        provider === 'plausible'
+          ? { results: [{ dimensions: [date], metrics: [3, 2] }] }
+          : { pageviews: [{ x: date, y: 3 }], sessions: [{ x: date, y: 2 }] },
+      );
+    };
+    await sync(config, store, credentials, {
+      now,
+      fetcher,
+      window: { from: '2026-10-20', to: '2026-10-22' },
+    });
+    const peek = await collectHistory(config, store, {}, { now, fetcher, preview: true });
+    assert.deepEqual(peek.next?.window, { from: '2026-10-17', to: '2026-10-19' });
+    assert.equal(await store.getSetting('history_cursor'), undefined);
+    assert.deepEqual(requests, ['2026-10-20']);
+    const result = await collectHistory(config, store, credentials, { now, fetcher });
+    assert.equal(result.results[0]?.status, 'success');
+    assert.deepEqual(requests, ['2026-10-20', '2026-10-17']);
+    assert.equal((await collectHistory(config, store, credentials, { now, fetcher })).pending, 0);
+  }
+});
 test('a budget failure halves later chunks for that dataset and keeps history', async () => {
   const config = npmConfig({ from: '2026-10-01', chunkDays: 8 });
   const store = await database(config);
