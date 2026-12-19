@@ -251,6 +251,21 @@ test('interpretation signals and changes use different lanes, without magnitude 
   assert.equal(data.projects[0]!.focus[1]?.lane, 'change');
   assert.ok(data.projects[0]!.focus[0]!.lead.nextChecks.length);
   assert.ok(!JSON.stringify(data).includes('independent adopters: 700'));
+
+  // Put the routine project first to make ordering observable. The compact
+  // renderer must not reorder the complete review, or hide incomplete evidence.
+  data.projects.reverse();
+  const full = markdownReview(data);
+  const quick = markdownReview(data, true);
+  assert.equal(markdownReview(data), full);
+  assert.ok(quick.indexOf('## one') < quick.indexOf('## two'));
+  assert.match(quick, /SYNTHETIC DEMO/);
+  assert.match(quick, /cause is not established/);
+  assert.match(quick, /Some evidence is missing or limited/);
+  assert.match(quick, /Qualify missing or limited evidence/);
+  assert.doesNotMatch(quick, /Supported comparison/);
+  assert.equal(quick.match(/\*\*Next check\*\*/g)?.length, 2);
+  assert.ok(quick.length < full.length);
 });
 
 test('large evidence portfolios disclose leads beyond the 100-per-project inspection ceiling', () => {
@@ -263,6 +278,7 @@ test('large evidence portfolios disclose leads beyond the 100-per-project inspec
   assert.equal(p.omittedLeads, 12);
   assert.equal(result.totals.omittedLeads, 12);
   assert.match(markdownReview(result), /12 additional leads beyond/);
+  assert.match(markdownReview(result, true), /12 additional leads beyond/);
 });
 
 test('a complete cached investigation yields the same owner agenda as recomputation', () => {

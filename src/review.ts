@@ -155,11 +155,53 @@ const headings: Record<ReviewLane, string> = {
   change: 'Supported comparison',
   qualify: 'Qualify missing or limited evidence',
 };
-export function markdownReview(review: OwnerReview): string {
+/** Start with the same investigation group as the dashboard, keeping source order within it. */
+function compactReview(review: OwnerReview, period: string): string {
+  const lines = [
+    '# Riscontro — quick checks',
+    '',
+    period,
+    '',
+    'One example per project. Investigations come first. Missing evidence is not zero. Open the full review for all examples and limitations.',
+  ];
+  const projects = [...review.projects].sort(
+    (a, b) => Number(b.counts.investigate > 0) - Number(a.counts.investigate > 0),
+  );
+  for (const project of projects) {
+    lines.push('', `## ${prose(project.project.label)}`, '');
+    const item = project.focus[0];
+    if (item) {
+      const { lead } = item;
+      lines.push(
+        `**${headings[item.lane]}** · ${prose(lead.evidenceState)}`,
+        '',
+        prose(lead.summary),
+        '',
+      );
+      if (lead.limitations[0]) lines.push('- ' + prose(lead.limitations[0]));
+      if (lead.nextChecks[0]) lines.push('- **Next check** ' + prose(lead.nextChecks[0].text));
+      if (item.lane !== 'qualify' && project.counts.qualify)
+        lines.push('- Some evidence is missing or limited. See the full review before deciding.');
+    } else {
+      lines.push(
+        'No qualifying example. Check coverage before drawing conclusions about activity.',
+      );
+    }
+    if (project.omittedLeads)
+      lines.push(
+        `- ${project.omittedLeads} additional leads beyond the analysis limit. Inspect the project report.`,
+      );
+  }
+  return lines.join('\n') + '\n';
+}
+
+export function markdownReview(review: OwnerReview, compact = false): string {
+  const period = `${review.window.from} → ${review.window.to}${review.demo ? ' · SYNTHETIC DEMO' : ''}`;
+  if (compact) return compactReview(review, period);
   const lines = [
     '# Riscontro — owner review',
     '',
-    `${review.window.from} → ${review.window.to}${review.demo ? ' · SYNTHETIC DEMO' : ''}`,
+    period,
     '',
     review.limitation,
     '',

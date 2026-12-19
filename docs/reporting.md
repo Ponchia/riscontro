@@ -70,6 +70,7 @@ For the same review from a source checkout, run `npm ci` first.
 
 ```sh
 node dist/cli.js digest weekly --demo
+node dist/cli.js digest weekly --demo --compact
 node dist/cli.js digest monthly --demo --json
 node dist/cli.js digest weekly --db /private/studio-a/data/pulse.db --archive /private/studio-a/digests
 ```
@@ -79,7 +80,14 @@ provider calls. Without `--archive` it prints the private review. Use
 `--json` for structured output. For an unattended job, choose a separate
 archive directory per owner and restrict access to the operator.
 
-An archive run writes one Markdown file per period and prints only its
+Use `--compact` for a quick Markdown review. It shows one example per
+project, the first available caveat and the next check. Projects with an
+investigation come first, as in the dashboard. A comparison can still
+have gaps in other sources. Read the full review before making a decision.
+The compact file ends in `-compact.md`, so both versions can share an
+archive. JSON always contains the full review and rejects `--compact`.
+
+An archive run writes one Markdown file per period and format and prints only its
 status and filename. New directories use mode 0700 and files use 0600
 on POSIX systems. The filesystem must support hard links. An identical
 retry reports **Unchanged**. A different report for the same dates fails

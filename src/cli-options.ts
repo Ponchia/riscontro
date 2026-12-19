@@ -90,7 +90,11 @@ const contracts: Readonly<Record<string, Contract>> = {
   doctor: { options: [...operator, 'json'], minimum: 0, maximum: 0 },
   mcp: { options: [...installation, 'demo'], minimum: 0, maximum: 0 },
   'mcp-config': { options: [...installation, 'demo'], minimum: 0, maximum: 0 },
-  digest: { options: [...installation, 'demo', 'archive', 'json'], minimum: 1, maximum: 1 },
+  digest: {
+    options: [...installation, 'demo', 'archive', 'compact', 'json'],
+    minimum: 1,
+    maximum: 1,
+  },
   channels: {
     options: [...installation, 'demo', 'days', 'to', 'compare', 'json'],
     minimum: 1,
@@ -166,6 +170,11 @@ export function validateCliInput(
   if (command === 'digest') {
     if (!['weekly', 'monthly'].includes(args[0]!))
       throw new PulseError('CONFIG', 'Choose digest weekly or digest monthly.');
+    if (values.compact && values.json)
+      throw new PulseError(
+        'CONFIG',
+        'Use --compact for concise Markdown or --json for the full review.',
+      );
     if (values.archive && values.json)
       throw new PulseError(
         'CONFIG',

@@ -30,6 +30,7 @@ test('invalid digest options are rejected before opening a database or writing a
       ['daily'],
       ['weekly', '--days', '5'],
       ['monthly', '--archive', 'reports', '--json'],
+      ['weekly', '--compact', '--json'],
       ['weekly', '--demo', '--db', 'other.db'],
     ]) {
       const result = run(dir, ['digest', ...flags]);
