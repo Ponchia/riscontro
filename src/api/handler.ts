@@ -1,7 +1,7 @@
 import { handlePulseMcp } from '../mcp/http.js';
 import { readReviewHistory, readReviewRecord, reviewSummary } from '../journal.js';
 import { investigateProject } from '../investigations.js';
-import { ownerReview, markdownReview, reviewPeriods } from '../review.js';
+import { readOwnerReview, markdownReview, reviewPeriods } from '../review.js';
 import { projectGraph } from '../project-graph.js';
 import type { AggregateBindings } from '../collectors/bindings.js';
 import type { Config } from '../config.js';
@@ -424,8 +424,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
         }),
       );
     if (url.pathname === root + '/review') {
-      const reports = await portfolio(data.config, data.store, windowFor(url, now), now);
-      const review = ownerReview(reports);
+      const review = await readOwnerReview(data.config, data.store, windowFor(url, now), now);
       const format = url.searchParams.get('format') ?? 'json';
       if (format === 'markdown')
         return secure(

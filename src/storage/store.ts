@@ -175,7 +175,12 @@ const reportStatements = {
   },
   latestRuns(resourceId: string): Statement {
     return {
-      sql: 'SELECT group_id,status,error_code FROM (SELECT group_id,status,error_code,ROW_NUMBER() OVER (PARTITION BY group_id ORDER BY started_at DESC,rowid DESC) AS rank FROM runs WHERE resource_id=?) WHERE rank=1 ORDER BY group_id',
+      sql: `SELECT r.group_id,r.status,r.error_code
+        FROM (SELECT DISTINCT resource_id,group_id FROM runs WHERE resource_id=?) d
+        JOIN runs r ON r.rowid=(SELECT x.rowid FROM runs x
+          WHERE x.resource_id=d.resource_id AND x.group_id=d.group_id AND x.id NOT GLOB 'history:*'
+          ORDER BY x.started_at DESC,x.rowid DESC LIMIT 1)
+        ORDER BY r.group_id`,
       params: [resourceId],
     };
   },
@@ -318,8 +323,15 @@ export class Store {
       { sql: 'DELETE FROM leases WHERE key=? AND owner=?', params: [key, owner] },
     ]);
   }
-  async begin(resource: Resource, group: string, window: DateRange, now: Date): Promise<string> {
-    const id = crypto.randomUUID();
+  async begin(
+    resource: Resource,
+    group: string,
+    window: DateRange,
+    now: Date,
+    source: 'collector' | 'history' = 'collector',
+  ): Promise<string> {
+    // Archive runs are visible in audit history, never evidence of live provider health.
+    const id = (source === 'history' ? 'history:' : '') + crypto.randomUUID();
     await this.driver.batch([
       {
         sql: 'INSERT INTO runs(id,resource_id,group_id,from_day,to_day,status,started_at) VALUES(?,?,?,?,?,?,?)',
@@ -432,7 +444,7 @@ export class Store {
         ],
       },
       {
-        sql: `INSERT INTO partitions(resource_id,group_id,day,run_id) SELECT ?,?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM runs WHERE id=? AND status='success') ON CONFLICT(resource_id,group_id,day) DO UPDATE SET run_id=excluded.run_id`,
+        sql: `INSERT INTO partitions(resource_id,group_id,day,run_id) SELECT ?,?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM runs WHERE id=? AND status='success') ${id.startsWith('history:') ? '' : 'ON CONFLICT(resource_id,group_id,day) DO UPDATE SET run_id=excluded.run_id'}`,
         // These registries return sparse fixed feeds and cannot confirm the
         // absence of an older bucket. Replace only explicitly returned days.
         params: [
@@ -440,7 +452,8 @@ export class Store {
           group,
           id,
           json(
-            resource.provider === 'pypi' ||
+            id.startsWith('history:') ||
+              resource.provider === 'pypi' ||
               (resource.provider === 'artifacthub' && group === 'views')
               ? [...new Set(data.observations.map((o) => o.to))]
               : days(data.range),
@@ -494,7 +507,12 @@ export class Store {
   /** Latest state per dataset, independent of total historical run volume. */
   async runHeads(): Promise<{ latest: Run[]; successful: Run[] }> {
     const query = (successful: boolean) => ({
-      sql: `SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY resource_id,group_id ORDER BY started_at DESC,rowid DESC) AS rank FROM runs ${successful ? "WHERE status='success'" : ''}) WHERE rank=1`,
+      sql: `SELECT r.* FROM (SELECT DISTINCT resource_id,group_id FROM runs) d
+        JOIN runs r ON r.rowid=(SELECT x.rowid FROM runs x
+          WHERE x.resource_id=d.resource_id AND x.group_id=d.group_id AND x.id NOT GLOB 'history:*'
+          ${successful ? "AND x.status='success'" : ''}
+          ORDER BY x.started_at DESC,x.rowid DESC LIMIT 1)
+        ORDER BY r.resource_id,r.group_id`,
     });
     const [latest, successful] = await this.driver.readBatch([query(false), query(true)]);
     return { latest: (latest ?? []).map(run), successful: (successful ?? []).map(run) };
@@ -524,7 +542,7 @@ export class Store {
       sql:
         "SELECT * FROM (SELECT r.*,r.rowid AS row_order,z.provider AS source_provider,json_extract(z.config_json,'$.timezone') AS source_zone,z.provider IN ('gsc','plausible','matomo','bing') AS zoned,ROW_NUMBER() OVER (PARTITION BY r.resource_id,r.group_id ORDER BY r.started_at DESC,r.rowid DESC) AS rank " +
         'FROM runs r JOIN resources z ON z.id=r.resource_id ' +
-        `WHERE CASE WHEN z.provider IN ('gsc','plausible','matomo','bing') THEN ${band} ELSE r.to_day>=date(substr(r.started_at,1,10),'-1 day') END` +
+        `WHERE r.id NOT GLOB 'history:*' AND CASE WHEN z.provider IN ('gsc','plausible','matomo','bing') THEN ${band} ELSE r.to_day>=date(substr(r.started_at,1,10),'-1 day') END` +
         (successOnly ? " AND r.status='success'" : '') +
         ') WHERE rank<=CASE WHEN zoned THEN ? ELSE 1 END ORDER BY resource_id,group_id,rank',
       params: [REGULAR_FIRST_PAGE],
@@ -565,7 +583,7 @@ export class Store {
           size = Math.min(REGULAR_PAGE, REGULAR_SCAN_ROWS - scanned);
           page = await this.driver.all({
             sql:
-              `SELECT r.*,r.rowid AS row_order FROM runs r WHERE r.resource_id=? AND r.group_id=? AND ${band}` +
+              `SELECT r.*,r.rowid AS row_order FROM runs r WHERE r.resource_id=? AND r.group_id=? AND r.id NOT GLOB 'history:*' AND ${band}` +
               (successOnly ? " AND r.status='success'" : '') +
               ' AND (r.started_at<? OR (r.started_at=? AND r.rowid<?)) ORDER BY r.started_at DESC,r.rowid DESC LIMIT ?',
             params: [
@@ -602,20 +620,22 @@ export class Store {
       date: String(r.day),
     }));
   }
-  /** Earliest published day of each named dataset; history extends coverage backwards from it.
-   * One primary-key lookup per dataset, so the cost does not grow with retained history. */
+  /** Skip sparse local imports so the provider cursor never jumps over intervening dates. */
   async earliestPublished(
     datasets: { resourceId: string; group: string }[],
   ): Promise<{ resourceId: string; group: string; date: string }[]> {
     if (!datasets.length) return [];
-    const results = await this.driver.readBatch(
-      datasets.map((d) => ({
-        sql: 'SELECT MIN(day) AS day FROM partitions WHERE resource_id=? AND group_id=?',
-        params: [d.resourceId, d.group],
-      })),
-    );
+    // One bound list and an indexed lookup per dataset. A large catalog no
+    // longer consumes one D1 batch statement per dataset to choose ONE job.
+    const results = await this.driver.all({
+      sql: `SELECT (SELECT MIN(day) FROM partitions
+        WHERE resource_id=json_extract(d.value,'$[0]') AND group_id=json_extract(d.value,'$[1]')
+        AND run_id NOT GLOB 'history:*') AS day FROM json_each(?) d ORDER BY d.key`,
+      params: [json(datasets.map((d) => [d.resourceId, d.group]))],
+    });
+    invariant(results.length === datasets.length, 'Incomplete history selection.');
     return datasets.flatMap((d, i) => {
-      const day = results[i]?.[0]?.day;
+      const day = results[i]?.day;
       return typeof day === 'string' ? [{ ...d, date: day }] : [];
     });
   }
@@ -757,36 +777,66 @@ export class Store {
       );
     return rows.map((row) => JSON.parse(String(row.result_json)) as Inspection);
   }
-  /** Request-scoped, read-only portfolio snapshot. No state survives the response. */
+  /** Group contiguous projects without splitting a project or losing shared-source deduplication. */
+  private *reportPages(config: Config, window: DateRange) {
+    range(window.from, window.to);
+    const observationWindow = { from: previous(window).from, to: window.to };
+    let pending = new Map<string, Statement>();
+    let projects: Config['projects'] = [];
+    const search = new Set(config.resources.filter((r) => r.provider === 'gsc').map((r) => r.id));
+    for (const project of config.projects) {
+      const next = new Map<string, Statement>();
+      const add = (statement: Statement) => next.set(statementKey(statement), statement);
+      const ids = [...new Set(project.resources.map((binding) => binding.resource))];
+      for (const id of ids) {
+        add(reportStatements.observations(id, observationWindow, 100000));
+        add(reportStatements.latestRuns(id));
+        if (search.has(id)) add(reportStatements.inspections(id, window));
+      }
+      if (ids.length) add(reportStatements.annotations(ids, window));
+      const extra = [...next.keys()].filter((key) => !pending.has(key)).length;
+      if (projects.length && pending.size + extra > 40) {
+        yield { projects, pending };
+        projects = [];
+        pending = new Map();
+      }
+      projects.push(project);
+      for (const [k, v] of next) pending.set(k, v);
+    }
+    if (projects.length) yield { projects, pending };
+  }
+
+  async *reportingPages(config: Config, window: DateRange) {
+    for (const { projects, pending } of this.reportPages(config, window)) {
+      // A single oversized project retains the existing per-source fallback.
+      const store = pending.size > 40 ? this : await this.capture(pending);
+      try {
+        yield { projects, store };
+      } finally {
+        if (store !== this) store.driver.close?.();
+      }
+    }
+  }
+
+  /** Saved reviews require one atomic snapshot, never a sequence of pages. */
   async reportingSnapshot(
     config: Config,
     window: DateRange,
     options: { required?: boolean } = {},
   ): Promise<Store> {
-    range(window.from, window.to);
-    const observationWindow = { from: previous(window).from, to: window.to };
-    const pending = new Map<string, Statement>();
-    const add = (statement: Statement) => pending.set(statementKey(statement), statement);
-    for (const project of config.projects) {
-      const ids = [...new Set(project.resources.map((binding) => binding.resource))];
-      for (const id of ids) {
-        add(reportStatements.observations(id, observationWindow, 100000));
-        add(reportStatements.latestRuns(id));
-        if (config.resources.find((r) => r.id === id)?.provider === 'gsc')
-          add(reportStatements.inspections(id, window));
-      }
-      if (ids.length) add(reportStatements.annotations(ids, window));
-      // Large portable installations keep their existing bounded per-source reads.
-      // A small portfolio uses at most forty SQL reads in a single D1 round trip.
-      if (pending.size > 40) {
-        if (options.required)
-          throw new PulseError(
-            'ROW_LIMIT',
-            'Report exceeds the 40-statement atomic snapshot budget. A saved review cannot use live-read fallback.',
-          );
-        return this;
-      }
+    const first = this.reportPages(config, window).next().value;
+    if (!first) return this.capture(new Map());
+    if (first.projects.length !== config.projects.length || first.pending.size > 40) {
+      if (options.required)
+        throw new PulseError(
+          'ROW_LIMIT',
+          'Report exceeds the 40-statement atomic snapshot budget. A saved review cannot use live-read fallback.',
+        );
+      return this;
     }
+    return this.capture(first.pending);
+  }
+  private async capture(pending: Map<string, Statement>): Promise<Store> {
     const statements = [...pending.values()];
     const results = await this.driver.readBatch(statements);
     invariant(results.length === statements.length, 'Incomplete portfolio snapshot.');
@@ -858,7 +908,7 @@ export class Store {
           "SELECT r.resource_id,r.group_id,r.to_day,r.started_at,z.provider AS source_provider,json_extract(z.config_json,'$.timezone') AS source_zone " +
           'FROM metadata m JOIN runs g ON g.id=' +
           GUIDED_RUN_ID +
-          " JOIN runs r ON r.resource_id=g.resource_id AND r.group_id=g.group_id AND r.status!='running' AND (r.started_at>g.started_at OR (r.started_at=g.started_at AND r.rowid>g.rowid)) " +
+          " JOIN runs r ON r.resource_id=g.resource_id AND r.group_id=g.group_id AND r.id NOT GLOB 'history:*' AND r.status!='running' AND (r.started_at>g.started_at OR (r.started_at=g.started_at AND r.rowid>g.rowid)) " +
           'JOIN resources z ON z.id=r.resource_id ' +
           "WHERE m.key>=? AND m.key<? AND m.key=?||g.resource_id||':'||g.group_id AND r.to_day>=date(substr(r.started_at,1,10),'-2 day') " +
           'ORDER BY r.started_at DESC LIMIT ?',

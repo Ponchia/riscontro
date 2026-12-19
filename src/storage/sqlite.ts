@@ -4,6 +4,18 @@ import { dirname, resolve } from 'node:path';
 import type { SqlDriver, Statement } from './driver.js';
 export class SqliteDriver implements SqlDriver {
   readonly database: DatabaseSync;
+  // Connection-local compiled SQL only. Never cache rows across requests.
+  private readonly preparedReads = new Map<string, ReturnType<DatabaseSync['prepare']>>();
+  private read(s: Statement) {
+    let prepared = this.preparedReads.get(s.sql);
+    if (!prepared) {
+      prepared = this.database.prepare(s.sql);
+      if (this.preparedReads.size >= 32)
+        this.preparedReads.delete(this.preparedReads.keys().next().value!);
+      this.preparedReads.set(s.sql, prepared);
+    }
+    return prepared.all(...(s.params ?? []));
+  }
   constructor(path: string, options: { readOnly?: boolean } = {}) {
     if (!options.readOnly && path !== ':memory:') {
       const parent = dirname(resolve(path));
@@ -18,7 +30,7 @@ export class SqliteDriver implements SqlDriver {
     if (!options.readOnly && path !== ':memory:') chmodSync(path, 0o600);
   }
   async all<T extends Record<string, unknown>>(s: Statement): Promise<T[]> {
-    return this.database.prepare(s.sql).all(...(s.params ?? [])) as T[];
+    return this.read(s) as T[];
   }
   async batch(statements: Statement[]): Promise<void> {
     this.database.exec('BEGIN IMMEDIATE');
@@ -33,9 +45,7 @@ export class SqliteDriver implements SqlDriver {
   async readBatch(statements: Statement[]): Promise<Record<string, unknown>[][]> {
     this.database.exec('BEGIN');
     try {
-      const rows = statements.map(
-        (s) => this.database.prepare(s.sql).all(...(s.params ?? [])) as Record<string, unknown>[],
-      );
+      const rows = statements.map((s) => this.read(s));
       this.database.exec('COMMIT');
       return rows;
     } catch (error) {
@@ -44,6 +54,7 @@ export class SqliteDriver implements SqlDriver {
     }
   }
   close(): void {
+    this.preparedReads.clear();
     this.database.close();
   }
 }

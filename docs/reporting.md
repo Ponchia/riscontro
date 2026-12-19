@@ -252,9 +252,11 @@ Portfolios requiring at most 40 distinct SQL reads use a single transactional
 read batch. The request-local snapshot preserves the existing per-source row
 limits, coverage and inspection rules; it does not cache reports across users
 or requests. Snapshot writes and reads outside the prepared scope are refused.
-Larger portable installations keep the existing per-source read path rather than
-silently omitting sources. This reduces network round trips, not a guarantee of
-Workers Free CPU qualification; deployment CPU must still be observed.
+Larger portfolios use successive batches of whole projects. Each batch sees
+its own snapshot. An individual project exceeding the budget keeps per-source
+reads. Saved review records still require a single atomic snapshot. Owner
+reviews discard each project's detailed series after selecting its evidence.
+See [small installation measurements](history-and-capacity.md#measure-the-host).
 
 ## Adoption quality
 
