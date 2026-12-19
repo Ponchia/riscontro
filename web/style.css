@@ -1032,6 +1032,18 @@ code {
   align-items: center;
   margin-bottom: 1.5rem;
 }
+.review-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-periods .button {
+  min-height: 44px;
+}
+.review-periods [aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
 .release-panel {
   margin: 0 0 1.5rem;
   padding: 1rem;

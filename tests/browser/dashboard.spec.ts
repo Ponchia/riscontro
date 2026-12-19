@@ -222,6 +222,24 @@ test('owner review fits phone width without concealing project navigation', asyn
   await expect(page.locator('.loading')).toHaveCount(0);
   await expect(page.locator('.owner-review-project')).toHaveCount(4);
   await expect(page.locator('.owner-review-project').first().locator('summary')).toBeVisible();
+  for (const name of ['Last full week', 'Last full month']) {
+    const button = page.getByRole('button', { name });
+    await button.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    const params = new URL(page.url()).searchParams;
+    const from = params.get('from')!,
+      to = params.get('to')!;
+    if (name === 'Last full week') {
+      expect(new Date(from).getUTCDay()).toBe(1);
+      expect(Date.parse(to) - Date.parse(from)).toBe(6 * 86400000);
+    } else {
+      expect(from.slice(-2)).toBe('01');
+      expect(new Date(Date.parse(to) + 86400000).getUTCDate()).toBe(1);
+    }
+    await expect(
+      page.getByRole('link', { name: 'Download private Markdown review' }),
+    ).toHaveAttribute('href', '/api/v1/review?from=' + from + '&to=' + to + '&format=markdown');
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(
     false,
   );

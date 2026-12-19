@@ -36,6 +36,10 @@ for time zones. It cannot guarantee that the provider will have published
 the data. The [dashboard walkthrough](project-reviews.md#review-a-release)
 uses the same read-only comparison.
 
+The owner review JSON includes `periods.weekly` and `periods.monthly` with
+the last completed calendar windows across mapped sources. Use their
+`from` and `to` dates for a [recurring private review](reporting.md#recurring-private-reviews).
+
 The owner review returns `projects` with one source-backed example per
 investigation, supported-change and evidence-qualification lane, and exact
 `nextChecks` from the existing investigation contract. `totals` counts

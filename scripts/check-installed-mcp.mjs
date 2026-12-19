@@ -168,6 +168,15 @@ export async function checkMcp(dir, installed) {
   run('demo', '--scenario', 'evidence');
   const db = join(cwd, '.pulse', 'demo-evidence.db');
   const before = await readFile(db);
+  const digest = JSON.parse(run('digest', 'weekly', '--db', db, '--json'));
+  assert.equal(digest.cadence, 'weekly');
+  assert.equal(digest.demo, true);
+  assert.equal(digest.totals.projects, 4);
+  assert.equal(Date.parse(digest.window.to) - Date.parse(digest.window.from), 6 * 86400000);
+  const archiveArgs = ['digest', 'monthly', '--db', db, '--archive', join(cwd, 'digests')];
+  assert.match(run(...archiveArgs), /^Created riscontro-demo-monthly-/);
+  assert.match(run(...archiveArgs), /^Unchanged riscontro-demo-monthly-/);
+  assert.deepEqual(await readFile(db), before);
   const local = JSON.parse(run('mcp-config', '--db', db)).mcpServers['riscontro'];
   assert.deepEqual(local.args.slice(1), ['mcp', '--db', db]);
   await session(local.command, local.args);

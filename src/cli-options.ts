@@ -90,6 +90,7 @@ const contracts: Readonly<Record<string, Contract>> = {
   doctor: { options: [...operator, 'json'], minimum: 0, maximum: 0 },
   mcp: { options: [...installation, 'demo'], minimum: 0, maximum: 0 },
   'mcp-config': { options: [...installation, 'demo'], minimum: 0, maximum: 0 },
+  digest: { options: [...installation, 'demo', 'archive', 'json'], minimum: 1, maximum: 1 },
   channels: {
     options: [...installation, 'demo', 'days', 'to', 'compare', 'json'],
     minimum: 1,
@@ -162,6 +163,15 @@ export function validateCliInput(
     throw new PulseError('CONFIG', 'Option values must not be empty.');
   if (values.demo && (values.db !== undefined || values.config !== undefined))
     throw new PulseError('CONFIG', 'The in-memory demo cannot use --db or --config.');
+  if (command === 'digest') {
+    if (!['weekly', 'monthly'].includes(args[0]!))
+      throw new PulseError('CONFIG', 'Choose digest weekly or digest monthly.');
+    if (values.archive && values.json)
+      throw new PulseError(
+        'CONFIG',
+        'Use --archive for private Markdown or --json for standard output.',
+      );
+  }
   if (command === 'release-review') {
     if (!values.demo && (!args.length || !values.date))
       throw new PulseError(

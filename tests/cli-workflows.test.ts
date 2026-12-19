@@ -23,6 +23,26 @@ function run(dir: string, args: string[]) {
     timeout: 15000,
   });
 }
+test('invalid digest options are rejected before opening a database or writing a report', () => {
+  const dir = setup();
+  try {
+    for (const flags of [
+      ['daily'],
+      ['weekly', '--days', '5'],
+      ['monthly', '--archive', 'reports', '--json'],
+      ['weekly', '--demo', '--db', 'other.db'],
+    ]) {
+      const result = run(dir, ['digest', ...flags]);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, '');
+      assert.doesNotMatch(result.stderr, /cannot open/i);
+    }
+    for (const path of ['.pulse', 'reports', 'other.db'])
+      assert.equal(existsSync(join(dir, path)), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 for (const command of [
   ['validate', '--json'],
   ['plan', '--json'],
