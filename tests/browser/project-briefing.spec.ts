@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { addDays } from '../../src/time.js';
 
 const token = 'synthetic-browser-test-token-not-a-real-secret';
 const from = '2026-10-01';
@@ -9,6 +11,56 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('Access token').fill(token);
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Signals, with context.' })).toBeVisible();
+});
+
+test('release reviews keep the selected dates, export the result and offer a private follow-up', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
+  const panel = page.locator('.release-panel');
+  await panel.getByText('Review a release', { exact: true }).press('Enter');
+  const date = panel.getByLabel('Release date');
+  const release = await date.inputValue();
+  const original = page.url();
+  const compare = panel.getByRole('button', { name: 'Compare periods' });
+  await compare.click();
+  const result = panel.getByRole('region', { name: 'Release comparison' });
+  await expect(result).toContainText('4 of 4 daily counts comparable');
+  await expect(result).toContainText('1,483 → 2,155');
+  await expect(result.getByRole('link', { name: /After/ })).toHaveAttribute(
+    'href',
+    '/?view=portfolio&project=bronto-ui&from=' + addDays(release, 1) + '&to=' + addDays(release, 7),
+  );
+  const download = async (name: string) => {
+    const pending = page.waitForEvent('download');
+    await panel.getByRole('button', { name }).click();
+    return readFile(await (await pending).path(), 'utf8');
+  };
+  const summary = await download('Download private summary');
+  expect(summary).toContain('SYNTHETIC DEMO');
+  expect(summary).toContain('Before 1,483 → After 2,155 downloads · +672');
+  await panel.getByLabel('Days per side').selectOption('28');
+  await expect(result).toHaveCount(0);
+  await compare.click();
+  await expect(result).toContainText('Check again on ' + addDays(release, 30));
+  await expect(result).toContainText('Withheld');
+  const calendar = await download('Download calendar file');
+  expect(calendar).toContain('DTSTART;VALUE=DATE:' + addDays(release, 30).replaceAll('-', ''));
+  expect(calendar).not.toMatch(
+    /bronto|ui-repo|http:|https:|pageviews|downloads|organizer|attendee/i,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await date.fill(addDays(release, 1));
+  await expect(result).toHaveCount(0);
+  await page.route('**/release-review?**', (route) => route.fulfill({ status: 503, json: {} }), {
+    times: 1,
+  });
+  await compare.click();
+  await expect(panel.getByRole('alert')).toBeVisible();
+  await compare.click();
+  await expect(result).toBeVisible();
+  expect(page.url()).toBe(original);
 });
 
 test('a project review keeps its project and dates through reading, downloads and browser history', async ({

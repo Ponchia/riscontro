@@ -69,10 +69,34 @@ synthetic database while interpreting a real project. See
 [quickstart](quickstart.md) for setup and [reporting](reporting.md) for date
 selection and export contracts.
 
-For a release review, choose completed dates that the sources actually
-observe. Inspect the report's baseline and comparison windows. An immediate
-post-release check may have too little evidence to support a trend. Release
-annotations establish timing, not causation.
+## Review a release
+
+In the dashboard built from this checkout, open **Bronto UI** with the
+30-day filter and expand **Review a release**. Choose the recorded release,
+keep **7 days** per side and select **Compare periods**. The synthetic
+example has 1,483 npm downloads before the release and 2,155 after it.
+Open the **Before** or **After** link to inspect either period in a new tab.
+The links read current evidence, so later corrections can change the report.
+
+The picker lists releases in the project report. Enter a date directly
+to review another event. The comparison uses its own dates and covers all
+project sources, even when the report is focused on one resource. Each
+source uses its own calendar and excludes the release day. Only complete,
+observed daily counts qualify. A jump in downloads can prompt a follow-up
+question about distribution. It cannot identify new users or establish
+what caused the change.
+
+Choose **28 days** on each side in the same demo to see a period that
+has not finished. **Download calendar file** offers a one-day follow-up
+event with the review dates and duration. Importing it is optional. It
+contains no project identifier, URL or measured value. Allow time for
+provider delays even after the suggested date.
+
+**Download private summary** saves the displayed comparison and limitations
+as a local text file. It includes resource identifiers and counts. Check
+the contents before sharing. Neither download sends a message or schedules
+collection. Saved reviews retain their original evidence and omit this
+live comparison.
 
 ## Read a finding before acting
 

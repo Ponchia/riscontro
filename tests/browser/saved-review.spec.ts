@@ -110,6 +110,7 @@ for (const width of [320, 1440]) {
       await expect(summary).toContainText(child.question);
       await expect(summary).toContainText(child.conclusion);
       await expect(summary).toContainText('Frozen evidence');
+      await expect(page.locator('.release-panel')).toHaveCount(0);
       await expect(summary.locator('img')).toHaveCount(0);
       await expect(page.locator('.metric-value')).toHaveText('4,321');
       await expect(page.getByLabel('From', { exact: true })).toHaveValue(child.window.from);

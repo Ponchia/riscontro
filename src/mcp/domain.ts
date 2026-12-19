@@ -11,8 +11,8 @@ import { reportRevision } from '../report-revision.js';
 import { ownerReview } from '../review.js';
 import type { Store } from '../storage/store.js';
 import { doctor } from '../sync.js';
-import { addDays, day, reportRange, type DateRange } from '../time.js';
-import { compareRelease } from './release.js';
+import { reportRange, type DateRange } from '../time.js';
+import { compareRelease, readReleaseReports, releaseWindows } from '../release-review.js';
 
 export { reportRevision } from '../report-revision.js';
 
@@ -269,18 +269,23 @@ export async function releaseReview(
   const now = clock(context);
   const frozen = { ...context, now };
   if (input.resourceId) resource(context, input.resourceId, input.projectId);
-  let left: DateRange, right: DateRange;
+  project(context, input.projectId);
+  let windows;
   try {
-    left = { from: day(addDays(date, -count)), to: day(addDays(date, -1)) };
-    right = { from: day(addDays(date, 1)), to: day(addDays(date, count)) };
+    windows = releaseWindows(date, count);
   } catch {
     throw new McpReadError(
       'INVALID_ARGUMENTS',
       'Release windows must use four-digit calendar years.',
     );
   }
-  const before = await readReport(frozen, input.projectId, left);
-  const after = await readReport(frozen, input.projectId, right);
+  const { before, after } = await readReleaseReports(
+    context.config,
+    context.store,
+    input.projectId,
+    windows,
+    now,
+  );
   const describe = async (report: ProjectReport) => ({
     ...report.window,
     evidenceRef: evidenceRef(report, await reportRevision(report)),

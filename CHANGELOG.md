@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Review a release in the private project dashboard. Compare observed daily
+  counts, inspect the two periods, download a private text summary and
+  set a calendar follow-up for unfinished windows.
+- Keep missing periods from duplicating series in release reviews. Withhold
+  comparisons when multiple calendar or mapping segments share a key.
+
 - Compare completed periods with `channels --compare` and choose a historical
   cutoff with `--to YYYY-MM-DD`. The report explains withheld changes.
 - Keep the last observed counters for other npm versions and GitHub release

@@ -26,6 +26,16 @@ Additional authenticated endpoints:
 | `GET /api/v1/projects/:id/brief?from=...&to=...`          | One project briefing with evidence                                           |
 | `GET /api/v1/plan?resource=id&group=name&from=...&to=...` | Offline focused collection plan; 64-job default cap, never invokes providers |
 
+`GET /api/v1/projects/:id/release-review?date=YYYY-MM-DD&days=7` returns
+the two windows around a required date. Choose 1–90 days on each side
+(default 7). The release day is excluded. Each row covers a daily count
+and carries both periods, a change or a reason for withholding it, and
+the source definition. A null value means unavailable. A zero is observed.
+The optional follow-up date allows an extra day after the last source date
+for time zones. It cannot guarantee that the provider will have published
+the data. The [dashboard walkthrough](project-reviews.md#review-a-release)
+uses the same read-only comparison.
+
 The owner review returns `projects` with one source-backed example per
 investigation, supported-change and evidence-qualification lane, and exact
 `nextChecks` from the existing investigation contract. `totals` counts

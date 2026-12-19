@@ -1,3 +1,5 @@
+import { releasePanel } from './release-review.js';
+
 const content = document.querySelector('#content');
 const state = {
   view: 'portfolio',
@@ -1225,6 +1227,7 @@ function renderProject(report, { saved = false } = {}) {
       href: '/api/v1' + briefingPath(report.project.id) + '&format=markdown',
     });
     content.append(el('div', { class: 'report-actions' }, [back, readBriefing, csv, briefing]));
+    content.append(releasePanel(report, { el, api, download }));
   }
   if (report.evidence) {
     content.append(
@@ -1881,19 +1884,20 @@ $('apply').addEventListener('click', () => void load());
 $('refresh').addEventListener('click', () => {
   if ($('refresh').getAttribute('aria-disabled') !== 'true') void load();
 });
-$('download').addEventListener('click', () => {
-  if (!state.data) return;
-  const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' }),
-    url = URL.createObjectURL(blob),
-    a = el('a', {
-      href: url,
-      download:
-        state.view === 'saved-review'
-          ? 'riscontro-review-' + state.savedReview + '.json'
-          : 'riscontro-private-report.json',
-    });
+function download(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: filename });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('download').addEventListener('click', () => {
+  if (!state.data) return;
+  download(
+    new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' }),
+    state.view === 'saved-review'
+      ? 'riscontro-review-' + state.savedReview + '.json'
+      : 'riscontro-private-report.json',
+  );
 });
 period(30);
 restoreView(new URLSearchParams(location.search));
