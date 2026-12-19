@@ -4,6 +4,10 @@ Lifecycle: current
 
 ## Use the npm package
 
+The [local command builder](https://ponchia.github.io/riscontro/cli/#setup)
+prepares commands for public GitHub, npm, PyPI and Docker Hub sources.
+Enter public identifiers only. Check the generated plan before collecting.
+
 Install Node.js 24.15 or newer. In an empty directory you control, run
 `npm install --save-exact @ponchia/riscontro@0.2.0-beta.6`. Avoid global installs
 when client configuration refers to a project-local binary.
