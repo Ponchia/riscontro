@@ -19,6 +19,15 @@ for real files. The examples below use synthetic data.
 ## Import daily files
 
 Start with a [reviewed configuration](configuration.md) and a backup.
+For a fresh, disposable example, create all three sources with
+`node dist/cli.js init --project sample --package example-library --repository example/library --pypi example-lib`.
+Before the first import, add `"views"` to the GitHub resource's `groups`
+array in `pulse.config.json`. The default setup selects only public
+repository and release data. Keep the same configuration for all three files.
+The example resource IDs are `package`, `repository` and `pypi`.
+Run `node dist/cli.js validate`. No provider token is required for file imports.
+If you later run a live sync, GitHub traffic requires its own access grant.
+
 Check the resource ID and effective project dates. In this example the
 resource ID is `package` and its npm package is `example-library`.
 
@@ -75,6 +84,10 @@ cannot authenticate a historical file.
   "views": [{ "timestamp": "2025-01-01T00:00:00Z", "count": 12, "uniques": 8 }]
 }
 ```
+
+Save each dataset as its own file and repeat preview and apply with the
+matching resource ID. Check the example with
+`node dist/cli.js report sample --from 2025-01-01 --to 2025-01-03 --json`.
 
 The report labels file history with an `archive-` methodology. It stays
 separate from live series, so a period crossing the boundary can show

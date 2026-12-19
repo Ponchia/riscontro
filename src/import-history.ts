@@ -117,7 +117,7 @@ function normalize(resource: Resource, input: unknown, now: Date, maxRows: numbe
       );
     invariant(
       resource.groups.some((g) => g === group),
-      'This GitHub dataset is not configured.',
+      `Enable "${group}" in the GitHub resource groups before importing. A future live sync needs traffic access.`,
     );
     for (const row of rows(data[group])) {
       fields(row, ['timestamp', 'count', 'uniques']);
