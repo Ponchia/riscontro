@@ -1,5 +1,6 @@
 import { PulseError } from './errors.js';
 import { retryAfterSeconds } from './retry-after.js';
+import type { PublicReadJob } from './public-reads.js';
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const ORIGINS = new Set([
   'https://api.github.com',
@@ -42,6 +43,7 @@ export class HttpClient {
     private readonly maximumRequests = 120,
     private readonly retryRateLimits = true,
     private readonly beforeRequest?: () => void,
+    private readonly publicReads?: PublicReadJob,
   ) {}
   /** A pinned adapter shares the same per-job response limit as fixed-origin fetch. */
   get maximumResponseBytes(): number {
@@ -141,6 +143,12 @@ export class HttpClient {
           'CONFIG',
           'Only fixed Bing statistics reads and token refresh are permitted.',
         );
+    }
+    const saved = this.publicReads?.replay(url, init);
+    if (saved) {
+      if (saved.byteLength > this.maximumBytes)
+        throw new PulseError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
+      return JSON.parse(new TextDecoder().decode(saved)) as unknown;
     }
     const failures: string[] = [];
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -267,7 +275,9 @@ export class HttpClient {
         offset += chunk.length;
       }
       try {
-        return JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown;
+        this.publicReads?.record(url, init, response, bytes);
+        return parsed;
       } catch {
         throw new PulseError('SCHEMA', 'Provider returned malformed JSON.');
       }

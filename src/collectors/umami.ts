@@ -8,6 +8,16 @@ import { selfHostedJson } from '../selfhost/client.js';
 
 type Umami = Extract<Resource, { provider: 'umami' }>;
 
+/** Never parse a timezone-less provider label in the host timezone. */
+export function umamiDay(raw: unknown) {
+  const x = text(raw, 'Umami date', 64);
+  invariant(
+    /^\d{4}-\d{2}-\d{2}(?:(?:[ T]00:00:00(?:\.0+)?)(?:Z|\+00:00)?)?$/.test(x),
+    'Umami returned an invalid daily bucket.',
+  );
+  return day(x.slice(0, 10));
+}
+
 /**
  * Umami Cloud uses its fixed origin and /v1 prefix. A self-hosted instance
  * uses the pinned Node/OCI transport and the /api prefix (ADR 0004).
@@ -65,13 +75,7 @@ export async function collectUmami(
       const dates = new Set<string>();
       for (const value of values) {
         const point = object(value);
-        const x = text(point.x, 'Umami date', 64);
-        // Never parse a timezone-less provider label in the host timezone.
-        invariant(
-          /^\d{4}-\d{2}-\d{2}(?:(?:[ T]00:00:00(?:\.0+)?)(?:Z|\+00:00)?)?$/.test(x),
-          'Umami returned an invalid daily bucket.',
-        );
-        const date = day(x.slice(0, 10));
+        const date = umamiDay(point.x);
         invariant(
           contains(slice, date) && !dates.has(date),
           'Umami returned duplicate or out-of-window dates.',

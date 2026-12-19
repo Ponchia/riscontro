@@ -8,6 +8,7 @@ import { PulseError, safeError } from './errors.js';
 import { HttpClient, type Fetcher } from './http.js';
 import type { Run } from './model.js';
 import { Store } from './storage/store.js';
+import type { PublicReadJob } from './public-reads.js';
 import { selectCollectionJobs } from './plan.js';
 import { dueJobs } from './due-schedule.js';
 import { retryNotBefore } from './retry-after.js';
@@ -40,6 +41,7 @@ export interface SyncOptions {
   maximumRows?: number;
   retryRateLimits?: boolean;
   beforeRequest?: () => void;
+  publicReads?: PublicReadJob;
   bindings?: AggregateBindings;
 }
 export interface SyncResult {
@@ -200,6 +202,7 @@ export async function sync(
       options.maximumRequests,
       options.retryRateLimits,
       options.beforeRequest,
+      options.publicReads,
     );
     try {
       id = await store.startCollection(resource, group, window, now, owner);

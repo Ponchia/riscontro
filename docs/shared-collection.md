@@ -51,6 +51,35 @@ job in memory. It makes no provider calls, writes no runs and reserves no
 quota. Its remaining limits are estimates. An applied job can use additional
 requests for pagination, identity checks and retries.
 
+## Reuse identical public requests
+
+If several owners follow the same public sources, add
+`"sharePublicReads": true` to the top level of the policy. Omit it for
+independent requests. Use this only within a trusted operator group. Even
+without account names, timing and request counts can reveal that someone
+else monitors the same public source.
+
+An applied round can reuse the anonymous responses from a successfully
+published job. Each recipient still takes its own lease, checks the exact
+request sequence, parses fresh copies, verifies identity and limits, and
+publishes into its own database. For example, two owners collecting the
+same npm package and dates can use one request. A different npm date range
+requires another request. A fixed PyPI feed can satisfy different local
+windows because each collector selects its own dates.
+
+- Only anonymous registry reads and public GitHub counters and releases
+  qualify. Failed jobs, credentialed requests, cookies and responses marked
+  private, no-cache or no-store are excluded. The process never stores the
+  response bodies on disk.
+- Reuse lasts for one pass, up to 60 seconds per entry. Shorter declared
+  lifetimes apply. The pool holds up to 128 jobs and 4 MiB of request and
+  body data, with a 512 KiB limit per job. Larger jobs still collect normally.
+- `requests` counts actual attempts, including retries. `reusedRequests`
+  counts responses read from memory, even if a recipient subsequently
+  rejects its data. A replay uses a job slot and takes its turn. It can
+  finish after the daily request allowance runs out, but it cannot dispatch
+  a request. Provider pauses still apply. Preview assumes no reuse.
+
 ## Run one round
 
 After reviewing the preview and obtaining authorization to collect, append
@@ -106,6 +135,11 @@ Use [the storage preview](history-and-capacity.md#check-storage-across-installat
 with this same manifest to check disk usage and estimate cleanup work.
 
 Run `npm run bench:collection -- 100` or increase the count up to 1,000.
+An optional second argument enables reuse and sets the number of distinct
+packages. Compare `npm run bench:collection -- 1000 100` with
+`npm run bench:collection -- 1000 1000`. The fixture groups matching
+owners together and holds the simulated clock steady within a round.
+Savings depend on source overlap, request order and expiry.
 The fixture creates separate SQLite databases, simulates npm responses,
 replays immediately, advances one day and verifies all retained and revised
 counts for every owner. It reports calls, rows, uncompressed fixture bytes,

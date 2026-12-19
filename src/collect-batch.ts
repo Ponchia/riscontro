@@ -11,6 +11,7 @@ import type { Fetcher } from './http.js';
 import { openInstallation } from './installation.js';
 import { jobs, refreshWindow, sync } from './sync.js';
 import { dateInZone, daysBetween } from './time.js';
+import { PublicReadPool, publicReadKey } from './public-reads.js';
 
 interface Outcome {
   index: number;
@@ -20,11 +21,12 @@ interface Outcome {
   group?: string;
   days?: number;
   requests?: number;
+  reusedRequests?: number;
   rows?: number;
   code?: string;
 }
 
-async function nextJob(dir: string, id: string, budget: Budget, now: Date) {
+async function nextJob(dir: string, id: string, budget: Budget, now: Date, pool?: PublicReadPool) {
   const { config, store } = await openInstallation(dir);
   const policy = budget.policy;
   try {
@@ -49,19 +51,23 @@ async function nextJob(dir: string, id: string, budget: Budget, now: Date) {
         ? 'waiting'
         : 'current';
     }
-    const job = due.find(
-      ({ resource }) => budget.allowance(id, resource.provider as PublicSource) > 0,
-    );
-    if (!job) return 'deferred';
-    const { resource, group } = job;
-    const provider = resource.provider as PublicSource;
-    const last = heads.successful.find(
-      (run) => run.resourceId === resource.id && run.group === group,
-    );
-    const window = refreshWindow(config, resource, group, now, last?.to);
-    const days =
-      provider === 'npm' && group === 'downloads' ? daysBetween(window.from, window.to) : undefined;
-    return { config, resourceId: resource.id, provider, group, days };
+    for (const { resource, group } of due) {
+      const provider = resource.provider as PublicSource;
+      if (budget.paused(provider)) continue;
+      const last = heads.successful.find(
+        (run) => run.resourceId === resource.id && run.group === group,
+      );
+      const window = refreshWindow(config, resource, group, now, last?.to);
+      const key = pool && publicReadKey(resource, group, window);
+      const reads = key ? pool?.start(key) : undefined;
+      if (!reads?.replaying && !budget.allowance(id, provider)) continue;
+      const days =
+        provider === 'npm' && group === 'downloads'
+          ? daysBetween(window.from, window.to)
+          : undefined;
+      return { config, resourceId: resource.id, provider, group, days, key, reads };
+    }
+    return 'deferred';
   } finally {
     store.driver.close?.();
   }
@@ -80,12 +86,13 @@ export async function collectBatch(
 ) {
   const policy = collectionPolicy(input);
   const clock = options.clock ?? (() => new Date());
+  const pool = options.apply && policy.sharePublicReads ? new PublicReadPool(clock) : undefined;
   return withBudget(root, policy, options.apply, clock, async (parent, budget) => {
     const outcomes: Outcome[] = [];
     let attempted = 0,
       requests = 0;
     for (const { index } of budget.order()) {
-      if (attempted >= policy.maxJobs || !budget.remaining) break;
+      if (attempted >= policy.maxJobs || (!budget.remaining && !pool?.size)) break;
       const now = clock();
       if (dateInZone(now) !== budget.day) break;
       const id = policy.owners[index]!;
@@ -94,12 +101,12 @@ export async function collectBatch(
       const spentBefore = requests;
       const jobsBefore = attempted;
       try {
-        const plan = await nextJob(dir, id, budget, now);
+        const plan = await nextJob(dir, id, budget, now, pool);
         if (typeof plan === 'string') {
           outcomes.push({ index, status: plan });
           continue;
         }
-        const { config, provider, group, days, resourceId } = plan;
+        const { config, provider, group, days, resourceId, key, reads } = plan;
         const summary = { index, provider, group, days };
         attempted++;
         if (!options.apply) {
@@ -124,11 +131,14 @@ export async function collectBatch(
               incrementalNpm: true,
               maxJobs: 1,
               retryRateLimits: false,
-              maximumRequests: budget.allowance(id, provider),
+              publicReads: reads,
+              maximumRequests: reads?.replaying ? 1 : budget.allowance(id, provider),
               maximumRows: 5000,
               maximumBytes: 4 * 1024 * 1024,
               fetcher: options.fetcher,
               beforeRequest: () => {
+                if (reads?.replaying)
+                  throw new PulseError('CONFLICT', 'A replay cannot dispatch a provider request.');
                 budgetFailure = true;
                 budget.charge(index, provider);
                 budgetFailure = false;
@@ -137,6 +147,7 @@ export async function collectBatch(
             },
           );
           if (budgetFailure) throw new PulseError('CONFLICT', 'Unable to charge collection quota.');
+          if (result?.status === 'success' && key && reads) pool?.publish(key, reads);
           if (result?.code === 'RATE_LIMIT') {
             budgetFailure = true;
             budget.defer(provider, result.retryNotBefore);
@@ -148,6 +159,7 @@ export async function collectBatch(
             code: result?.code,
             rows: result?.rows,
             requests: requests - spentBefore,
+            reusedRequests: reads?.reused,
           });
         } finally {
           writer.store.driver.close?.();
@@ -169,6 +181,7 @@ export async function collectBatch(
       day: budget.day,
       attempted,
       requests,
+      reusedRequests: outcomes.reduce((sum, o) => sum + (o.reusedRequests ?? 0), 0),
       remaining: budget.remaining,
       unvisited: policy.owners.length - outcomes.length,
       failed: outcomes.filter((item) => item.status === 'failed' || item.status === 'skipped')

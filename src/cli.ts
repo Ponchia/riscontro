@@ -31,7 +31,7 @@ import { archiveDigest } from './digest-archive.js';
 import { batchDigests } from './digest-batch.js';
 import { collectBatch } from './collect-batch.js';
 import { compactBatch } from './compact-batch.js';
-import { importHistory } from './import-history.js';
+import { importHistory, historyTemplate } from './import-history.js';
 import { collectHistory } from './history.js';
 import { csvReport } from './report-export.js';
 import { visibilityCli, privateJson } from './visibility-cli.js';
@@ -68,8 +68,10 @@ riscontro collect-batch --root DIR --input FILE [--apply]
 riscontro reconcile                    Revisit one opted-in GSC dataset/day; local SQLite only
 riscontro backfill --from DATE --to DATE Collect planned chunks with an explicit job budget
 riscontro history-next [--apply]         Preview or collect one older chunk from an opted-in dataset
+riscontro history-template --resource ID [--group views|clones]
+                                         Print a private archive template without opening storage
 riscontro import-history --resource ID --input FILE [--apply] [--json]
-                                         Preview daily GitHub, npm or PyPI archives. Apply fills gaps.
+                                         Preview daily downloads, GitHub or website aggregates. Apply fills gaps.
 riscontro probe [--from DATE --to DATE]  Read-only capability check; explicit windows up to 7 days
 riscontro inspect --resource ID --input FILE  Inspect an explicit JSON list of 1–20 GSC URLs
 riscontro visibility template|report|promptfoo  Offline benchmark; --suite FILE, --session FILE or --input FILE
@@ -660,6 +662,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       store.driver.close?.();
     }
   }
+  if (command === 'history-template') {
+    console.log(
+      JSON.stringify(historyTemplate(await configFrom(configPath), v.resource!, v.group), null, 2),
+    );
+    return 0;
+  }
   if (command === 'import-history') {
     const config = await configFrom(configPath);
     const result = await importHistory(
@@ -674,8 +682,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       v.json
         ? JSON.stringify(result, null, 2)
         : [
-            `${result.provider} · ${result.resourceId} · ${result.group} · ${result.window.from} to ${result.window.to}`,
+            `${result.provider} · ${result.resourceId} · ${result.group} · ${result.window.from} to ${result.window.to} (${result.timezone})`,
             `${result.suppliedDays} supplied days · ${result.skippedPublishedDays} already published · ${result.newDays} new`,
+            `${result.missingDays} days absent from the file within this window`,
+            `${result.matchingDays} matching days · ${result.differingDays} differing days` +
+              (result.firstDifferences.length
+                ? ' (starting with ' + result.firstDifferences.join(', ') + ')'
+                : ''),
             v.apply
               ? 'Import complete. Published days were preserved.'
               : 'Preview only. Review the source and dates before using --apply.',

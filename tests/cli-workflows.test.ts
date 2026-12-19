@@ -110,10 +110,14 @@ test('history CLI previews offline, applies explicitly and does not advance live
       assert.equal(r.status, 0, r.stderr);
       return JSON.parse(r.stdout);
     };
+    const template = runJson(['history-template', '--resource', 'source']);
+    assert.deepEqual(template.downloads, []);
+    assert.equal(template.package, '@example/package');
     assert.equal(runJson(args).newDays, 1);
     assert.equal(existsSync(join(dir, '.pulse')), false);
     assert.equal(runJson([...args, '--apply']).mode, 'apply');
     assert.equal(runJson(args).skippedPublishedDays, 1);
+    assert.equal(runJson(args).matchingDays, 1);
     assert.deepEqual(runJson(['history-next']), { mode: 'preview', pending: 0, job: null });
   } finally {
     rmSync(dir, { recursive: true, force: true });

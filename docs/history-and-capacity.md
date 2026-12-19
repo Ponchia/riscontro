@@ -11,6 +11,7 @@ for real files. The examples below use synthetic data.
 | What you have                                                             | First step                                                                                        |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Saved daily GitHub traffic, npm or PyPI Stats JSON                        | Preview `import-history` against the intended local resource                                      |
+| Daily Plausible, Umami or Matomo aggregates                               | [Create a website history template](#import-website-history) and preview the prepared file        |
 | A configured source that serves past dates                                | Use `plan` and [bounded backfill](operations.md#dry-runs-and-bounded-catch-up) for a specific gap |
 | Repeated collection of older dates                                        | Configure [history](configuration.md#older-history) and preview `history-next`                    |
 | A complete Riscontro backup                                               | Use [restore](operations.md) into a new empty database                                            |
@@ -56,9 +57,18 @@ partition, even if the partition was empty. Existing publications win on
 conflict. A retry of the same file adds no run. In the example, January 1
 is a measured zero and January 2 stays unknown.
 
+Preview and apply both report how many published dates have matching or
+differing counts. Compare the first ten differences in `firstDifferences`
+with your source before applying. The comparison checks the daily metrics,
+dimensions, timezone and counts. A missing metric or previously published
+empty day counts as a difference. Equal values do not prove equal origins.
+Neither matching nor differing dates are overwritten. `missingDays` counts
+absent dates in the file's range, independent of stored coverage. For
+GitHub and PyPI the range spans the first and last supplied dates.
+
 Supported files contain one dataset. Each file has a 1 MiB limit, a maximum
 span of 3,660 days and at most the smaller of 3,660 or `settings.maxRows`
-daily records. Split larger exports by completed UTC dates. Remove unrelated
+daily records. Split larger exports by completed source dates. Remove unrelated
 fields, account details and headers. Check that the archive comes from the
 intended source. Riscontro can check structure and identity fields but
 cannot authenticate a historical file.
@@ -95,6 +105,99 @@ partial coverage. Import time records when the file was read. An import
 cannot clear a failed provider check, defer the next refresh or advance the
 provider history cursor. A later successful live collection keeps its usual
 authority over the dates it publishes. Keep the original file privately.
+
+## Import website history
+
+Use the reviewed resource for the original site, provider and reporting
+timezone. Keep the configured connection reference. No secret value or
+active provider account is needed for file import. These are aggregate
+JSON files. Raw events, sessions, visitors, URLs, credentials and arbitrary
+exports must stay out of the file.
+
+Generate a private template for an existing resource. These commands use
+the default local configuration and database. Substitute your resource ID
+for `site`. Keep the template private because it identifies the measured
+site and can name a self-hosted instance.
+
+```sh
+node dist/cli.js history-template --resource site
+node dist/cli.js import-history --resource site --input /private/site.json --json
+node dist/cli.js import-history --resource site --input /private/site.json --apply
+```
+
+Save the first command's output to a new private file. Fill in the real
+inclusive dates and matching daily data, preview with the second command
+and check the differences. Use the third command only after reviewing the
+preview and taking a backup. The template alone has no importable counts.
+Templates also support npm, PyPI Stats and GitHub. For GitHub add
+`--group views` or `--group clones` and supply the numeric repository ID
+when the installation has pinned it.
+
+Keep the generated `source`, `timezone` and `unit` fields unchanged.
+Confirm the data actually belongs to that source. The tool checks the
+declaration against the configured identity, including host and port for
+self-hosted sources. It cannot authenticate the file. The examples below
+use synthetic counts.
+
+### Plausible
+
+Use a saved daily Stats v2 response as `data`. Retain the query, native
+import exclusion, metric order and any returned pagination and row counts.
+The query must describe the same site, unfiltered dates and native statistics.
+Do not relabel traffic previously imported into Plausible. The configured
+site calendar determines when a day is complete.
+
+```json
+{
+  "source": "plausible:example.org:Europe/Zurich",
+  "timezone": "Europe/Zurich",
+  "unit": "day",
+  "from": "2025-01-01",
+  "to": "2025-01-02",
+  "data": {
+    "query": {
+      "site_id": "example.org",
+      "metrics": ["pageviews", "visitors"],
+      "dimensions": ["time:day"],
+      "date_range": ["2025-01-01", "2025-01-02"],
+      "include": { "imports": false }
+    },
+    "results": [
+      { "dimensions": ["2025-01-01"], "metrics": [8, 3] },
+      { "dimensions": ["2025-01-02"], "metrics": [0, 0] }
+    ]
+  }
+}
+```
+
+### Umami
+
+Use UTC daily pageview and session counts. Replace only the template's
+`data` with an object like this one and set both outer dates to
+`2025-01-01` for this example. Each series must contain exactly the same
+dates. Omit a day from both series if one count is unavailable. A missing
+count cannot be inferred as zero.
+
+```json
+{
+  "pageviews": [{ "x": "2025-01-01", "y": 17 }],
+  "sessions": [{ "x": "2025-01-01", "y": 5 }]
+}
+```
+
+### Matomo
+
+Enable the `traffic` group. Prepare one row per local day using the daily
+pageview and visits summaries for the configured site and scope. Use this
+array as `data`. Omit `nb_uniq_visitors` when unavailable. Never add daily
+unique counts or Umami sessions to estimate monthly people.
+
+```json
+[
+  { "date": "2025-01-01", "nb_pageviews": 21, "nb_visits": 8, "nb_uniq_visitors": 6 },
+  { "date": "2025-01-02", "nb_pageviews": 13, "nb_visits": 5 }
+]
+```
 
 ## Catch up one job at a time
 

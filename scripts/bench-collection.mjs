@@ -16,7 +16,16 @@ assert.ok(
   'Choose 1–1000 synthetic installations',
 );
 const owners = Array.from({ length: count }, (_, i) => 'owner-' + i);
+const packages = Number(process.argv[3] ?? count);
+assert.ok(
+  Number.isInteger(packages) && packages >= 1 && packages <= count,
+  'Choose 1 to count distinct packages',
+);
+// Adjacent installations track the same public source. Keep all other
+// identifiers, store writes and validation independent.
+const packageIndex = (i) => Math.floor((i * packages) / count);
 const policy = {
+  sharePublicReads: process.argv[3] !== undefined,
   owners,
   maxJobs: count,
   requestsPerOwner: 2,
@@ -27,13 +36,13 @@ const root = await mkdtemp(join(tmpdir(), 'riscontro-round-'));
 const metrics = [];
 mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-05T12:00:00Z') });
 try {
-  for (const id of owners) {
+  for (const [i, id] of owners.entries()) {
     await prepareInstallation(
       root,
       id,
       parseConfig({
         version: 1,
-        resources: [{ id: 'pkg', provider: 'npm', package: id }],
+        resources: [{ id: 'pkg', provider: 'npm', package: owners[packageIndex(i)] }],
         projects: [{ id: 'project', label: id, resources: [{ resource: 'pkg' }] }],
       }),
       true,
@@ -64,7 +73,8 @@ try {
     const spent = process.cpuUsage(cpu);
     const rows = pass.outcomes.reduce((n, x) => n + (x.rows ?? 0), 0);
     assert.equal(pass.failed, 0);
-    assert.equal(pass.requests, buckets ? count : 0);
+    assert.equal(pass.requests, buckets ? packages : 0);
+    assert.equal(pass.reusedRequests, buckets ? count - packages : 0);
     assert.equal(calls, pass.requests);
     assert.equal(rows, count * buckets);
     assert.equal(pass.outcomes.length, count);
@@ -72,6 +82,7 @@ try {
     metrics.push({
       phase,
       calls,
+      reusedRequests: pass.reusedRequests,
       rows,
       fixtureBytes: bytes,
       elapsedMs: Math.round(performance.now() - start),
@@ -89,7 +100,7 @@ try {
       const rows = await store.observations('pkg', window);
       assert.deepEqual(
         rows.map((row) => row.value),
-        [...Array(12).fill(i + 15), ...Array(3).fill(i + 4)],
+        [...Array(12).fill(packageIndex(i) + 15), ...Array(3).fill(packageIndex(i) + 4)],
       );
     } finally {
       store.driver.close();
@@ -99,6 +110,7 @@ try {
     JSON.stringify(
       {
         installations: count,
+        packages,
         metrics,
         peakRssMiB: Math.ceil(process.resourceUsage().maxRSS / 1024),
       },
