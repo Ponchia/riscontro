@@ -28,14 +28,14 @@ cleanup() {
     podman image rm "$image" >/dev/null 2>&1 || true
   fi
   if [[ -n "${tmp:-}" && "$tmp" == /tmp/pulse-oci-smoke.* ]]; then
-    podman unshare chown -R 0:0 "$tmp/data" >/dev/null 2>&1 || true
+    podman unshare chown -R 0:0 "$tmp/data" "$tmp/digests" >/dev/null 2>&1 || true
     rm -rf -- "$tmp"
   fi
 }
 trap cleanup EXIT
 
 # The synthetic manifest has no live source grants and never triggers sync.
-mkdir -m 700 "$tmp/data"
+mkdir -m 700 "$tmp/data" "$tmp/digests"
 chmod 755 "$tmp"
 cat > "$tmp/pulse.config.json" <<'JSON'
 {"version":1,"demo":true,"name":"OCI synthetic acceptance","resources":[{"id":"sample","provider":"npm","package":"@example/package"}],"projects":[{"id":"demo","label":"Synthetic proof project","resources":[{"resource":"sample"}]}]}
@@ -61,7 +61,7 @@ launch() {
     --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
     -e "PULSE_API_TOKEN=$token" \
     -v "$tmp/pulse.config.json:/run/pulse/config.json:ro,Z" \
-    -v "$tmp/data:/app/.pulse:Z" \
+    -v "$tmp/data:/app/.pulse:z" \
     -p "127.0.0.1:$port:4177" \
     "$image" serve --host 0.0.0.0 --public-origin "$origin" \
     --port 4177 --config /run/pulse/config.json --db /app/.pulse/pulse.db \
@@ -109,6 +109,18 @@ curl -s --max-time 5 -D "$tmp/login.headers" -o /dev/null \
   --data-urlencode "token=$token" "$url/login"
 grep -Eiq '^set-cookie: pulse_session=.*; HttpOnly; SameSite=Strict; .*Secure' "$tmp/login.headers"
 podman unshare test -s "$tmp/data/pulse.db"
+# Use a separate process with no network or credentials. The dashboard owns
+# the live WAL files. A retry must reuse the first complete Markdown digest.
+podman unshare chown 1000:1000 "$tmp/digests"
+for expected in Created Unchanged; do
+  podman run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL \
+    --security-opt no-new-privileges \
+    -v "$tmp/data:/app/.pulse:ro,z" \
+    -v "$tmp/digests:/archive:Z" \
+    "$image" digest weekly --db /app/.pulse/pulse.db --archive /archive > "$tmp/digest-result"
+  grep -q "^$expected riscontro-demo-weekly-" "$tmp/digest-result"
+done
+podman unshare sh -ec 'grep -q "Synthetic proof project" "$1"/riscontro-demo-weekly-*.md' sh "$tmp/digests"
 # Configuration is reconstructed on startup, so seeing a project alone cannot
 # prove persistence. Write a row that only the running installation contains.
 podman exec "$container" node dist/cli.js annotate \
@@ -130,5 +142,5 @@ podman exec "$container" node --input-type=module -e '
   db.close();
   if (count !== 1) throw new Error("Synthetic annotation did not survive restart.");
 '
-printf '%s\n' 'OCI_SMOKE_PASSED: exact local image, loopback port, auth, Host/Origin rejection, Secure session and SQLite restart persistence.'
+printf '%s\n' 'OCI_SMOKE_PASSED: exact local image, loopback port, auth, Host/Origin rejection, Secure session, offline digest retry and SQLite restart persistence.'
 printf '%s\n' 'Not tested: external TLS termination, Docker Compose orchestration, D1 migration or live provider credentials.'
