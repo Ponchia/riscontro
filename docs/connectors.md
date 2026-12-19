@@ -11,21 +11,21 @@ account access has been granted or a collector run succeeded.
 
 ## Package, chart and search review
 
-Install the CLI from the [beta.5 release archive](https://github.com/Ponchia/riscontro/releases/tag/v0.2.0-beta.5).
-In a new directory with that CLI on your path, select only sources you
-manage. This example uses placeholders. Replace the Artifact Hub package UUID
+In a new directory, [install the CLI locally](quickstart.md) and select only
+sources you manage. This example uses placeholders.
+Replace the Artifact Hub package UUID
 with the `package_id` of the exact chart listing, and use the exact verified URL
 prefix or domain property in Search Console.
 
 ```sh
-riscontro init --project example --package @example/cli --npm-versions \
+npx riscontro init --project example --package @example/cli --npm-versions \
   --repository example/cli --helm-chart example-chart \
   --pypi example-cli --dockerhub example/cli \
   --artifacthub 00000000-0000-4000-8000-000000000033 \
   --gsc https://example.org/ --google-ai \
   --bing https://example.org/ --bing-timezone Europe/Zurich --bing-crawl
-riscontro validate
-riscontro plan --json
+npx riscontro validate
+npx riscontro plan --json
 ```
 
 Review `pulse.config.json` and the plan before requesting any data. The
@@ -35,9 +35,9 @@ property. Keep API keys in the environment. Search query collection is off by
 default. Bing needs its reporting timezone and a verified HTTPS site.
 
 ```sh
-riscontro sync --ready-only
-riscontro channels example --days 28
-riscontro channels example --json
+npx riscontro sync --ready-only
+npx riscontro channels example --days 28
+npx riscontro channels example --json
 ```
 
 `channels` uses local read-only SQLite access. It shows the completed UTC date
