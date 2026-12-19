@@ -158,7 +158,10 @@ Current GitHub snapshots and rolling top-ten summaries cannot be reconstructed
 for a past date; plans mark them as **current snapshots**, not historical data.
 GitHub cannot supply older traffic through its API. If you have saved daily
 responses, [import historical files](history-and-capacity.md#import-daily-files)
-to fill gaps. The same workflow accepts npm and PyPI Stats archives.
+to fill gaps. The same workflow accepts npm and PyPI Stats archives and
+[daily website aggregates](history-and-capacity.md#import-website-history)
+from Plausible, Umami and Matomo. Start with `history-template --resource ID`
+in a source build to see the file shape for your configured resource.
 
 No command here enables a recurring timer, changes account grants or provisions
 a Worker. See [deployment](deployment.md) when those operator actions are intended.

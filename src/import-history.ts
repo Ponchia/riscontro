@@ -1,24 +1,68 @@
 import { stat } from 'node:fs/promises';
 import { collected, entry } from './collectors/context.js';
 import type { Config, Resource } from './config.js';
+import { archiveFields as fields, websiteTemplate, websiteHistory } from './website-history.js';
 import { invariant, PulseError } from './errors.js';
-import type { Observation } from './model.js';
+import { canonicalDimensions, type Observation } from './model.js';
 import { Store } from './storage/store.js';
 import { SqliteDriver } from './storage/sqlite.js';
-import { addDays, dateInZone, day, range } from './time.js';
+import {
+  addDays,
+  dateInZone,
+  day,
+  range,
+  daysBetween,
+  sourceTimezone,
+  type DateRange,
+} from './time.js';
 import { array, number, object, text, validateCollected } from './validation.js';
 
-function fields(row: Record<string, unknown>, allowed: string[]) {
-  invariant(
-    Object.keys(row).every((key) => allowed.includes(key)),
-    'Unexpected archive field. Supply only the documented daily aggregates.',
-  );
+const supported =
+  'History files support npm, PyPI Stats, GitHub daily traffic, Plausible, Umami and Matomo.';
+
+export function historyTemplate(config: Config, resourceId: string, group?: string) {
+  const resource = config.resources.find((r) => r.id === resourceId);
+  if (!resource) throw new PulseError('CONFIG', 'Select a configured resource for this archive.');
+  if (group !== undefined && resource.provider !== 'github')
+    throw new PulseError('CONFIG', 'Only GitHub traffic templates accept --group.');
+  switch (resource.provider) {
+    case 'npm':
+      return { package: resource.package, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', downloads: [] };
+    case 'pypi':
+      return { package: resource.package, type: 'overall_downloads', data: [] };
+    case 'github': {
+      if ((group !== 'views' && group !== 'clones') || !resource.groups.includes(group))
+        throw new PulseError(
+          'CONFIG',
+          'Choose an enabled GitHub traffic group with --group views or --group clones.',
+        );
+      return {
+        repository: resource.repository,
+        repositoryId: resource.repositoryId,
+        per: 'day',
+        [group]: [],
+      };
+    }
+    case 'umami':
+    case 'plausible':
+    case 'matomo':
+      return websiteTemplate(config, resource);
+    default:
+      throw new PulseError('CONFIG', supported);
+  }
 }
 
 /** Offline provider responses. A GitHub traffic response needs the repository
  * and per=day metadata because the REST body itself contains neither. */
-function normalize(resource: Resource, input: unknown, now: Date, maxRows: number) {
+function normalize(config: Config, resource: Resource, input: unknown, now: Date) {
   const data = object(input, 'archive');
+  if (
+    resource.provider === 'plausible' ||
+    resource.provider === 'umami' ||
+    resource.provider === 'matomo'
+  )
+    return websiteHistory(config, resource, data, now);
+  const maxRows = config.settings.maxRows;
   const today = dateInZone(now);
   const yesterday = addDays(today, -1);
   const dates = new Set<string>();
@@ -40,6 +84,7 @@ function normalize(resource: Resource, input: unknown, now: Date, maxRows: numbe
     return list.map((row) => object(row));
   };
   let group = 'downloads';
+  let declared: DateRange | undefined;
   let identity: string | undefined;
   if (resource.provider === 'npm') {
     fields(data, ['package', 'start', 'end', 'downloads']);
@@ -48,6 +93,7 @@ function normalize(resource: Resource, input: unknown, now: Date, maxRows: numbe
       'Archive package differs from the configured npm package.',
     );
     const { from, to } = range(day(text(data.start)), day(text(data.end)), 3660);
+    declared = { from, to };
     invariant(to < today, 'Use a completed npm range.');
     for (const row of rows(data.downloads)) {
       fields(row, ['day', 'downloads']);
@@ -142,14 +188,9 @@ function normalize(resource: Resource, input: unknown, now: Date, maxRows: numbe
         ),
       );
     }
-  } else
-    throw new PulseError(
-      'CONFIG',
-      'History files support npm, PyPI Stats and GitHub daily traffic.',
-    );
+  } else throw new PulseError('CONFIG', supported);
   const ordered = [...dates].sort();
-  const window = range(ordered[0]!, ordered.at(-1)!, 3660);
-  validateCollected(collected(window, observations), resource.provider, maxRows);
+  const window = declared ?? range(ordered[0]!, ordered.at(-1)!, 3660);
   return { group, window, ordered, observations, identity };
 }
 
@@ -164,12 +205,13 @@ export async function importHistory(
   const resource = config.resources.find((r) => r.id === resourceId);
   if (!resource) throw new PulseError('CONFIG', 'Select a configured resource for this archive.');
   const { group, window, ordered, observations, identity } = normalize(
+    config,
     resource,
     input,
     now,
-    config.settings.maxRows,
   );
-  const summarize = (existing: Set<string>) => {
+  validateCollected(collected(window, observations), resource.provider, config.settings.maxRows);
+  const summarize = (existing: Set<string>, differing: string[] = []) => {
     const incoming = ordered.filter((date) => !existing.has(date));
     return {
       mode: apply ? 'apply' : 'preview',
@@ -177,8 +219,13 @@ export async function importHistory(
       provider: resource.provider,
       group,
       window,
+      timezone: sourceTimezone(resource),
+      missingDays: daysBetween(window.from, window.to) - ordered.length,
       suppliedDays: ordered.length,
       skippedPublishedDays: ordered.length - incoming.length,
+      matchingDays: existing.size - differing.length,
+      differingDays: differing.length,
+      firstDifferences: differing.slice(0, 10),
       newDays: incoming.length,
       firstNewDay: incoming[0] ?? null,
       lastNewDay: incoming.at(-1) ?? null,
@@ -228,10 +275,35 @@ export async function importHistory(
       if (pinned && pinned !== identity)
         throw new PulseError('CONFLICT', 'Archive needs the matching stored GitHub repository ID.');
     }
-    const existing = new Set(
-      (await store.coverage(resourceId, window)).filter((r) => r.group === group).map((r) => r.day),
+    // Compare daily counts only. Matching a live count never changes the
+    // provenance of either series. A published empty day is a difference.
+    const expected = new Map(ordered.map((date) => [date, new Set<string>()]));
+    for (const o of observations)
+      expected
+        .get(o.to)!
+        .add(JSON.stringify([o.metric, o.timezone, canonicalDimensions(o.dimensions), o.value]));
+    const existing = new Set<string>(),
+      changed = new Set<string>();
+    const query = db.prepare(`SELECT p.day,o.metric,o.timezone,o.dimensions_json,o.value
+      FROM partitions p LEFT JOIN observations o ON o.run_id=p.run_id
+      AND o.resource_id=p.resource_id AND o.group_id=p.group_id AND o.partition_day=p.day
+      WHERE p.resource_id=? AND p.group_id=? AND p.day IN (SELECT value FROM json_each(?))`);
+    for (const row of query.iterate(resourceId, group, JSON.stringify(ordered))) {
+      const date = String(row.day);
+      existing.add(date);
+      if (
+        !expected
+          .get(date)!
+          .delete(JSON.stringify([row.metric, row.timezone, row.dimensions_json, row.value]))
+      )
+        changed.add(date);
+    }
+    const summary = summarize(
+      existing,
+      ordered.filter(
+        (date) => existing.has(date) && (changed.has(date) || expected.get(date)!.size > 0),
+      ),
     );
-    const summary = summarize(existing);
     if (apply && summary.newDays) {
       const owner = crypto.randomUUID(),
         key = resourceId + ':' + group;

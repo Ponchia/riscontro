@@ -15,6 +15,7 @@ const manifest = z.strictObject({
   maxJobs: z.int().check(z.gte(1), z.lte(1000)),
   requestsPerDay: limit,
   requestsPerOwner: limit,
+  sharePublicReads: z.optional(z.boolean()),
   providers: z.strictObject({
     npm: z.optional(limit),
     github: z.optional(limit),
@@ -158,11 +159,22 @@ export class Budget {
   }
   advance(index: number) {
     const sequence = this.get('sequence') + 1;
-    this.set('sequence', sequence);
-    this.set('turn:' + ownerKey(this.policy.owners[index]!), sequence);
+    const turn = 'turn:' + ownerKey(this.policy.owners[index]!);
+    // A replay advances fairness without a charge transaction of its own.
+    if (this.apply)
+      this.db!.prepare("INSERT OR REPLACE INTO budget(key,value) VALUES('sequence',?),(?,?)").run(
+        sequence,
+        turn,
+        sequence,
+      );
+    this.counters.set('sequence', sequence);
+    this.counters.set(turn, sequence);
+  }
+  paused(provider: PublicSource) {
+    return this.get('wait:' + provider) > this.clock().getTime();
   }
   allowance(owner: string, provider: PublicSource) {
-    if (this.get('wait:' + provider) > this.clock().getTime()) return 0;
+    if (this.paused(provider)) return 0;
     return Math.max(
       0,
       Math.min(

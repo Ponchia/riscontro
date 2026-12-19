@@ -140,6 +140,12 @@ const contracts: Readonly<Record<string, Contract>> = {
     minimum: 0,
     maximum: 0,
   },
+  'history-template': {
+    options: ['config', 'resource', 'group'],
+    minimum: 0,
+    maximum: 0,
+    required: ['resource'],
+  },
   'import-history': {
     options: [...installation, 'input', 'resource', 'apply', 'json'],
     minimum: 0,

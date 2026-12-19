@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Preview and fill gaps from daily Plausible, Umami and Matomo aggregate
+  files. Generate a private `history-template` and review matching and
+  differing dates before import.
+- Allow operators to reuse matching anonymous responses within a single
+  collection round using `sharePublicReads`. Count provider calls and
+  reused responses separately.
+
 - Reduce local SQLite commits for small refreshes and keep request charges
   durable in a shared write-ahead log.
 - Measure database space and preview bounded cleanup with `compact-batch`.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { importHistory } from '../src/import-history.js';
+import { importHistory, historyTemplate } from '../src/import-history.js';
 import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
 import { projectReport } from '../src/report.js';
@@ -45,6 +45,9 @@ test('sparse imports preserve prior publications, retries, provider failures, sc
   const preview = await load(npm, false);
   assert.equal(preview.newDays, 2);
   assert.equal(preview.skippedPublishedDays, 1);
+  assert.equal(preview.missingDays, 1);
+  assert.equal(preview.differingDays, 1);
+  assert.deepEqual(preview.firstDifferences, ['2026-10-12']);
   assert.deepEqual({ ...(await store.export()), exportedAt: before.exportedAt }, before);
   await load(npm);
   const range = { from: npm.start, to: npm.end };
@@ -75,6 +78,7 @@ test('sparse imports preserve prior publications, retries, provider failures, sc
   assert.deepEqual(report.cards[0]?.coverage.missingDays, ['2026-10-11']);
   const saved = await store.export();
   assert.equal((await load(npm)).newDays, 0);
+  assert.equal((await load(npm, false)).matchingDays, 2);
   assert.deepEqual({ ...(await store.export()), exportedAt: saved.exportedAt }, saved);
   const restored = new Store(new SqliteDriver(':memory:'));
   t.after(() => restored.driver.close?.());
@@ -162,4 +166,202 @@ test('PyPI Stats requires a matching normalized name and mirror-free daily bucke
   const store = new Store(new SqliteDriver(db, { readOnly: true }));
   t.after(() => store.driver.close?.());
   assert.equal((await store.observations('source', window))[0]?.value, 9);
+});
+
+function website(provider: 'plausible' | 'umami' | 'matomo') {
+  const local = provider === 'matomo';
+  const base = { id: 'site', provider, connection: 'stats' };
+  return parseConfig({
+    version: 1,
+    connections: [
+      {
+        id: 'stats',
+        provider,
+        tokenEnv: 'STATS_TOKEN',
+        ...(local
+          ? {
+              selfHosted: {
+                instance: 'local',
+                hostname: 'stats.example.org',
+                port: 443,
+                addressEnv: 'STATS_ADDRESS',
+              },
+            }
+          : {}),
+      },
+    ],
+    resources: [
+      provider === 'plausible'
+        ? { ...base, siteId: 'example.org', timezone: 'Europe/Zurich' }
+        : provider === 'umami'
+          ? { ...base, websiteId: 'site-1' }
+          : {
+              ...base,
+              instance: 'local',
+              siteId: 12,
+              hostname: 'example.org',
+              timezone: 'Europe/Zurich',
+              groups: ['traffic'],
+            },
+    ],
+    projects: [{ id: 'project', label: 'Example', resources: [{ resource: 'site' }] }],
+  });
+}
+
+test('Plausible file checks native daily query and local day completion, retains zeros, gaps and visitor semantics through restore', async (t) => {
+  const config = website('plausible'),
+    path = directory(t);
+  const from = '2026-03-28',
+    to = '2026-03-30';
+  const input = {
+    ...historyTemplate(config, 'site'),
+    from,
+    to,
+    data: {
+      query: {
+        site_id: 'example.org',
+        metrics: ['pageviews', 'visitors'],
+        dimensions: ['time:day'],
+        include: { imports: false },
+        date_range: ['2026-03-27T23:00:00Z', '2026-03-30T21:59:59Z'],
+      },
+      results: [
+        { dimensions: [from], metrics: [0, 0] },
+        { dimensions: [to], metrics: [12, 5] },
+      ],
+      meta: { imports_included: false, total_rows: 2 },
+    },
+  };
+  const finished = new Date('2026-03-30T22:01:00Z');
+  const load = (value: unknown, apply = true) =>
+    importHistory(config, 'site', value, path, apply, finished);
+  await assert.rejects(
+    importHistory(config, 'site', input, path, true, new Date('2026-03-30T21:59:00Z')),
+    /completed days/,
+  );
+  const { query, results } = input.data;
+  for (const change of [
+    { site_id: 'other.org' },
+    { metrics: ['visitors', 'pageviews'] },
+    { include: { imports: true } },
+    { filters: [['is', 'visit:country', ['CH']]] },
+    { pagination: { limit: 3, offset: 1 } },
+    { date_range: [from, from] },
+  ])
+    await assert.rejects(
+      load({ ...input, data: { ...input.data, query: { ...query, ...change } } }),
+    );
+  for (const change of [
+    { source: 'different' },
+    { timezone: 'UTC' },
+    { unit: 'month' },
+    { extra: 'forbidden' },
+    { data: { ...input.data, results: [results[0], results[0]] } },
+    { data: { ...input.data, meta: { total_rows: 3 } } },
+  ])
+    await assert.rejects(load({ ...input, ...change }));
+  const preview = await load(input, false);
+  assert.equal(preview.missingDays, 1);
+  assert.equal(preview.timezone, 'Europe/Zurich');
+  assert.equal(existsSync(path), false);
+  assert.equal((await load(input)).newDays, 2);
+  assert.equal((await load(input)).matchingDays, 2);
+  const db = new Store(new SqliteDriver(path, { readOnly: true }));
+  const restored = new Store(new SqliteDriver(':memory:'));
+  t.after(() => {
+    db.driver.close?.();
+    restored.driver.close?.();
+  });
+  assert.equal((await db.regularRunHeads()).latest.length, 0);
+  assert.deepEqual(await db.earliestPublished([{ resourceId: 'site', group: 'traffic' }]), []);
+  await restored.migrate();
+  await restored.import(await db.export());
+  const report = await projectReport(config, restored, 'project', { from, to }, finished);
+  assert.deepEqual(report, await projectReport(config, db, 'project', { from, to }, finished));
+  const card = report.cards.find((c) => c.metric === 'plausible.pageviews')!;
+  assert.equal(card.value, 12);
+  assert.equal(card.methodology, 'archive-plausible-daily-v1');
+  assert.equal(card.timezone, 'Europe/Zurich');
+  assert.deepEqual(card.coverage.missingDays, ['2026-03-29']);
+  assert.equal(report.cards.find((c) => c.metric === 'plausible.visitors_daily')?.value, null);
+});
+
+test('Umami archive requires complete UTC pairs, rejects private fields, and flags conflicts without replacing a day', async (t) => {
+  const config = website('umami'),
+    path = directory(t);
+  const input = {
+    ...historyTemplate(config, 'site'),
+    ...window,
+    data: {
+      pageviews: [{ x: window.from + ' 00:00:00', y: 23 }],
+      sessions: [{ x: window.from + 'T00:00:00.000Z', y: 9 }],
+    },
+  };
+  const load = (data: unknown) =>
+    importHistory(config, 'site', { ...input, data }, path, true, now);
+  for (const sessions of [
+    [],
+    [{ x: window.to, y: 0 }],
+    [{ x: window.from, y: -2 }],
+    [{ x: window.from + 'T13:00:00Z', y: 1 }],
+    [{ x: window.from, y: 3, visitorId: 'unexpected' }],
+    [...input.data.sessions, ...input.data.sessions],
+  ])
+    await assert.rejects(load({ ...input.data, sessions }));
+  assert.equal(existsSync(path), false);
+  assert.equal((await load(input.data)).newDays, 1);
+  const changed = await load({
+    pageviews: [
+      { x: window.from, y: 50 },
+      { x: window.to, y: 0 },
+    ],
+    sessions: [
+      { x: window.to, y: 0 },
+      { x: window.from, y: 9 },
+    ],
+  });
+  assert.deepEqual(changed.firstDifferences, [window.from]);
+  assert.equal(changed.newDays, 1);
+  const db = new Store(new SqliteDriver(path, { readOnly: true }));
+  t.after(() => db.driver.close?.());
+  const report = await projectReport(config, db, 'project', window, now);
+  assert.equal(report.cards.find((x) => x.metric === 'umami.pageviews')?.value, 23);
+  assert.equal(report.cards.find((x) => x.metric === 'umami.sessions_daily')?.value, null);
+  assert.equal(report.cards.find((x) => x.metric === 'umami.sessions_daily')?.latestValue, 0);
+});
+
+test('Matomo imports bind the configured instance and retain absent daily visitors as unknown', async (t) => {
+  const config = website('matomo'),
+    path = directory(t);
+  const base = historyTemplate(config, 'site');
+  assert.doesNotMatch(JSON.stringify(base), /STATS_TOKEN|STATS_ADDRESS/);
+  const input = {
+    ...base,
+    ...window,
+    data: [
+      { date: window.from, nb_pageviews: 8, nb_visits: 3 },
+      { date: window.to, nb_pageviews: 12, nb_visits: 8, nb_uniq_visitors: 4 },
+    ],
+  };
+  const load = (value: unknown) => importHistory(config, 'site', value, path, true, now);
+  await assert.rejects(
+    load({
+      ...input,
+      source: 'matomo:selfhosted:local@other.example.org:443:12:example.org:/:Europe/Zurich',
+    }),
+  );
+  await assert.rejects(
+    load({ ...input, data: [{ ...input.data[0], url: 'https://example.org' }] }),
+  );
+  assert.equal(existsSync(path), false);
+  await load(input);
+  const db = new Store(new SqliteDriver(path, { readOnly: true }));
+  t.after(() => db.driver.close?.());
+  const report = await projectReport(config, db, 'project', window, now);
+  assert.equal(report.cards.find((x) => x.metric === 'matomo.pageviews')?.value, 20);
+  assert.equal(report.cards.find((x) => x.metric === 'matomo.visits')?.value, 11);
+  const visitors = report.cards.find((x) => x.metric === 'matomo.visitors_daily')!;
+  assert.equal(visitors.value, null);
+  assert.deepEqual(visitors.coverage.missingDays, [window.from]);
+  assert.equal((await db.runs())[0]?.requests, 0);
 });

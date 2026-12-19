@@ -4,6 +4,8 @@ import { mkdtemp, readdir, rm, symlink, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { collectBatch } from '../src/collect-batch.js';
+import { parseConfig } from '../src/config.js';
+import { PublicReadPool } from '../src/public-reads.js';
 import { openInstallation, prepareInstallation } from '../src/installation.js';
 import { dateInZone, days, defaultRange } from '../src/time.js';
 import type { Fetcher } from '../src/http.js';
@@ -227,4 +229,193 @@ test('strict policy and private paths fail closed and one broken owner does not 
     collectBatch(root, input, { apply: true, fetcher }),
     /private installation path/,
   );
+});
+
+test('one paid anonymous read can serve identical public jobs after quota exhaustion, with independent publications', async (t) => {
+  const { root, input } = await setup(t, ['alpha']);
+  const config = fixture('npm', { package: 'alpha' });
+  await prepareInstallation(root, 'second', config, true);
+  await prepareInstallation(
+    root,
+    'short',
+    parseConfig({ ...config, settings: { ...config.settings, lookbackDays: 3 } }),
+    true,
+  );
+  await prepareInstallation(root, 'other', fixture('npm', { package: 'other' }), true);
+  const policy = {
+    ...input,
+    owners: ['alpha', 'short', 'second', 'other'],
+    requestsPerDay: 1,
+    providers: { npm: 1 },
+    sharePublicReads: true,
+  };
+  let calls = 0;
+  const options = {
+    apply: true,
+    fetcher: async (url: RequestInfo | URL) => {
+      calls++;
+      return response(String(url));
+    },
+  };
+  const preview = await collectBatch(root, policy, { ...options, apply: false });
+  assert.equal(preview.requests, 0);
+  assert.equal(preview.reusedRequests, 0);
+  const pass = await collectBatch(root, policy, options);
+  assert.equal(calls, 1);
+  assert.equal(pass.reusedRequests, 1);
+  assert.equal(pass.remaining, 0);
+  assert.deepEqual(
+    pass.outcomes.map((x) => x.status),
+    ['success', 'deferred', 'success', 'deferred'],
+  );
+  assert.doesNotMatch(JSON.stringify(pass), /alpha|second|https:/);
+  const ids = new Set();
+  for (const [owner, requests] of [
+    ['alpha', 1],
+    ['second', 0],
+  ] as const) {
+    const { store } = await openInstallation(join(root, owner));
+    try {
+      const run = (await store.runs())[0]!;
+      ids.add(run.id);
+      assert.equal(run.requests, requests);
+      assert.equal(run.rows, 14);
+    } finally {
+      store.driver.close?.();
+    }
+  }
+  assert.equal(ids.size, 2);
+  assert.equal((await collectBatch(root, policy, options)).unvisited, 4);
+});
+
+test('public sharing is opt-in, expires, and never records failed, restricted or oversized results', async (t) => {
+  const { root, input } = await setup(t, []);
+  for (const kind of [
+    'off',
+    'expired',
+    'private',
+    'cookie',
+    'no-store',
+    'max-age=0',
+    's-maxage=0',
+    'large',
+    'invalid',
+  ]) {
+    const owners = ['left-' + kind.replace('=', '-'), 'right-' + kind.replace('=', '-')];
+    for (const id of owners)
+      await prepareInstallation(root, id, fixture('npm', { package: 'same' }), true);
+    let calls = 0;
+    const time = new Date('2026-10-12T12:00:00Z');
+    const pass = await collectBatch(
+      root,
+      {
+        ...input,
+        owners,
+        providers: { npm: 50 },
+        requestsPerDay: 50,
+        sharePublicReads: kind !== 'off',
+      },
+      {
+        apply: true,
+        clock: () => time,
+        fetcher: async (url) => {
+          calls++;
+          const res = response(String(url));
+          if (calls > 1) return res;
+          if (kind === 'expired') time.setTime(time.getTime() + 61000);
+          if (kind === 'private' || kind === 'no-store' || kind.endsWith('=0'))
+            res.headers.set('cache-control', kind);
+          if (kind === 'cookie') res.headers.set('set-cookie', 'fixture=ignore');
+          if (kind === 'invalid') return Response.json({ package: 'different' });
+          if (kind === 'large') return new Response((await res.text()) + ' '.repeat(524288));
+          return res;
+        },
+      },
+    );
+    assert.equal(calls, 2, kind);
+    assert.equal(pass.failed, kind === 'invalid' ? 1 : 0, kind);
+    assert.equal(pass.reusedRequests, 0, kind);
+  }
+});
+
+test('matching GitHub release pages are validated for each owner and annotations use local IDs', async (t) => {
+  const { root, input } = await setup(t, []);
+  const owners = ['first', 'second', 'small'];
+  for (const id of owners) {
+    const config = fixture('github', { groups: ['releases'], repositoryId: 42 });
+    await prepareInstallation(
+      root,
+      id,
+      parseConfig({
+        ...config,
+        settings: { ...config.settings, maxRows: id === 'small' ? 10 : 100 },
+        resources: [{ ...config.resources[0], id }],
+        projects: [{ id: 'project', label: 'Example', resources: [{ resource: id }] }],
+      }),
+      true,
+    );
+  }
+  const pass = await collectBatch(
+    root,
+    { ...input, owners, providers: { github: 2 }, sharePublicReads: true },
+    {
+      apply: true,
+      fetcher: async (value, init) => {
+        const url = new URL(String(value));
+        assert.equal(url.origin, 'https://api.github.com');
+        assert.equal(new Headers(init?.headers).get('authorization'), null);
+        return Response.json(
+          url.pathname.endsWith('/releases')
+            ? Array.from({ length: 11 }, (_, n) => ({
+                id: n,
+                published_at: '2025-01-02T00:00:00Z',
+                tag_name: 'v' + n,
+                assets: [],
+                html_url: 'https://github.com/example/project/releases/tag/v' + n,
+              }))
+            : { id: 42 },
+        );
+      },
+    },
+  );
+  assert.equal(pass.requests, 2);
+  assert.equal(pass.reusedRequests, 4);
+  assert.deepEqual(
+    pass.outcomes.map((x) => x.status),
+    ['success', 'success', 'failed'],
+  );
+  assert.equal(pass.outcomes[2]?.code, 'ROW_LIMIT');
+  for (const id of owners) {
+    const { store } = await openInstallation(join(root, id));
+    try {
+      const rows = await store.annotations([id], { from: '2025-01-01', to: '2025-01-03' });
+      assert.equal(rows.length, id === 'small' ? 0 : 11);
+      assert.ok(
+        rows.every((row) => row.resourceId === id && row.id.startsWith('gh-release:' + id + ':')),
+      );
+    } finally {
+      store.driver.close?.();
+    }
+  }
+});
+
+test('public read pool rejects credential headers, never substitutes a different request and evicts old pages', () => {
+  const pool = new PublicReadPool(() => new Date(0));
+  const url = 'https://api.github.com/repos/example/project';
+  const record = (key: string, init: RequestInit = {}) => {
+    const job = pool.start(key);
+    job.record(url, init, Response.json({}), new Uint8Array([123, 125]));
+    pool.publish(key, job);
+  };
+  record('blocked', { headers: { authorization: 'synthetic' } });
+  assert.equal(pool.size, 0);
+  record('first');
+  assert.throws(() => pool.start('first').replay(url + '/releases', {}), /request changed/);
+  assert.throws(
+    () => pool.start('first').replay(url, { headers: { cookie: 'fixture' } }),
+    /request changed/,
+  );
+  for (let i = 0; i < 128; i++) record('job' + i);
+  assert.equal(pool.size, 128);
+  assert.equal(pool.start('first').replaying, false);
 });
