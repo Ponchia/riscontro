@@ -29,6 +29,7 @@ import { projectBrief, markdownBrief } from './brief.js';
 import { readOwnerReview, markdownReview, reviewPeriods } from './review.js';
 import { archiveDigest } from './digest-archive.js';
 import { batchDigests } from './digest-batch.js';
+import { collectBatch } from './collect-batch.js';
 import { importHistory } from './import-history.js';
 import { collectHistory } from './history.js';
 import { csvReport } from './report-export.js';
@@ -61,6 +62,8 @@ riscontro connectors                     Offline built-in source capabilities; n
 riscontro graph PROJECT                  Explicit resource relationships; no DB, credentials or network
 riscontro plan [--from DATE --to DATE]   Offline, bounded collection plan; no DB or API access
 riscontro sync [--provider github]       Collect bounded source windows; --due-only for due jobs
+riscontro collect-batch --root DIR --input FILE [--apply]
+                                         Preview or run due public jobs within shared daily quotas
 riscontro reconcile                    Revisit one opted-in GSC dataset/day; local SQLite only
 riscontro backfill --from DATE --to DATE Collect planned chunks with an explicit job budget
 riscontro history-next [--apply]         Preview or collect one older chunk from an opted-in dataset
@@ -376,6 +379,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     return 0;
+  }
+  if (command === 'collect-batch') {
+    const result = await collectBatch(v.root!, await privateJson(v.input, 128 * 1024), {
+      apply: !!v.apply,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return result.failed ? 2 : 0;
   }
   if (command === 'digest-batch') {
     const result = await batchDigests(v.root!, await privateJson(v.input, 16384), {

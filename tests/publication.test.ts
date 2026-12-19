@@ -58,6 +58,8 @@ for (const path of [
   'studio-a/collector.env',
   'studio-a/digests/weekly.md',
   'pilot.routes.json',
+  'private/pilot.collection.json',
+  'private/.collection.db-journal',
 ]) {
   test(`publication refuses tracked private/runtime material: ${path}`, () => {
     const root = fixture();

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, lstat } from 'node:fs/promises';
 import { examples } from './example.mjs';
+import { parseConfig } from '../dist/config.js';
+import { jobs } from '../dist/sync.js';
 const dir = new URL('../artifacts/riscontro/', import.meta.url);
 const read = (name) => readFile(new URL(name, dir), 'utf8');
 const pkg = JSON.parse(await read('../../package.json'));
@@ -20,6 +22,24 @@ assert.equal(
   'npx --no-install riscontro init --project sample-lib --package @example/lib --repository example/lib --pypi example-lib --dockerhub example/lib',
 );
 assert.equal(plan.collect.split('\n')[1], 'npx --no-install riscontro channels sample-lib');
+assert.equal(plan.summary, '2 daily series · 3 snapshots');
+const draft = parseConfig(JSON.parse(JSON.stringify(plan.config)));
+assert.deepEqual(draft.connections, []);
+assert.deepEqual(
+  jobs(draft).map(({ resource, group }) => [resource.provider, group]),
+  [
+    ['npm', 'downloads'],
+    ['github', 'repository'],
+    ['github', 'releases'],
+    ['pypi', 'downloads'],
+    ['dockerhub', 'repository'],
+  ],
+);
+assert.deepEqual(
+  draft.projects[0].resources.map((binding) => binding.resource),
+  draft.resources.map((resource) => resource.id),
+);
+assert.ok((await read('cli/index.html')).includes('data-download download="pulse.config.json"'));
 assert.ok(setupPlan({ project }).error);
 assert.equal(setupPlan({ project, repository: 'example/lib' }).daily, false);
 for (const bad of [

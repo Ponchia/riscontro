@@ -84,7 +84,7 @@ ${code(bin + ' brief bronto-ui --days 28 --db .pulse/demo-evidence.db --config .
 <p>Read one finding, then look for missing dates and the source calendar before interpreting a trend. <a href="${base}release-review/">See a worked comparison</a>.</p>
 <h2 id="setup">3. Set up your own project</h2>
 <section id="setup-builder" aria-labelledby="setup" data-install="npm install --save-exact ${release}" hidden>
-  <p>Choose public sources to get commands for your project. The names stay in this tab. Enter only public identifiers and keep credentials out of these fields.</p>
+  <p>Choose public sources to build a project locally in your browser. Enter only public identifiers and keep credentials out of these fields.</p>
   <div class="setup-sheet">
     <div class="setup-tools"><button type="button" data-fill="sample">Load example</button><button type="button" data-fill="clear">Clear</button></div>
     <label>Project ID<input id="project" data-example="riscontro" placeholder="my-library" required></label>
@@ -95,10 +95,15 @@ ${code(bin + ' brief bronto-ui --days 28 --db .pulse/demo-evidence.db --config .
     <label>Docker Hub image<input id="dockerhub" placeholder="namespace/image"></label>
     </fieldset>
     <div role="status" aria-live="polite"></div>
+    <div data-draft hidden>
+      <strong data-summary></strong>
+      <a data-download download="pulse.config.json">Download configuration ↓</a>
+    </div>
   </div>
   <div data-output hidden>
     <h3>Install and inspect</h3>
-    <p>Run one line at a time in a new empty directory. Stop if a command fails. Installation downloads the pinned beta. The remaining commands create a configuration and preview the collection plan offline.</p>
+    <p>Start in an empty directory. If you downloaded <code>pulse.config.json</code>, put it there and skip the <code>init</code> line. The file uses anonymous access and contains no credentials. Keep it out of version control.</p>
+    <p>Run one line at a time and stop if a command fails. Installation downloads the pinned beta. Validation and planning work offline.</p>
     <div data-init>${code('')}</div>
     <h3>Collect and review</h3>
     <p>Check <code>pulse.config.json</code> and the plan first. Running the following commands contacts the selected providers, saves observations locally and starts the dashboard.</p>

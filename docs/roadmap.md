@@ -39,9 +39,9 @@ production deployment. That validation remains an explicit follow-up.
 - Due-time scheduling is available as an opt-in mode with per-resource and
   per-group intervals, fixed failure delays and a per-dataset
   provider wait ([scheduling](scheduling.md)). Rotation stays the default and
-  the regular Worker rotation is unchanged. Still open: provider-wide quota
-  coordination, and qualifying the mode on a real installation before
-  recommending it over rotation.
+  the regular Worker rotation is unchanged. [Shared collection](shared-collection.md)
+  coordinates daily limits for anonymous sources on one host. Quotas across
+  hosts, credentialed collectors and real installation validation remain open.
 - Explicit website identities, date-scoped pageview preferences and a read-only
   project resource graph are implemented. The graph projects declared bindings,
   not verified ownership. A persisted cross-provider entity registry and

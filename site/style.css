@@ -626,6 +626,27 @@ pre code {
   font-size: 15px;
   color: var(--green);
 }
+.setup-sheet [data-draft]:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #b5c8bb;
+  font-size: 15px;
+}
+.setup-sheet [data-download] {
+  border-radius: 6px;
+  background: var(--green);
+  color: white;
+  font-weight: 600;
+  padding: 11px 14px;
+  text-decoration: none;
+}
+.setup-sheet [data-download]:hover {
+  text-decoration: underline;
+}
 .setup-sheet:has([aria-invalid='true']) [role='status'] {
   color: var(--orange);
 }

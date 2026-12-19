@@ -25,6 +25,9 @@ verify that the writer maintains the required sidecars before routing
 requests. The pilot neither starts collectors nor accepts provisioning
 requests over HTTP.
 
+Use the [shared collector](shared-collection.md) for a bounded round of
+public updates across these installations. It runs in a separate process.
+
 ## Prepare one owner
 
 Use a private parent directory that already exists. Review the project and

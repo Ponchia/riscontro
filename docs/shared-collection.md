@@ -1,0 +1,108 @@
+# Collect public data for several owners
+
+Lifecycle: current
+
+Use one short-lived Node process for a round of due work across
+[private installations](shared-dashboards.md). Each owner keeps a separate
+SQLite database. The command needs a source checkout with `collect-batch`.
+Run `npm ci` and `npm run build` first. The published beta.6 CLI can read
+the downloaded project configuration but lacks this batch command.
+
+## Review and preview
+
+1. An owner can [build a configuration](https://ponchia.github.io/riscontro/cli/#setup)
+   locally and review the public identifiers. The file contains no access
+   grants. Confirm the intended source identities and project mappings
+   before provisioning with [pilot-init](shared-dashboards.md#prepare-one-owner).
+2. Keep the root and manifest on trusted local storage outside any repository,
+   web root or build context. Restrict changes to the operator. Run collection
+   separately from reporting. The collector needs write access to each selected
+   database and its sidecars and to the root for coordination. Compromise of
+   this account could affect all selected installations. Never accept uploaded
+   databases, filesystem paths or a customer-supplied batch manifest.
+3. Save a private `pilot.collection.json`. These illustrative daily limits
+   apply to a single root. Adjust them for the actual source policies,
+   other clients on the same address and the desired refresh intervals.
+
+```json
+{
+  "owners": ["studio-a", "studio-b"],
+  "maxJobs": 2,
+  "requestsPerDay": 20,
+  "requestsPerOwner": 10,
+  "providers": { "npm": 6, "github": 8, "pypi": 4, "dockerhub": 2 }
+}
+```
+
+Choose 1–1,000 distinct installation slugs, 1–1,000 jobs per round and
+positive integer daily request limits up to 1,000,000. Only named providers
+are eligible. The example admits all enabled public datasets from these
+providers in the listed installations. Add `artifacthub` with its own limit
+to include that registry. GitHub is restricted to public repository counters
+and releases. Private traffic and credentialed sources stay on their separate
+collectors. This process reads neither dashboard keys nor provider secrets.
+
+```sh
+node dist/cli.js collect-batch --root /srv/riscontro --input /private/pilot.collection.json
+```
+
+Preview reads existing installations and simulates one request per selected
+job in memory. It makes no provider calls, writes no runs and reserves no
+quota. Its remaining limits are estimates. An applied job can use additional
+requests for pagination, identity checks and retries.
+
+## Run one round
+
+After reviewing the preview and obtaining authorization to collect, append
+`--apply`. No recurring task is installed. A separate operator timer can
+invoke the same bounded command. Choose a frequency that leaves room for
+slow responses and enough turns to service each owner's datasets.
+
+- One job at most per owner in a round. Owners served least recently get
+  first choice. The oldest [due dataset](scheduling.md) with available
+  budget goes first within that installation. Ties between new owners
+  follow manifest order. A busy dataset or broken installation cannot
+  spend another owner's allowance.
+- Each actual request consumes one unit from the total, owner and provider
+  limits before dispatch. One job can use at most eight requests, 4 MiB per
+  response and 5,000 normalized rows. A lower configured row limit still
+  applies. A quota error pauses that provider across the root for at least
+  one hour and honors longer provider guidance. Other providers can proceed.
+  These daily caps do not enforce upstream per-minute or per-IP limits.
+- npm downloads start with the configured lookback (14 completed days by
+  default). The next run requests new days plus the last two days of the
+  previous regular success, capped by the lookback. An empty response or
+  one that drops an existing count in the window fails before publication.
+  Missing dates remain unknown. Use an explicit [history operation](history-and-capacity.md)
+  for longer gaps and a dated sync to review older corrections. Fixed feeds
+  and snapshots retain their existing provider windows.
+
+Output identifies owners by zero-based manifest position. Check `unvisited`,
+`remaining`, per-provider limits and any `retryAfter` before scheduling
+another round. `current` means no job is due according to the policy.
+`waiting` indicates an in-flight job or a delay after failure. `deferred`
+indicates due work blocked by budget or provider pause. `excluded` means
+there are no eligible datasets. Check coverage separately for missing dates.
+Failed or skipped jobs produce exit code 2. A later failure leaves committed
+owners intact.
+
+## Recovery and capacity
+
+Only one apply process may hold the SQLite writer lock on
+`.collection-lock.db`. The operating system releases it on exit. Keep
+`.collection.db` with the root. It stores daily usage, hashed installation
+identifiers, turn order and provider pauses. Include it in private backups.
+Never delete it to clear a lock. A crash can consume an unused request.
+UTC midnight resets spending and retains provider pauses. A backwards day
+change stops the pass. If restoring older counters, pause collection until
+the remaining provider limits and waits are known. Check lease state and
+preview again. Other roots, explicit syncs and Workers have separate budgets.
+
+Run `npm run bench:collection -- 100` or increase the count up to 1,000.
+The fixture creates separate SQLite databases, simulates npm responses,
+replays immediately, advances one day and verifies all retained and revised
+counts for every owner. It reports calls, rows, uncompressed fixture bytes,
+wall time, CPU and peak process memory. Host storage and filesystem sync
+times matter. The old-space limit bounds only part of Node's memory.
+Measure real provider latency, error rates, disk growth, dashboard traffic
+and recovery separately before offering prices or service guarantees.

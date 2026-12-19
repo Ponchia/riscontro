@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Download an anonymous public project configuration from the setup guide.
+- Preview and run public refreshes with `collect-batch`. Apply daily limits
+  across owners and providers, respect provider pauses and fetch incremental
+  npm dates. Rehearse with `npm run bench:collection -- 100`.
+
 - Prepare private installations and serve multiple owner dashboards through
   one loopback process with explicit HTTPS origins and bounded read access.
   Reload routes and rotate an individual owner's dashboard key.

@@ -26,5 +26,6 @@ coverage
 **/collector.env
 **/digests
 **/pilot.routes.json
+**/pilot.collection.json
 **/pulse.config.json
 **/*.db*

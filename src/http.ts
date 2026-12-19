@@ -41,6 +41,7 @@ export class HttpClient {
     private readonly maximumBytes = 8 * 1024 * 1024,
     private readonly maximumRequests = 120,
     private readonly retryRateLimits = true,
+    private readonly beforeRequest?: () => void,
   ) {}
   /** A pinned adapter shares the same per-job response limit as fixed-origin fetch. */
   get maximumResponseBytes(): number {
@@ -56,11 +57,9 @@ export class HttpClient {
   }
   /** Reserve one attempt, retaining the fixed-origin request counter semantics. */
   reserveRequest(): void {
-    if (++this.requests > this.maximumRequests)
-      throw new PulseError(
-        'ROW_LIMIT',
-        'Per-job request budget exhausted. Narrow the collection window.',
-      );
+    this.assertRequestBudget();
+    this.beforeRequest?.();
+    this.requests++;
   }
   async json(url: string, init: RequestInit = {}): Promise<unknown> {
     const target = new URL(url);

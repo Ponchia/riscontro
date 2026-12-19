@@ -123,6 +123,12 @@ const contracts: Readonly<Record<string, Contract>> = {
   portfolio: { options: reports, minimum: 0, maximum: 0 },
   export: { options: [...installation, 'out'], minimum: 0, maximum: 0, required: ['out'] },
   import: { options: ['db', 'input'], minimum: 0, maximum: 0, required: ['input'] },
+  'collect-batch': {
+    options: ['root', 'input', 'apply'],
+    minimum: 0,
+    maximum: 0,
+    required: ['root', 'input'],
+  },
   'digest-batch': {
     options: ['root', 'input', 'apply', 'compact'],
     minimum: 1,
