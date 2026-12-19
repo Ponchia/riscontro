@@ -345,6 +345,68 @@ function focusedNotice() {
   notice.append(clear);
   content.append(notice);
 }
+/** Only explicit mappings that overlap the report dates can have missing evidence. */
+function portfolioCoverage(report) {
+  const resources = report.resources?.resources ?? [];
+  const observed = new Set(
+    report.cards.filter((card) => card.points.length).map((card) => card.resourceId),
+  );
+  const mapped = resources.filter((source) =>
+    source.bindings.some(
+      (binding) =>
+        (!binding.effectiveFrom || binding.effectiveFrom <= report.window.to) &&
+        (!binding.effectiveTo || binding.effectiveTo >= report.window.from),
+    ),
+  );
+  const missing = mapped.filter((source) => !observed.has(source.id));
+  const incomplete =
+    missing.length || report.cards.some((card) => card.coverage.status !== 'complete');
+  const providers = [...new Set([...resources, ...report.cards].map((source) => source.provider))];
+  return {
+    missing,
+    providers,
+    coverage: !observed.size ? 'unavailable' : incomplete ? 'partial' : 'complete',
+  };
+}
+
+function sourceChecks(report, missing, hasObservations) {
+  const panel = el('details', { class: 'source-checks' }, [
+    el('summary', {
+      text:
+        missing.length === 1
+          ? 'One source without metrics'
+          : missing.length + ' sources without metrics',
+    }),
+    el('p', {
+      text: 'No observations for these sources in the selected dates. For new counters, include the collection date. Check access and the plan before collecting.',
+    }),
+  ]);
+  panel.open = !hasObservations;
+  for (const source of missing) {
+    const row = el('div', { class: 'source-check' }, [
+      el('strong', { text: source.id + ' · ' + source.provider }),
+    ]);
+    if (!source.enabled) {
+      row.append(
+        el('span', { text: 'Collection disabled. Check earlier dates for retained history.' }),
+      );
+    } else {
+      for (const surface of ['pulse_health', 'pulse_plan']) {
+        const action = checkAction(
+          { surface, resourceId: source.id, window: report.window },
+          report.project.id,
+        );
+        if (action) {
+          action.setAttribute('aria-label', action.textContent + ' for ' + source.id);
+          row.append(action);
+        }
+      }
+    }
+    panel.append(row);
+  }
+  return panel;
+}
+
 function renderPortfolio(data) {
   const all = data.reports.flatMap((x) => x.cards),
     sources = new Set(all.filter((x) => x.points.length).map((x) => x.resourceId));
@@ -353,9 +415,9 @@ function renderPortfolio(data) {
       ['Projects', data.reports.length, 'Separate identities, shared context'],
       ['Observed sources', sources.size, 'Provider definitions preserved'],
       [
-        'Coverage gaps',
+        'Incomplete metrics',
         all.filter((c) => c.coverage.status !== 'complete').length,
-        'Unknown is never changed to zero',
+        'Metric cards with missing dates',
       ],
     ]),
   );
@@ -379,15 +441,24 @@ function renderPortfolio(data) {
       ]),
       el('p', { class: 'project-description', text: report.project.description }),
     );
-    const cards = sortedCards(report.cards).slice(0, 4),
+    const { missing, providers, coverage } = portfolioCoverage(report);
+    const cards = sortedCards(report.cards.filter((card) => card.points.length)).slice(0, 4),
       list = el('div', { class: 'project-metrics' });
     for (const card of cards) list.append(metric(card, report.window, true));
-    node.append(cards.length ? list : empty('Connect a source to begin collecting.'));
-    const sourceNames = [...new Set(report.cards.map((x) => x.provider))].join(' · ');
+    if (cards.length) node.append(list);
+    if (missing.length) node.append(sourceChecks(report, missing, cards.length > 0));
+    else if (!cards.length)
+      node.append(
+        empty(
+          providers.length
+            ? 'No source mapping covers these dates. Choose a period within a project mapping.'
+            : 'Add a source to this project in the installation configuration.',
+        ),
+      );
     node.append(
       el('footer', {}, [
-        el('span', { text: sourceNames || 'No configured source' }),
-        status(report.cards.some((x) => x.coverage.status !== 'complete') ? 'partial' : 'complete'),
+        el('span', { text: providers.join(' · ') || 'No configured source' }),
+        status(coverage),
       ]),
     );
     grid.append(node);
