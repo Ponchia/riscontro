@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2.0-beta.6 — Matomo event reporting
+
+- Accept archived Matomo event counts encoded as decimal strings while
+  retaining the same range and integer checks.
+- Include explicitly allowed Matomo event actions in project breakdowns
+  when event collection is enabled.
+- Update the MCP server dependency to 2.5.0.
+
 ## 0.2.0-beta.5 — Distribution and search
 
 - Add Artifact Hub listing views and stars, Docker Hub pulls and stars, and
