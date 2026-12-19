@@ -8,6 +8,10 @@ The owner can read every project in that installation. This template has
 no per-project roles or customer signup. Keep it separate from
 [single-host Compose](self-hosted-compose.md).
 
+For several trusted installations on a small host, see
+[shared dashboards](shared-dashboards.md). The shared listener provides
+one process for multiple origins and a different process isolation model.
+
 ## What to check before inviting an owner
 
 From a reviewed checkout, run `npm ci` and the following checks.

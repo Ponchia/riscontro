@@ -283,22 +283,24 @@ export async function doctor(
         latest?.status === 'failed' && latest.code === 'RATE_LIMIT'
           ? waits.find((w) => w.dataset === `${resource.id}:${group}` && w.runId === latest.id)
           : undefined;
-      const credentials = nativeSense6(resource, bindings)
-        ? { available: true, method: 'd1-binding', missing: [] }
-        : isPublicRegistry(resource) ||
-            (resource.provider === 'github' &&
-              ['repository', 'releases'].includes(group) &&
-              !connectionStatus(
+      const credentials = bindings.externalCollector
+        ? { available: null, method: 'external', missing: [] }
+        : nativeSense6(resource, bindings)
+          ? { available: true, method: 'd1-binding', missing: [] }
+          : isPublicRegistry(resource) ||
+              (resource.provider === 'github' &&
+                ['repository', 'releases'].includes(group) &&
+                !connectionStatus(
+                  config.connections.find((c) => c.id === resource.connection),
+                  secrets,
+                  bindings.selfHosted,
+                ).available)
+            ? { available: true, method: 'public', missing: [] }
+            : connectionStatus(
                 config.connections.find((c) => c.id === resource.connection),
                 secrets,
                 bindings.selfHosted,
-              ).available)
-          ? { available: true, method: 'public', missing: [] }
-          : connectionStatus(
-              config.connections.find((c) => c.id === resource.connection),
-              secrets,
-              bindings.selfHosted,
-            );
+              );
       const latestDate =
         observed.find((o) => o.resourceId === resource.id && o.group === group)?.date ?? null;
       const sourceToday = dateInZone(
@@ -324,7 +326,7 @@ export async function doctor(
       const daily = !isCurrentOnly(resource, group);
       const status = !resource.enabled
         ? 'disabled'
-        : !credentials.available && !config.demo
+        : credentials.available === false && !config.demo
           ? 'credentials_missing'
           : !latest
             ? 'never_collected'

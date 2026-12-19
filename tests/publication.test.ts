@@ -53,6 +53,11 @@ for (const path of [
   'pulse.config.json',
   'wrangler.private.jsonc',
   'private.bundle',
+  'studio-a/dashboard.env',
+  'studio-a/dashboard.env.next',
+  'studio-a/collector.env',
+  'studio-a/digests/weekly.md',
+  'pilot.routes.json',
 ]) {
   test(`publication refuses tracked private/runtime material: ${path}`, () => {
     const root = fixture();

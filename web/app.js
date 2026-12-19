@@ -92,11 +92,16 @@ function syncControls() {
     else b.removeAttribute('aria-current');
   });
   const saved = state.view === 'saved-review';
+  document.querySelector('.filters').classList.toggle('current-health', state.view === 'health');
   for (const id of ['from', 'to', 'apply']) $(id).disabled = saved;
   document.querySelectorAll('[data-days]').forEach((b) => {
     b.disabled = saved;
   });
-  $('download').textContent = saved ? 'Export saved review ↓' : 'Export report ↓';
+  $('download').textContent = saved
+    ? 'Export saved review ↓'
+    : state.view === 'health'
+      ? 'Export all job statuses ↓'
+      : 'Export report ↓';
   const end = new Date();
   end.setUTCDate(end.getUTCDate() - 1);
   const to = end.toISOString().slice(0, 10);
@@ -260,7 +265,11 @@ function table(headings, rows, className = '') {
   const body = el('tbody');
   for (const cells of rows) {
     const row = el('tr');
-    for (const cell of cells) row.append(el('td', {}, [cell]));
+    cells.forEach((cell, i) =>
+      row.append(
+        el('td', className === 'health-table' ? { 'data-label': headings[i] } : {}, [cell]),
+      ),
+    );
     body.append(row);
   }
   table.append(body);
@@ -1408,6 +1417,9 @@ function renderHealth(data) {
   const states = state.focusResource
     ? data.resources.filter((resource) => resource.resourceId === state.focusResource)
     : data.resources;
+  const external = states.some((s) => s.credentials.method === 'external');
+  const needsAttention = (s) => !['healthy', 'disabled'].includes(s.status);
+  const attention = states.filter(needsAttention);
   focusedNotice();
   if (state.focusResource && !states.length)
     content.append(
@@ -1420,59 +1432,118 @@ function renderHealth(data) {
         states.filter((s) => s.status === 'healthy').length,
         'Successful within freshness policy',
       ],
+      ['Needs attention', attention.length, 'Review access and collection gaps'],
       [
-        'Needs attention',
-        states.filter((s) => !['healthy', 'disabled'].includes(s.status)).length,
-        'Review access and collection gaps',
+        'Disabled jobs',
+        states.filter((s) => s.status === 'disabled').length,
+        'History remains available',
       ],
-      ['Collection model', 'Bounded', 'Failures preserve prior valid history'],
     ]),
   );
-  content.append(heading('Connection and collection health', 'Credentials remain server-side'));
   content.append(
-    table(
-      ['Resource / group', 'Status', 'Last success / observed date', 'Authentication', 'Next step'],
-      states.map((s) => [
-        el('div', {}, [
-          el('strong', { text: s.resourceId }),
-          el('small', { text: s.provider + ' / ' + s.group }),
-        ]),
-        status(s.status),
-        el('div', {}, [
-          s.lastSuccess ? new Date(s.lastSuccess).toLocaleString() : 'Never',
-          el('small', { text: 'Observed through: ' + (s.observedThrough ?? 'no observed dates') }),
-          el('small', {
-            text:
-              s.dataState === 'no_observations'
-                ? 'Successful empty response — not proof of zero.'
-                : '',
-          }),
-        ]),
-        el('div', {}, [
-          s.credentials.method,
-          el('small', {
-            text: s.credentials.available
-              ? 'Credentials available'
-              : s.credentials.missing.join(', '),
-          }),
-        ]),
-        el('div', {}, [
-          s.nextAction.message,
-          el('small', { text: s.nextAction.command?.join(' ') ?? '' }),
-          ...(s.lastRun?.code
-            ? [el('small', { text: s.lastRun.code + ': ' + (s.lastRun.message ?? '') })]
-            : []),
-        ]),
-      ]),
+    heading(
+      'Connection and collection health',
+      external ? 'Separate collector' : 'Credentials remain server-side',
     ),
   );
+  const controls = el('div', {
+    class: 'report-actions review-periods',
+    role: 'group',
+    'aria-label': 'Filter collection jobs',
+  });
+  const all = el('button', {
+    class: 'button secondary',
+    type: 'button',
+    text: 'All jobs (' + states.length + ')',
+  });
+  const issues = el('button', {
+    class: 'button secondary',
+    type: 'button',
+    text: 'Needs attention (' + attention.length + ')',
+  });
+  const results = el('div');
+  const render = (onlyIssues) => {
+    all.setAttribute('aria-pressed', String(!onlyIssues));
+    issues.setAttribute('aria-pressed', String(onlyIssues));
+    if (onlyIssues && !attention.length) {
+      results.replaceChildren(empty('No jobs need attention in this selection.'));
+      return;
+    }
+    results.replaceChildren(
+      table(
+        [
+          'Resource / group',
+          'Status',
+          'Last success / observed date',
+          'Authentication',
+          'Next step',
+        ],
+        (onlyIssues ? attention : states).map((s) => [
+          el('div', {}, [
+            el('strong', { text: s.resourceId }),
+            el('small', { text: s.provider + ' / ' + s.group }),
+          ]),
+          status(s.status),
+          el('div', {}, [
+            s.lastSuccess ? new Date(s.lastSuccess).toLocaleString() : 'Never',
+            el('small', {
+              text: 'Observed through: ' + (s.observedThrough ?? 'no observed dates'),
+            }),
+            el('small', {
+              text:
+                s.dataState === 'no_observations'
+                  ? 'Successful empty response — not proof of zero.'
+                  : '',
+            }),
+          ]),
+          el('div', {}, [
+            s.credentials.method === 'external' ? 'Managed separately' : s.credentials.method,
+            el('small', {
+              text:
+                s.credentials.method === 'external'
+                  ? 'Access is checked by the collector.'
+                  : s.credentials.available
+                    ? 'Credentials available'
+                    : s.credentials.missing.join(', '),
+            }),
+          ]),
+          el('div', {}, [
+            s.nextAction.message,
+            ...(s.retryNotBefore && Date.parse(s.retryNotBefore) > Date.now()
+              ? [
+                  el('small', {
+                    text: 'Retry after ' + new Date(s.retryNotBefore).toLocaleString(),
+                  }),
+                ]
+              : []),
+            ...(external ? [] : [el('small', { text: s.nextAction.command?.join(' ') ?? '' })]),
+            ...(s.lastRun?.code
+              ? [el('small', { text: s.lastRun.code + ': ' + (s.lastRun.message ?? '') })]
+              : []),
+          ]),
+        ]),
+        'health-table',
+      ),
+    );
+  };
+  all.addEventListener('click', () => render(false));
+  issues.addEventListener('click', () => render(true));
+  controls.append(all, issues);
+  render(false);
+  content.append(controls, results);
   content.append(
     el('aside', { class: 'callout' }, [
       el('span', { class: 'glyph', text: '↳' }),
       el('div', {}, [
-        el('strong', { text: 'Collection is managed by the CLI or your scheduler.' }),
+        el('strong', {
+          text: external
+            ? 'Your collector runs separately.'
+            : 'Collection is managed by the CLI or your scheduler.',
+        }),
         el('p', {
-          text: 'Credential status describes the dashboard process. If the collector runs separately, run riscontro doctor --json in its environment to check access. This dashboard cannot run a collection.',
+          text: external
+            ? 'Status comes from stored collection results and observation dates. This dashboard cannot check provider credentials or start jobs. Contact the operator if access needs attention.'
+            : 'Credential status describes the dashboard process. If the collector runs separately, run riscontro doctor --json in its environment to check access. This dashboard cannot run a collection.',
         }),
       ]),
     ]),

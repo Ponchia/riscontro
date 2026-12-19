@@ -21,6 +21,8 @@ import { channelReview, formatChannels } from './channels.js';
 import { demoReleaseDate, seedDemo, type DemoScenario } from './demo.js';
 import { McpReadError, releaseReview } from './mcp/domain.js';
 import { startServer } from './server.js';
+import { prepareInstallation, rotateDashboardKey } from './installation.js';
+import { checkPilot, startPilotServer } from './pilot-server.js';
 import { dateInZone, day, reportRange, range } from './time.js';
 import { planCollection, markdownPlan } from './plan.js';
 import { projectBrief, markdownBrief } from './brief.js';
@@ -90,6 +92,12 @@ riscontro import --input private.json    Restore into an EMPTY database, transac
 riscontro annotate --resource ID --title TEXT [--date YYYY-MM-DD]
 riscontro compact                        Remove old, unreachable staging rows only
 riscontro serve [--port 4177]             Authenticated read-only UI/API (loopback default)
+riscontro pilot-init ID --root DIR --config FILE [--apply]
+                                         Preview or prepare one private installation
+riscontro pilot-rotate ID --root DIR [--apply]
+                                         Preview or replace one key, then reload the pilot
+riscontro serve-pilot --root DIR --input FILE [--check | --port 4177]
+                                         Check or serve private dashboards behind a TLS proxy
 riscontro demo [--serve --scenario evidence]  Seed isolated SYNTHETIC portfolio or cross-source evidence data
 
 Options: --config FILE (pulse.config.json), --db FILE (.pulse/pulse.db),
@@ -149,6 +157,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       archive: { type: 'string' },
       root: { type: 'string' },
       apply: { type: 'boolean' },
+      check: { type: 'boolean' },
       compact: { type: 'boolean' },
       demo: { type: 'boolean' },
       compare: { type: 'boolean' },
@@ -334,6 +343,40 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (v.limit !== undefined && Number(v.limit) > 100)
     throw new PulseError('CONFIG', 'Review history limit must be between 1 and 100.');
   const configPath = resolve(v.config ?? 'pulse.config.json');
+  if (command === 'pilot-rotate') {
+    console.log(JSON.stringify(await rotateDashboardKey(v.root!, positionals[1]!, !!v.apply)));
+    return 0;
+  }
+  if (command === 'pilot-init') {
+    const config = parseConfig(await privateJson(configPath, 1024 * 1024));
+    const result = await prepareInstallation(v.root!, positionals[1]!, config, !!v.apply);
+    console.log(JSON.stringify(result));
+    return 0;
+  }
+  if (command === 'serve-pilot') {
+    if (v.check) {
+      console.log(JSON.stringify(await checkPilot(v.root!, v.input!)));
+      return 0;
+    }
+    const port = numeric(v.port, 4177);
+    const { server, installations, reload } = await startPilotServer(v.root!, v.input!, port);
+    console.log(
+      `Serving ${installations} private dashboards on 127.0.0.1:${port} behind the configured HTTPS proxy.`,
+    );
+    process.on('SIGHUP', () => {
+      void reload().then(
+        (count) => console.log(`Loaded ${count} private dashboards.`),
+        () =>
+          console.error(
+            'Pilot reload failed. Check the manifest and dashboard keys. Previous routes retained.',
+          ),
+      );
+    });
+    const stop = () => server.close(() => process.exit(0));
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    return 0;
+  }
   if (command === 'digest-batch') {
     const result = await batchDigests(v.root!, await privateJson(v.input, 16384), {
       cadence: positionals[1] as 'weekly' | 'monthly',

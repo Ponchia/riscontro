@@ -147,6 +147,9 @@ Use `monthly` for the previous calendar month. Omit `--compact` for full reviews
 
 ## Measure the host
 
+The [shared dashboard rehearsal](shared-dashboards.md#capacity-rehearsal)
+also covers loopback TLS, cookies, corrections and recovery while serving.
+
 Run `npm run bench:small` before sizing a deployment. The first fixture measures
 seven warm reviews over 100 projects and 36,500 synthetic SQLite runs.
 The second creates 100 temporary installations, each with 65 daily observations

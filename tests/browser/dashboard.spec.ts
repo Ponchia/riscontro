@@ -116,6 +116,44 @@ test('briefings and plans expose their limits and work with keyboard navigation'
   await page.getByRole('button', { name: 'Collection health', exact: true }).click();
   await expect(page.getByRole('columnheader', { name: 'Next step' })).toBeVisible();
 });
+test('managed health filters stored outcomes and shows retry timing on a phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.route('**/api/v1/health', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    const sample = {
+      ...data.resources[0],
+      credentials: { available: null, method: 'external', missing: [] },
+    };
+    data.resources = [
+      { ...sample, resourceId: 'fresh', status: 'healthy' },
+      {
+        ...sample,
+        resourceId: 'delayed-source',
+        status: 'failed',
+        retryNotBefore: new Date(Date.now() + 3600000).toISOString(),
+        nextAction: { message: 'Wait for the provider.', command: ['riscontro', 'probe'] },
+      },
+    ];
+    await route.fulfill({ response, json: data });
+  });
+  await page.getByRole('button', { name: 'Collection health', exact: true }).click();
+  await expect(page.locator('.health-table tbody tr')).toHaveCount(2);
+  await expect(page.locator('#from')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Export all job statuses ↓' })).toBeVisible();
+  await page.getByRole('button', { name: 'Needs attention (1)' }).click();
+  const table = page.locator('.health-table');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  await expect(table).toContainText('delayed-source');
+  await expect(table).toContainText('Retry after');
+  await expect(table).toContainText('Managed separately');
+  await expect(table).not.toContainText('riscontro probe');
+  expect(await table.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.getByRole('button', { name: 'All jobs (2)' }).click();
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+});
 test('project CSV and Markdown downloads preserve private authenticated access', async ({
   page,
 }) => {

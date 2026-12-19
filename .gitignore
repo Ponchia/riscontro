@@ -33,3 +33,8 @@ wrangler.local.*
 
 # Local single-host deployment and private SQLite state
 .pulse-container/
+dashboard.env
+dashboard.env.next
+collector.env
+digests/
+pilot.routes.json
