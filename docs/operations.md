@@ -75,6 +75,11 @@ active history. There is no automatic deletion of collected analytics; the
 operator must adopt a suitable retention policy, especially for optional
 query text and detailed dimensions.
 
+For several private SQLite installations, [preview storage and bounded
+cleanup](history-and-capacity.md#check-storage-across-installations) using
+`compact-batch`. It can warn when the combined database files reach a
+chosen threshold and skips cleanup on installations with active leases.
+
 A complete disk/database backup is also appropriate for large installations.
 Keep repository credentials and backup decryption credentials recoverable
 independently of the collector host. A backup file that has never been restored

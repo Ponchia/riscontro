@@ -29,6 +29,14 @@ A short SQL transaction checks the lease owner and expiry, marks the run
 successful and switches the affected daily partition pointers. It includes any
 release annotations. If the lease was stolen or expired, no pointers move.
 
+Local SQLite sync combines lease acquisition and run creation in one
+transaction. The connection holds no write transaction while it waits on
+the provider. A second transaction checks the lease and publishes the last
+chunk of up to 100 observations, the pointers and any annotations, then
+releases the lease. Larger jobs stage earlier chunks separately. A failure
+inside either transaction rolls back that transaction. D1 retains its
+existing staged publication path.
+
 An exception or truncated page sequence marks the run failed. Existing pointers
 remain unchanged. Corrections may decrease values. A complete revised dataset
 can remove rows that disappeared from the provider; it does not leave stale

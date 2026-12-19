@@ -7,6 +7,9 @@ export interface SqlDriver {
   all<T extends Record<string, unknown>>(statement: Statement): Promise<T[]>;
   /** Each batch MUST commit atomically or roll back all statements. */
   batch(statements: Statement[]): Promise<void>;
+  /** Local transaction. Run the remaining statements only when the guard
+   * returns a row. Roll back the entire write on any error. */
+  guardedBatch?(guard: Statement, statements: Statement[]): Promise<boolean>;
   /** All reads observe the same database snapshot, even if writers start concurrently. */
   readBatch(statements: Statement[]): Promise<Record<string, unknown>[][]>;
   close?(): void;

@@ -91,12 +91,19 @@ owners intact.
 Only one apply process may hold the SQLite writer lock on
 `.collection-lock.db`. The operating system releases it on exit. Keep
 `.collection.db` with the root. It stores daily usage, hashed installation
-identifiers, turn order and provider pauses. Include it in private backups.
+identifiers, turn order and provider pauses. The ledger uses SQLite's
+write-ahead log with full synchronization for each charge. Back it up with
+SQLite's online backup API or stop collection and close all connections
+before copying the database and any remaining WAL file. Copying an active
+database file alone can omit committed charges.
 Never delete it to clear a lock. A crash can consume an unused request.
 UTC midnight resets spending and retains provider pauses. A backwards day
 change stops the pass. If restoring older counters, pause collection until
 the remaining provider limits and waits are known. Check lease state and
 preview again. Other roots, explicit syncs and Workers have separate budgets.
+
+Use [the storage preview](history-and-capacity.md#check-storage-across-installations)
+with this same manifest to check disk usage and estimate cleanup work.
 
 Run `npm run bench:collection -- 100` or increase the count up to 1,000.
 The fixture creates separate SQLite databases, simulates npm responses,

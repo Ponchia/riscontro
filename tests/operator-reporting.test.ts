@@ -413,16 +413,17 @@ test('invalid sync job budget is rejected before a source request', async () => 
 test('a begin-run failure releases its lease rather than blocking future collection', async () => {
   const c = fixture('github', { groups: ['repository'] }),
     s = await database(c);
-  const begin = s.begin.bind(s);
   try {
-    s.begin = async () => {
-      throw new Error('synthetic DB write failure');
-    };
+    await s.driver.batch([
+      {
+        sql: "CREATE TRIGGER reject_start BEFORE INSERT ON runs BEGIN SELECT RAISE(ABORT,'synthetic DB write failure'); END",
+      },
+    ]);
     const result = await sync(c, s, {}, { now });
     assert.equal(result[0]!.status, 'failed');
     assert.equal(await s.acquire('source:repository', 'next'), true);
     await s.release('source:repository', 'next');
-    s.begin = begin;
+    assert.equal((await s.runs()).length, 0);
   } finally {
     s.driver.close?.();
   }

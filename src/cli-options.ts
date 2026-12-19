@@ -153,6 +153,12 @@ const contracts: Readonly<Record<string, Contract>> = {
     required: ['resource', 'title'],
   },
   compact: { options: installation, minimum: 0, maximum: 0 },
+  'compact-batch': {
+    options: ['root', 'input', 'max-mib', 'apply'],
+    minimum: 0,
+    maximum: 0,
+    required: ['root', 'input'],
+  },
   serve: { options: [...installation, 'port', 'host', 'public-origin'], minimum: 0, maximum: 0 },
   'pilot-rotate': { options: ['root', 'apply'], minimum: 1, maximum: 1, required: ['root'] },
   'pilot-init': {
@@ -240,7 +246,7 @@ export function validateCliInput(
       'CONFIG',
       'Expected revision must be a lowercase SHA-256 current-evidence revision.',
     );
-  for (const name of ['days', 'max-jobs', 'chunk-days', 'port', 'limit']) {
+  for (const name of ['days', 'max-jobs', 'chunk-days', 'port', 'limit', 'max-mib']) {
     const value = values[name];
     if (
       value !== undefined &&
