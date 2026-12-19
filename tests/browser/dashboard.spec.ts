@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import type { ProjectReport } from '../../src/report.js';
 const token = 'synthetic-browser-test-token-not-a-real-secret';
 test.beforeEach(async ({ page }) => {
   await page.goto('/login');
@@ -38,6 +39,53 @@ for (const size of [
     expect(overflow).toBe(false);
     await page.screenshot({ path: `artifacts/pulse-${size.width}.png`, fullPage: true });
   });
+test('a configured project without cards routes the owner to the right source and dates', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.route('**/api/v1/portfolio?**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const report = body.reports.find(
+      (r: ProjectReport) => r.project.id === 'bronto-ui',
+    ) as ProjectReport;
+    report.cards = [];
+    for (const resource of report.resources!.resources) {
+      if (resource.id === 'pages') resource.enabled = false;
+      if (resource.id === 'ui-repo') resource.bindings[0]!.effectiveFrom = '2026-10-22';
+    }
+    await route.fulfill({ response, json: body });
+  });
+  const from = '2026-10-20',
+    to = '2026-10-21';
+  await page.goto('/?view=portfolio&from=' + from + '&to=' + to);
+  const card = page
+    .locator('.project-card')
+    .filter({ has: page.getByRole('button', { name: 'Bronto UI', exact: true }) });
+  await expect(card.locator('footer .status')).toHaveText('unavailable');
+  await expect(card.locator('footer')).toContainText('npm');
+  await expect(card.locator('.source-checks')).toContainText('Collection disabled');
+  await expect(card.locator('.source-checks')).not.toContainText('ui-repo');
+  await expect(card.locator('.source-checks button')).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const [view, name] of [
+    ['plan', 'Inspect collection plan'],
+    ['health', 'Open source health'],
+  ] as const) {
+    await card.getByRole('button', { name: name + ' for ui-package' }).click();
+    await expect(page.locator('.focus-notice')).toContainText('ui-package');
+    const params = new URL(page.url()).searchParams;
+    expect([
+      params.get('view'),
+      params.get('resource'),
+      params.get('from'),
+      params.get('to'),
+    ]).toEqual([view, 'ui-package', from, to]);
+    await page.goBack();
+    await expect(card.locator('footer .status')).toHaveText('unavailable');
+  }
+});
+
 test('tokens are not stored in browser storage', async ({ page }) => {
   const stored = await page.evaluate(() => ({
     local: localStorage.length,

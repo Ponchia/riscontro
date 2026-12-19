@@ -52,6 +52,13 @@ views all use the same contracts as the CLI. Date/project/view selections remain
 in the URL, not in browser storage. Tokens are never put in the URL. JSON,
 Markdown and CSV reports stay private and are not website publication features.
 
+In the dashboard built from source, a project with no observed metrics shows
+**unavailable**. Expand the source checks for a project with partial data.
+**Open source health** shows access and refresh status. **Inspect collection
+plan** keeps the selected source and dates. Neither action runs a collection.
+If you just collected a snapshot, include today in the report dates. A
+configured source can have no observations during an earlier period.
+
 Choose **Bronto UI** for the first question: what changed across its repository,
 package and documentation site, and which check is useful next? Follow a
 briefing finding into its source observations and preserve any quality

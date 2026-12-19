@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Show which configured sources lack metrics for the selected dates. Open
+  their collection health or plan directly from the project card. Empty
+  projects now show unavailable coverage.
+
 - Review a release in the private project dashboard. Compare observed daily
   counts, inspect the two periods, download a private text summary and
   set a calendar follow-up for unfinished windows.

@@ -446,6 +446,42 @@ h2 {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.source-checks {
+  margin: 14px 20px;
+  padding: 12px 14px;
+  background: #f3f6f2;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.source-checks summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 650;
+}
+.source-checks summary:focus-visible {
+  outline: 3px solid #487cc1;
+  outline-offset: 3px;
+}
+.source-check {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 16px;
+}
+.source-check strong {
+  width: 100%;
+}
+.source-check span {
+  margin: 4px 0 10px;
+}
+.source-check .text-button {
+  color: var(--accent);
+  text-decoration: underline;
+  min-height: 44px;
+}
 .project-card footer {
   display: flex;
   align-items: center;
