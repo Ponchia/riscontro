@@ -44,7 +44,9 @@ npx riscontro channels example --json
 range requested, each source calendar, the days actually observed and counters
 through today. Coverage gaps remain visible. Add a separate AI resource only
 if the property supports it. Its clicks overlap overall Google traffic. The
-review omits raw queries, paths and referrers.
+review omits raw queries, paths and referrers. See
+[period comparisons](reporting.md#compare-two-periods-by-channel) for
+dated reviews and how to interpret a withheld change.
 
 ### Public distribution sources
 

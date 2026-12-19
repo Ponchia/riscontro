@@ -6,6 +6,7 @@ import type { Observation } from '../src/model.js';
 import type { Config } from '../src/config.js';
 import type { Store } from '../src/storage/store.js';
 import { projectReport } from '../src/report.js';
+import { channelReview, formatChannels } from '../src/channels.js';
 import { projectBrief, markdownBrief } from '../src/brief.js';
 import { csvReport, csvCell } from '../src/report-export.js';
 import { planCollection } from '../src/plan.js';
@@ -39,6 +40,91 @@ const four = (metric: string, quality: Observation['quality'] = 'observed') =>
     entry(metric, d, 10 + i, {}, i > 1 ? quality : 'observed'),
   );
 
+test('a fresh version counter replaces only its own snapshot and respects a historical cutoff', async () => {
+  const c = fixture('npm', { collectVersions: true }),
+    s = await database(c);
+  try {
+    const versionCount = (date: string, version: string, value: number): Observation => ({
+      ...entry('npm.version_downloads_7d', date, value, { version }),
+      kind: 'snapshot',
+    });
+    await put(
+      s,
+      c,
+      'versions',
+      [
+        versionCount('2026-10-13', '1.0.0', 8),
+        versionCount('2026-10-13', '2.0.0', 12),
+        versionCount('2026-10-14', '2.0.0', 17),
+      ],
+      '2026-10-13',
+      '2026-10-14',
+    );
+    const counters = (review: Awaited<ReturnType<typeof channelReview>>) =>
+      review.distribution
+        .filter((item) => item.metric === 'npm.version_downloads_7d')
+        .map((item) => [item.dimensions.version, item.value, item.latestPeriod?.to])
+        .sort();
+    const live = await channelReview(c, s, 'project', 2, now);
+    assert.deepEqual(counters(live), [
+      ['1.0.0', 8, '2026-10-13'],
+      ['2.0.0', 17, '2026-10-14'],
+    ]);
+    assert.ok(live.distribution.every((item) => !('comparison' in item)));
+    const historical = await channelReview(c, s, 'project', { days: 2, to: window.to }, now);
+    assert.deepEqual(counters(historical), [
+      ['1.0.0', 8, '2026-10-13'],
+      ['2.0.0', 12, '2026-10-13'],
+    ]);
+    await assert.rejects(
+      channelReview(c, s, 'project', { to: '2026-10-14' }, now),
+      /completed UTC/,
+    );
+  } finally {
+    s.driver.close?.();
+  }
+});
+
+test('channel comparisons respect the source calendar and distinguish rate changes from count growth', async () => {
+  const c = fixture('gsc'),
+    s = await database(c);
+  try {
+    const timezone = 'America/Los_Angeles';
+    const dates = ['2026-10-12', '2026-10-13'];
+    await put(
+      s,
+      c,
+      'totals',
+      dates.flatMap((date, index) => {
+        const clicks = index * 2;
+        return [
+          { ...entry('gsc.clicks', date, clicks), timezone },
+          {
+            ...entry('gsc.ctr', date, clicks / 100),
+            numerator: clicks,
+            denominator: 100,
+            timezone,
+          },
+        ];
+      }),
+    );
+    const options = { days: 1, compare: true };
+    const early = await channelReview(c, s, 'project', options, new Date('2026-10-14T01:00:00Z'));
+    const rate = early.search.find((item) => item.metric === 'gsc.ctr')!;
+    assert.equal(rate.value, 0.02);
+    assert.equal(rate.comparison?.absoluteChange, null);
+    assert.match(rate.comparison!.reason, /source timezone/);
+    const report = await channelReview(c, s, 'project', options, now);
+    const clicks = report.search.find((item) => item.metric === 'gsc.clicks')!.comparison!;
+    assert.equal(clicks.absoluteChange, 2);
+    assert.equal(clicks.relativeChange, null);
+    assert.match(formatChannels(report), /Change \+2 percentage points · was 0.00%/);
+    assert.match(formatChannels(report), /Change \+2 · was 0 clicks/);
+  } finally {
+    s.driver.close?.();
+  }
+});
+
 test('snapshot reports compute net changes using dated baselines, never gross gains', async () => {
   const c = fixture('github', { groups: ['repository'] }),
     s = await database(c);
@@ -58,6 +144,8 @@ test('snapshot reports compute net changes using dated baselines, never gross ga
     const f = projectBrief(r).findings.find((x) => x.kind === 'change');
     assert.match(f!.message, /decreased by 3/);
     assert.equal(f!.evidence.absoluteChange, -3);
+    const channels = await channelReview(c, s, 'project', { days: 2, compare: true }, now);
+    assert.match(formatChannels(channels), /Net -3 since 2026-10-11 · was 15 stars/);
   } finally {
     s.driver.close?.();
   }
@@ -119,6 +207,10 @@ test('complete observed counts compare equal periods while a single missing date
     );
     r = await projectReport(c, s, 'project', window, now);
     assert.equal(r.cards.find((x) => x.metric === 'github.views')!.comparison.absoluteChange, null);
+    const channels = await channelReview(c, s, 'project', { days: 2, compare: true }, now);
+    const views = channels.repository.find((item) => item.metric === 'github.views')!;
+    assert.equal(views.comparison?.absoluteChange, null);
+    assert.match(views.comparison!.reason, /coverage/);
     assert.ok(projectBrief(r).findings.some((x) => x.kind === 'coverage'));
   } finally {
     s.driver.close?.();

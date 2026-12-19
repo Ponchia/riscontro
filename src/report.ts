@@ -300,12 +300,9 @@ function buildCards(
     (b.effectiveTo && b.effectiveTo < window.from)
   )
     return [];
+  const primary = primaryGroups(r, b);
   const accepted = rows.filter(
-    (o) =>
-      o.from >= window.from &&
-      o.to <= window.to &&
-      allowed(o, b) &&
-      primaryGroups(r, b).includes(o.group),
+    (o) => o.from >= window.from && o.to <= window.to && allowed(o, b) && primary.includes(o.group),
   );
   const buckets = new Map<
     string,
@@ -333,7 +330,8 @@ function buildCards(
     bucket.rows.push(o);
     buckets.set(key, bucket);
   }
-  for (const group of primaryGroups(r, b).filter((x) => groups(r).includes(x))) {
+  const enabled = groups(r);
+  for (const group of primary.filter((x) => enabled.includes(x))) {
     for (const metric of groupMetrics[`${r.provider}:${group}`] ?? []) {
       if (r.provider === 'gsc' && r.searchScope === 'generativeAi' && metric === 'gsc.position')
         continue;
@@ -345,6 +343,11 @@ function buildCards(
     summarize(r, b, x.metric, x.rows, window, x.dimensions, x.methodology),
   );
 }
+/** Card keys include resource, metric, canonical dimensions and methodology. */
+export function seriesIdentity(card: MetricCard): string {
+  return JSON.stringify([card.key, card.timezone, card.scope]);
+}
+
 export async function projectReport(
   config: Config,
   store: Store,
@@ -400,11 +403,12 @@ export async function projectReport(
       rows.filter((o) => o.to < window.from),
       prior,
     );
+    const baselines = new Map(previousCards.map((card) => [seriesIdentity(card), card]));
+    const observedOnly = (c: MetricCard) => c.coverage.qualities.every((q) => q === 'observed');
+    const coversRequestedDates = (c: MetricCard, w: DateRange) =>
+      c.coverage.expectedDays === daysBetween(w.from, w.to);
     for (const card of current) {
-      const before = previousCards.find((p) => p.key === card.key && p.timezone === card.timezone);
-      const observedOnly = (c: MetricCard) => c.coverage.qualities.every((q) => q === 'observed');
-      const coversRequestedDates = (c: MetricCard, w: DateRange) =>
-        c.coverage.expectedDays === daysBetween(w.from, w.to);
+      const before = baselines.get(seriesIdentity(card));
       if (card.metric === 'npm.version_downloads_7d') {
         card.comparison.reason =
           'Seven-day npm version snapshots can overlap. Compare complete daily downloads instead.';

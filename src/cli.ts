@@ -46,7 +46,8 @@ riscontro init --project ID             Add any combination of the following sou
   --package NAME [--npm-versions]               npm daily counts and optional weekly version data
   --artifacthub PACKAGE_UUID --dockerhub OWNER/REPO --pypi NORMALIZED_NAME
   --gsc PROPERTY [--google-ai] --bing URL --bing-timezone ZONE [--bing-crawl]
-riscontro channels PROJECT [--days 28] [--json]  Compare source coverage and current counters
+riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
+                                         Review sources and compare completed periods
 riscontro validate                       Validate project mappings and credential references
 riscontro coverage --input FILE         Offline GitHub/npm and website-source coverage; no DB or API access
 riscontro coverage-report --input FILE  Read intended coverage, publications and source lag from existing storage
@@ -134,6 +135,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       'bing-crawl': { type: 'boolean' },
       db: { type: 'string' },
       demo: { type: 'boolean' },
+      compare: { type: 'boolean' },
       'remote-d1': { type: 'boolean' },
       'review-id': { type: 'string' },
       'expected-revision': { type: 'string' },
@@ -594,7 +596,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           config,
           store,
           positionals[1]!,
-          numeric(v.days, 28),
+          { days: numeric(v.days, 28), to: v.to, compare: v.compare },
           now,
         );
         driver.close();

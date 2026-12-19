@@ -24,6 +24,40 @@ not gross new stargazers. Both snapshots must be close enough to their requested
 period end under `staleAfterHours`. The report records the actual baseline date;
 missing snapshot days are not falsely marked as daily coverage.
 
+## Compare two periods by channel
+
+From a source checkout, run `npm ci` and `npm run build` first. The comparison
+options below are available on main for the next release.
+
+```sh
+node dist/cli.js channels bronto-ui --demo --days 7 --compare
+```
+
+In the synthetic example, package downloads rose from 2,225 to 2,325. The
+pageview series contains a sampled day, so the report shows its observed
+total and explains why it withheld the change. Stars show a net change
+between dated snapshots. Search click-through rates change in percentage
+points.
+
+For collected data, choose a completed UTC date to repeat a review. For
+example, this compares 8–14 October with 1–7 October using the local database.
+
+```sh
+node dist/cli.js channels my-lib --days 7 --to 2026-10-14 --compare --json
+```
+
+The default review includes today's counters. Either `--compare` or `--to`
+cuts off counters at the end of the selected window, which defaults to
+yesterday. A comparison waits for the last day to finish in the source
+timezone too. Later corrections to historical observations can change the
+result for the same dates.
+
+With `--compare`, JSON includes `comparisonWindow` and a `comparison` per
+series. Check `kind` and `reason` before using a change. A null change
+means the evidence was insufficient. A zero change means the values matched.
+The library accepts `channelReview(config, store, projectId, { days: 7, compare: true })`
+and still accepts a number for the day count.
+
 ## Briefings
 
 `riscontro brief PROJECT` produces a deterministic evidence summary. Omitting the
