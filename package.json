@@ -57,6 +57,8 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts tests/*.test.mjs",
+    "test:pilot": "node --import tsx --test tests/managed-pilot.test.ts",
+    "test:pilot:compose": "node scripts/pilot-compose-check.mjs",
     "test:coverage": "node --import tsx --experimental-test-coverage --test tests/*.test.ts tests/*.test.mjs",
     "test:browser": "playwright test",
     "check": "npm run format:check && npm run typecheck && npm run typecheck:tests && npm run build && npm test && npm run docs:check && npm run site:check && npm run schema:check && npm run package:check && npm run repo:check && npm run publication:check",

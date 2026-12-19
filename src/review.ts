@@ -1,5 +1,28 @@
 import { investigateProject, type InvestigationFinding } from './investigations.js';
 import type { portfolio } from './report.js';
+import type { Config } from './config.js';
+import { addDays, dateInZone, sourceTimezone } from './time.js';
+
+/** Wait for the period to close in UTC and every mapped source calendar. */
+export function reviewPeriods(config: Config, now: Date) {
+  const mapped = new Set(
+    config.projects.flatMap((project) => project.resources.map((b) => b.resource)),
+  );
+  const zones = new Set(
+    config.resources.filter((resource) => mapped.has(resource.id)).map(sourceTimezone),
+  );
+  let today = dateInZone(now);
+  for (const zone of zones) {
+    const local = dateInZone(now, zone);
+    if (local < today) today = local;
+  }
+  const monday = addDays(today, -((new Date(today + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  const monthEnd = addDays(today.slice(0, 7) + '-01', -1);
+  return {
+    weekly: { from: addDays(monday, -7), to: addDays(monday, -1) },
+    monthly: { from: monthEnd.slice(0, 7) + '-01', to: monthEnd },
+  };
+}
 
 /**
  * A read-only owner agenda across projects. The source investigations already

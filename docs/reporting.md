@@ -58,6 +58,41 @@ means the evidence was insufficient. A zero change means the values matched.
 The library accepts `channelReview(config, store, projectId, { days: 7, compare: true })`
 and still accepts a number for the day count.
 
+## Recurring private reviews
+
+In the dashboard from this checkout, open **Owner review** and choose
+**Last full week** or **Last full month**. The report dates, download and
+links to the evidence use the selected period. Weeks run Monday through
+Sunday. A calendar period must end in UTC and in every mapped source
+timezone. A source may publish late even after that boundary.
+
+For the same review from a source checkout, run `npm ci` first.
+
+```sh
+node dist/cli.js digest weekly --demo
+node dist/cli.js digest monthly --demo --json
+node dist/cli.js digest weekly --db /private/studio-a/data/pulse.db --archive /private/studio-a/digests
+```
+
+The command reads the registered local SQLite database. It makes no
+provider calls. Without `--archive` it prints the private review. Use
+`--json` for structured output. For an unattended job, choose a separate
+archive directory per owner and restrict access to the operator.
+
+An archive run writes one Markdown file per period and prints only its
+status and filename. New directories use mode 0700 and files use 0600
+on POSIX systems. The filesystem must support hard links. An identical
+retry reports **Unchanged**. A different report for the same dates fails
+without overwriting the first one. When providers correct their data, keep
+the original and use another directory to review the revision.
+
+For recurring use, run the archive command with absolute paths from an
+approved scheduler after the usual provider refreshes. For example, choose
+Wednesday for a weekly review or the fourth day of a month for a monthly
+one. Monitor the exit status. No scheduler or email delivery is installed.
+The report compares metrics with the preceding equal number of days, which
+can differ from the length of the previous calendar month.
+
 ## Briefings
 
 `riscontro brief PROJECT` produces a deterministic evidence summary. Omitting the

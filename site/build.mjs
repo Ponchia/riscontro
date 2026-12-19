@@ -59,7 +59,7 @@ const home = `<section class="hero">
   <a href="${base}release-review/">How the comparison works →</a></div>
 </section>
 <section class="routes"><p class="eyebrow">Use Riscontro</p><h2>Start with a question.</h2>
-<a href="${base}cli/"><small>01 / CLI</small><span><strong>What can I see locally?</strong>Explore a dashboard with four sample projects.</span><span>↗</span></a>
+<a href="${base}cli/#setup"><small>01 / Setup</small><span><strong>How do I connect a project?</strong>Build local commands for GitHub, npm, PyPI or Docker Hub.</span><span>↗</span></a>
 <a href="${base}mcp/"><small>02 / MCP</small><span><strong>Can my assistant check a finding?</strong>Connect a read-only server and follow the evidence.</span><span>↗</span></a>
 <a href="${base}release-review/"><small>03 / Method</small><span><strong>Are these weeks comparable?</strong>Check dates, missing days and source calendars.</span><span>↗</span></a>
 <a href="${base}sources/"><small>04 / Sources</small><span><strong>Where did people find the project?</strong>Compare search results, listing views, package downloads and registry pulls.</span><span>↗</span></a>
@@ -82,7 +82,31 @@ ${code(demo)}
 <p>From the same directory, read the synthetic database. The example uses explicit paths so the command can’t select a production database by default.</p>
 ${code(bin + ' brief bronto-ui --days 28 --db .pulse/demo-evidence.db --config .pulse/demo-evidence.config.json')}
 <p>Read one finding, then look for missing dates and the source calendar before interpreting a trend. <a href="${base}release-review/">See a worked comparison</a>.</p>
-<h2>3. Start with a public npm package</h2>
+<h2 id="setup">3. Set up your own project</h2>
+<section id="setup-builder" aria-labelledby="setup" data-install="npm install --save-exact ${release}" hidden>
+  <p>Choose public sources to get commands for your project. The names stay in this tab. Enter only public identifiers and keep credentials out of these fields.</p>
+  <div class="setup-sheet">
+    <div class="setup-tools"><button type="button" data-fill="sample">Load example</button><button type="button" data-fill="clear">Clear</button></div>
+    <label>Project ID<input id="project" data-example="riscontro" placeholder="my-library" required></label>
+    <fieldset><legend>Add one or more sources</legend>
+    <label>npm package<input id="package" data-example="@ponchia/riscontro" placeholder="@scope/package"></label>
+    <label>GitHub repository<input id="repository" data-example="Ponchia/riscontro" placeholder="owner/repository"></label>
+    <label>PyPI package<input id="pypi" placeholder="package-name"></label>
+    <label>Docker Hub image<input id="dockerhub" placeholder="namespace/image"></label>
+    </fieldset>
+    <div role="status" aria-live="polite"></div>
+  </div>
+  <div data-output hidden>
+    <h3>Install and inspect</h3>
+    <p>Run one line at a time in a new empty directory. Stop if a command fails. Installation downloads the pinned beta. The remaining commands create a configuration and preview the collection plan offline.</p>
+    <div data-init>${code('')}</div>
+    <h3>Collect and review</h3>
+    <p>Check <code>pulse.config.json</code> and the plan first. Running the following commands contacts the selected providers, saves observations locally and starts the dashboard.</p>
+    <p data-github hidden>GitHub starts with repository counters and releases. Use a shell without <code>GITHUB_TOKEN</code> for public access. Private traffic statistics require separate permission.</p>
+    <div data-collect>${code('')}</div>
+  </div>
+</section>
+<div id="setup-example">
 <p>In a separate empty directory, install the CLI and create a project for Riscontro itself. The first three CLI commands work offline. Inspect <code>pulse.config.json</code> and the collection plan before proceeding.</p>
 ${code(`npm install --save-exact ${release}
 npx riscontro init --project riscontro --package @ponchia/riscontro
@@ -90,6 +114,7 @@ npx riscontro validate
 npx riscontro plan`)}
 <p>When ready, fetch the package’s public download counts and read the local brief. A new package may have very little history.</p>
 ${code('npx riscontro sync --provider npm\nnpx riscontro brief riscontro')}
+</div>
 <h2 id="upgrade">Moving from Bronto Pulse</h2><p>Keep <code>.pulse/</code>, <code>pulse.config.json</code>, backups and <code>PULSE_*</code> variables. Replace the old package with <code>@ponchia/riscontro</code> and invoke <code>riscontro</code>. Keep separate analytics histories for different npm names.</p>
 <p><a href="${repo}/blob/main/docs/quickstart.md">Configuration and permissions ${arrow}</a></p>`,
 );
@@ -249,7 +274,7 @@ function render([slug, title, description, content]) {
  <meta property="og:image" content="${root}social.png"><meta property="og:image:alt" content="Riscontro — compare GitHub views, npm downloads and site traffic around a release."><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
  <link rel="icon" href="${base}mark.svg"><link rel="stylesheet" href="${base}style.css"><link rel="sitemap" href="${base}sitemap.xml" type="application/xml">
  <script type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\\u003c')}</script>
- <script defer src="${base}controls.js"></script></head><body>
+ <script defer src="${base}controls.js"></script>${slug === 'cli/' ? `<script type="module" src="${base}setup.js"></script>` : ''}</head><body>
  <a href="#content" class="skip">Skip to content</a>
  <header class="wrap">${logo}<nav aria-label="Main">${nav.map(([path, label]) => `<a ${path === slug ? 'aria-current="page" ' : ''}href="${base}${path}">${label}</a>`).join('')}</nav><a class="source" href="${repo}">GitHub ${arrow}</a></header>
  <main id="content" class="wrap">${content}</main>
@@ -261,7 +286,7 @@ for (const page of pages) {
   await mkdir(new URL(page[0], out), { recursive: true });
   await writeFile(new URL(page[0] + 'index.html', out), render(page));
 }
-for (const name of ['style.css', 'mark.svg', 'social.png', 'controls.js'])
+for (const name of ['style.css', 'mark.svg', 'social.png', 'controls.js', 'setup.js'])
   await copyFile(new URL(name, import.meta.url), new URL(name, out));
 await writeFile(
   new URL('sitemap.xml', out),

@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assessEvidence } from '../src/evidence.js';
-import { ownerReview, markdownReview } from '../src/review.js';
+import { ownerReview, markdownReview, reviewPeriods } from '../src/review.js';
+import { archiveDigest } from '../src/digest-archive.js';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { projectBrief } from '../src/brief.js';
 import type { MetricCard, ProjectReport } from '../src/report.js';
 import { days } from '../src/time.js';
@@ -106,6 +110,45 @@ function snapshot(reports: ProjectReport[]) {
     warning: 'Never add people across projects.',
   };
 }
+
+test('completed calendar windows wait for source midnight, including leap days and year changes', () => {
+  const c = fixture('gsc');
+  assert.deepEqual(reviewPeriods(c, new Date('2024-04-01T06:59:59Z')), {
+    weekly: { from: '2024-03-18', to: '2024-03-24' },
+    monthly: { from: '2024-02-01', to: '2024-02-29' },
+  });
+  assert.deepEqual(reviewPeriods(c, new Date('2024-04-01T07:00:00Z')), {
+    weekly: { from: '2024-03-25', to: '2024-03-31' },
+    monthly: { from: '2024-03-01', to: '2024-03-31' },
+  });
+  assert.deepEqual(reviewPeriods(fixture('npm'), new Date('2026-01-01T10:00:00Z')), {
+    weekly: { from: '2025-12-22', to: '2025-12-28' },
+    monthly: { from: '2025-12-01', to: '2025-12-31' },
+  });
+});
+
+test('overlapping digest jobs publish one complete private file and preserve any conflict', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'riscontro-digests-'));
+  try {
+    const review = ownerReview(snapshot([report('sample', [card('package')])]));
+    const runs = await Promise.all([
+      archiveDigest(dir, 'monthly', review),
+      archiveDigest(dir, 'monthly', review),
+    ]);
+    assert.deepEqual(runs.map((r) => r.status).sort(), ['Created', 'Unchanged']);
+    const name = 'riscontro-demo-monthly-2026-09-01-2026-09-30.md';
+    const file = join(dir, name);
+    assert.deepEqual(await readdir(dir), [name]);
+    assert.equal(await readFile(file, 'utf8'), markdownReview(review));
+    if (process.platform !== 'win32') assert.equal((await stat(file)).mode & 0o777, 0o600);
+    await writeFile(file, 'retained decision');
+    await assert.rejects(archiveDigest(dir, 'monthly', review), /already exists/);
+    assert.equal(await readFile(file, 'utf8'), 'retained decision');
+    assert.deepEqual(await readdir(dir), [name]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('review surfaces a supported change buried under more than 20 coverage leads', () => {
   const gaps = Array.from({ length: 27 }, (_, index) =>

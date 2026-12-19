@@ -3,7 +3,14 @@ import { groups } from './collectors/index.js';
 import { isCurrentOnly } from './collectors/context.js';
 import { hasConnector } from './collectors/registry.js';
 import { PulseError } from './errors.js';
-import { addDays, dateInZone, defaultRange, range, type DateRange } from './time.js';
+import {
+  addDays,
+  dateInZone,
+  defaultRange,
+  range,
+  sourceTimezone,
+  type DateRange,
+} from './time.js';
 
 export interface Selection {
   provider?: Provider;
@@ -105,14 +112,7 @@ export function planCollection(
       });
   };
   for (const { resource, group } of selectCollectionJobs(config, options)) {
-    const timezone =
-      resource.provider === 'gsc'
-        ? 'America/Los_Angeles'
-        : resource.provider === 'plausible' ||
-            resource.provider === 'matomo' ||
-            resource.provider === 'bing'
-          ? resource.timezone
-          : 'UTC';
+    const timezone = sourceTimezone(resource);
     const today = dateInZone(now, timezone);
     const requested =
       options.window ??

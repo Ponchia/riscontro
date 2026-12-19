@@ -1472,7 +1472,7 @@ function renderHealth(data) {
       el('div', {}, [
         el('strong', { text: 'Collection is managed by the CLI or your scheduler.' }),
         el('p', {
-          text: 'This interface is intentionally read-only. Run riscontro probe to test permissions, riscontro sync to collect, and riscontro doctor --json for automation. No browser gets provider credentials.',
+          text: 'Credential status describes the dashboard process. If the collector runs separately, run riscontro doctor --json in its environment to check access. This dashboard cannot run a collection.',
         }),
       ]),
     ]),
@@ -1540,8 +1540,34 @@ const ownerReviewLabels = {
   qualify: 'Evidence to qualify',
 };
 function renderOwnerReview(data) {
+  const periods = el('div', {
+    class: 'review-periods',
+    role: 'group',
+    'aria-label': 'Completed review periods',
+  });
+  for (const [cadence, label] of [
+    ['weekly', 'Last full week'],
+    ['monthly', 'Last full month'],
+  ]) {
+    const period = data.periods?.[cadence];
+    if (!period) continue;
+    const selected = data.window.from === period.from && data.window.to === period.to;
+    const button = el('button', {
+      class: 'button secondary',
+      type: 'button',
+      'aria-pressed': String(selected),
+      text: label,
+    });
+    button.addEventListener('click', () => {
+      $('from').value = period.from;
+      $('to').value = period.to;
+      void load({ push: true });
+    });
+    periods.append(button);
+  }
   content.append(
     heading('Portfolio review', 'A starting point for decisions, not a ranking of projects'),
+    periods,
     el('p', { class: 'small muted review-limitation', text: data.limitation }),
     stats([
       ['Projects', data.totals.projects, 'Each source portfolio stays separate'],

@@ -1,0 +1,77 @@
+# Standalone template. One reviewed installation per project and directory.
+# Do not merge this file with compose.yaml. See docs/managed-pilot.md.
+name: riscontro-${RISCONTRO_PILOT_ID:?Set the installation ID}
+
+x-pilot: &pilot
+  image: ${RISCONTRO_IMAGE:?Set the reviewed image}
+  user: '1000:1000'
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ['no-new-privileges:true']
+  cap_drop: [ALL]
+
+x-config: &config
+  type: bind
+  source: ${RISCONTRO_PILOTS:?Set an absolute parent directory}/${RISCONTRO_PILOT_ID}/pulse.config.json
+  target: /run/pulse/config.json
+  read_only: true
+  bind:
+    create_host_path: false
+
+x-data: &data
+  type: bind
+  source: ${RISCONTRO_PILOTS}/${RISCONTRO_PILOT_ID}/data
+  target: /app/.pulse
+  bind:
+    create_host_path: false
+
+services:
+  dashboard:
+    <<: *pilot
+    env_file:
+      - ${RISCONTRO_PILOTS}/${RISCONTRO_PILOT_ID}/dashboard.env
+    ports:
+      - '127.0.0.1:${RISCONTRO_PORT:?Set a unique loopback port}:4177'
+    volumes: [*config, *data]
+    command:
+      - serve
+      - --host
+      - 0.0.0.0
+      - --public-origin
+      - ${RISCONTRO_ORIGIN:?Set the exact external HTTPS origin}
+      - --config
+      - /run/pulse/config.json
+      - --db
+      - /app/.pulse/pulse.db
+    restart: unless-stopped
+  collector:
+    <<: *pilot
+    profiles: [collect]
+    env_file:
+      - ${RISCONTRO_PILOTS}/${RISCONTRO_PILOT_ID}/collector.env
+    volumes: [*config, *data]
+    entrypoint: ['/bin/sh', '/app/deploy/collect-loop.sh']
+    command: []
+    restart: unless-stopped
+  digest:
+    <<: *pilot
+    profiles: [review]
+    network_mode: none
+    volumes:
+      - *config
+      - <<: *data
+        read_only: true
+      - type: bind
+        source: ${RISCONTRO_PILOTS}/${RISCONTRO_PILOT_ID}/digests
+        target: /archive
+        bind:
+          create_host_path: false
+    command:
+      - digest
+      - ${RISCONTRO_CADENCE:-weekly}
+      - --config
+      - /run/pulse/config.json
+      - --db
+      - /app/.pulse/pulse.db
+      - --archive
+      - /archive

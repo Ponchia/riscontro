@@ -24,7 +24,8 @@ import { startServer } from './server.js';
 import { dateInZone, day, reportRange, range } from './time.js';
 import { planCollection, markdownPlan } from './plan.js';
 import { projectBrief, markdownBrief } from './brief.js';
-import { ownerReview, markdownReview } from './review.js';
+import { ownerReview, markdownReview, reviewPeriods } from './review.js';
+import { archiveDigest } from './digest-archive.js';
 import { csvReport } from './report-export.js';
 import { visibilityCli, privateJson } from './visibility-cli.js';
 import { inspectUrls } from './inspection.js';
@@ -64,6 +65,8 @@ riscontro doctor                         Check coverage, freshness and credentia
 riscontro report PROJECT [--days 30]      Source-aware report; --format json|markdown|csv
 riscontro brief [PROJECT]                Evidence-based summary; omitting ID covers portfolio
 riscontro review [--days 30]              Read-only portfolio agenda and next checks
+riscontro digest weekly|monthly [--db FILE | --demo] [--archive DIR | --json]
+                                         Review the last full week or month without collecting
 riscontro release-review --demo          Compare two synthetic weeks in memory
 riscontro release-review PROJECT --date YYYY-MM-DD [--days 7] [--metric github.views] [--json]
                                          Compare 1–90 complete days either side, excluding release day
@@ -134,6 +137,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       'bing-timezone': { type: 'string' },
       'bing-crawl': { type: 'boolean' },
       db: { type: 'string' },
+      archive: { type: 'string' },
       demo: { type: 'boolean' },
       compare: { type: 'boolean' },
       'remote-d1': { type: 'boolean' },
@@ -556,6 +560,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (
     command === 'mcp' ||
     command === 'mcp-config' ||
+    command === 'digest' ||
     command === 'release-review' ||
     command === 'channels'
   ) {
@@ -591,6 +596,20 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           'CONFLICT',
           'Configuration differs from the registered database. Reconcile it explicitly before reading evidence.',
         );
+      if (command === 'digest') {
+        const cadence = positionals[1] as 'weekly' | 'monthly';
+        const period = reviewPeriods(config, now)[cadence];
+        const review = ownerReview(await portfolio(config, store, period, now));
+        if (v.archive) {
+          const result = await archiveDigest(v.archive, cadence, review);
+          console.log(result.status + ' ' + result.filename);
+        } else
+          console.log(
+            v.json ? JSON.stringify({ ...review, cadence }, null, 2) : markdownReview(review),
+          );
+        driver.close();
+        return 0;
+      }
       if (command === 'channels') {
         const result = await channelReview(
           config,

@@ -6,6 +6,40 @@ const read = (name) => readFile(new URL(name, dir), 'utf8');
 const pkg = JSON.parse(await read('../../package.json'));
 const server = JSON.parse(await read('../../server.json'));
 const { version } = JSON.parse(await read('../../site/published.json'));
+const { setupPlan } = await import(new URL('setup.js', dir));
+const project = 'sample-lib';
+const plan = setupPlan({
+  project,
+  package: '@example/lib',
+  repository: 'example/lib',
+  pypi: 'example-lib',
+  dockerhub: 'example/lib',
+});
+assert.equal(
+  plan.setup.split('\n')[0],
+  'npx --no-install riscontro init --project sample-lib --package @example/lib --repository example/lib --pypi example-lib --dockerhub example/lib',
+);
+assert.equal(plan.collect.split('\n')[1], 'npx --no-install riscontro channels sample-lib');
+assert.ok(setupPlan({ project }).error);
+assert.equal(setupPlan({ project, repository: 'example/lib' }).daily, false);
+for (const bad of [
+  '--db',
+  'a b',
+  'a\nb',
+  'a;echo',
+  'a$HOME',
+  'https://example.org',
+  '../invalid',
+]) {
+  for (const field of ['package', 'repository', 'dockerhub', 'pypi', 'project']) {
+    assert.ok(setupPlan({ project, package: 'valid', [field]: bad }).error);
+  }
+}
+assert.ok(
+  (await read('cli/index.html')).includes(
+    'data-install="npm install --save-exact @ponchia/riscontro@' + version + '"',
+  ),
+);
 // Source and server versions can advance before npm and the MCP Registry do.
 for (const path of ['README.md', 'docs/quickstart.md', 'docs/agent-review.md']) {
   const guide = await read('../../' + path);
@@ -19,7 +53,15 @@ const routes = ['', 'sources/', 'cli/', 'mcp/', 'release-review/'];
 const canonical = routes.map((page) => root + page);
 const files = routes
   .map((route) => route + 'index.html')
-  .concat(['style.css', 'social.png', 'mark.svg', 'controls.js', 'llms.txt', 'sitemap.xml']);
+  .concat([
+    'style.css',
+    'social.png',
+    'mark.svg',
+    'controls.js',
+    'setup.js',
+    'llms.txt',
+    'sitemap.xml',
+  ]);
 for (const path of await readdir(dir, { recursive: true })) {
   const stat = await lstat(new URL(path, dir));
   if (!stat.isDirectory()) assert.ok(stat.isFile() && files.includes(path), path);

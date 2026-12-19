@@ -15,7 +15,7 @@ import {
   type Quality,
 } from './model.js';
 import { PulseError } from './errors.js';
-import { days, previous, range, daysBetween, type DateRange } from './time.js';
+import { days, previous, range, daysBetween, sourceTimezone, type DateRange } from './time.js';
 import { Store } from './storage/store.js';
 import { websiteAuthorities, type WebsiteAuthority } from './website-authority.js';
 import { investigateProject, type ProjectInvestigation } from './investigations.js';
@@ -244,15 +244,7 @@ function summarize(
     unit: definition.unit,
     aggregation: definition.aggregation,
     dimensions,
-    timezone:
-      rows[0]?.timezone ??
-      (resource.provider === 'gsc'
-        ? 'America/Los_Angeles'
-        : resource.provider === 'plausible' ||
-            resource.provider === 'matomo' ||
-            resource.provider === 'bing'
-          ? resource.timezone
-          : 'UTC'),
+    timezone: rows[0]?.timezone ?? sourceTimezone(resource),
     methodology,
     scope: {
       ...binding.scope,
