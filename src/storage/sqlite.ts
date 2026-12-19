@@ -33,12 +33,23 @@ export class SqliteDriver implements SqlDriver {
     return this.read(s) as T[];
   }
   async batch(statements: Statement[]): Promise<void> {
+    this.write(statements);
+  }
+  async guardedBatch(guard: Statement, statements: Statement[]): Promise<boolean> {
+    return this.write(statements, guard);
+  }
+  private write(statements: Statement[], guard?: Statement): boolean {
     this.database.exec('BEGIN IMMEDIATE');
     try {
+      if (guard && !this.database.prepare(guard.sql).get(...(guard.params ?? []))) {
+        this.database.exec('ROLLBACK');
+        return false;
+      }
       for (const s of statements) this.database.prepare(s.sql).run(...(s.params ?? []));
       this.database.exec('COMMIT');
+      return true;
     } catch (error) {
-      this.database.exec('ROLLBACK');
+      if (this.database.isTransaction) this.database.exec('ROLLBACK');
       throw error;
     }
   }

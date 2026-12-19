@@ -56,6 +56,11 @@ test('pilot CLI previews without files, provisions once, and checks routes witho
     assert.equal(JSON.parse(batch.stdout).outcomes[0].status, 'ready');
     assert.equal(JSON.parse(batch.stdout).requests, 0);
     assert.equal(existsSync(join(dir, '.collection.db')), false);
+    const usage = run(dir, ['compact-batch', '--root', dir, '--input', policy, '--max-mib', '10']);
+    assert.equal(usage.status, 0);
+    assert.equal(JSON.parse(usage.stdout).mode, 'preview');
+    assert.ok(JSON.parse(usage.stdout).bytes > 0);
+    assert.ok(!usage.stdout.includes(key) && !usage.stdout.includes('studio-a'));
     if (process.platform !== 'win32') assert.equal(statSync(keyFile).mode & 0o077, 0);
     assert.equal(run(dir, [...args, '--apply']).status, 1);
     assert.ok(readFileSync(keyFile, 'utf8').includes(key));

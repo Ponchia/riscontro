@@ -145,7 +145,65 @@ manifest index and error code. Exit status 2 means at least one installation
 failed. Repair the underlying issue and retry. A batch has no global rollback.
 Use `monthly` for the previous calendar month. Omit `--compact` for full reviews.
 
+## Check storage across installations
+
+From a source checkout, use the same operator-controlled installation root
+as [shared collection](shared-collection.md). Choose either its collection
+policy or a private JSON array of 1–1,000 different installation slugs.
+All selected installations share the same trust boundary. Keep this file
+and output private. The command identifies each owner by zero-based position.
+
+```sh
+node dist/cli.js compact-batch --root /srv/riscontro --input /private/pilot.collection.json --max-mib 4096
+```
+
+The default preview measures each database separately and leaves observations
+unchanged. No dashboard tokens, provider grants or network access are needed.
+The optional limit is a warning threshold for the selected databases combined.
+Choose an integer number of MiB. The example warns at 4 GiB. It neither
+reserves space nor stops collection.
+
+| Field                   | How to use it                                                                                                                                                                      |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bytes`                 | Sum of database and SQLite sidecar file sizes sampled before opening each installation. Allow extra room for growth, backups, digests, the collection ledger and other host files. |
+| `reusableBytes`         | Free SQLite pages already available inside the database. They still occupy disk space.                                                                                             |
+| `active`                | Observations still selected by daily partition pointers. Missing days have no invented counts.                                                                                     |
+| `eligible`              | Unreferenced observations from runs that finished over seven days ago. Recent and unfinished runs are protected.                                                                   |
+| `planned` and `removed` | Rows within this pass's limits and rows actually deleted. All other totals describe the pre-cleanup sample.                                                                        |
+
+After checking a [restorable backup](operations.md#backup-and-retention),
+review the preview and obtain approval for cleanup. Only then add
+`--apply`. A pass removes up to 1,000 rows per installation and 10,000
+overall. It rechecks active leases, dates and references in the deletion
+statement. It preserves current partitions, run records, saved reviews,
+annotations, configuration and credentials. It does not repair interrupted
+runs. Each database commits independently. Recover a previous physical
+copy from backup if needed.
+
+Check the exit status. Code 2 indicates a failed installation, a reached
+threshold, a busy collector, changed eligibility or a pass limit. Treat
+totals as partial if any installation failed. With a threshold set, a
+partial result reports `overBudget` as `null` unless the measured files
+already reach the limit. Investigate failures and
+retry a preview after active work ends. For a large backlog, repeat
+bounded passes during quiet periods. A preview counts observations across
+each database and can take time on large histories. No timer is installed.
+
+SQLite normally reuses freed pages for future writes. File sizes can stay
+flat after successful cleanup. The command never runs `VACUUM`, prunes
+active dates or changes a provider's refresh policy.
+
 ## Measure the host
+
+Run `npm run bench:storage` for a 455-day historical replay of npm and PyPI
+downloads plus GitHub and Docker Hub repository counters. Two temporary
+installations receive the same synthetic daily responses. At day 365 one
+installation reclaims obsolete observations in bounded passes. All replay
+dates are already older than the seven-day cutoff on the host. The fixture
+compares portable snapshots before and after cleanup, records growth over
+the next 90 days, checks both reports and restores the maintained database
+into an empty store. File sizes depend on page allocation and workload.
+No live provider, credential, service or customer history is involved.
 
 The [shared dashboard rehearsal](shared-dashboards.md#capacity-rehearsal)
 also covers loopback TLS, cookies, corrections and recovery while serving.

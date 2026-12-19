@@ -71,15 +71,21 @@ export async function rotateDashboardKey(root: string, id: string, apply: boolea
 
 /** All callers pass a trusted operator root and a previously validated slug.
  * Never follow an installation link or read provider credential files. */
-export async function openInstallation(dir: string, mode: 'read' | 'collect' = 'read') {
+export async function openInstallation(
+  dir: string,
+  mode: 'read' | 'collect' | 'maintenance' = 'read',
+) {
   const data = join(dir, 'data');
   const path = join(data, 'pulse.db');
   const file = join(dir, 'pulse.config.json');
   for (const folder of [dir, data]) await checkPath(folder, true);
-  for (const name of [file, path]) await checkPath(name);
+  await checkPath(file);
+  // Sample sizes before SQLite opens the database and creates any sidecars.
+  const databaseBytes = (await checkPath(path)).size;
+  let sidecarBytes = 0;
   for (const suffix of ['-wal', '-shm', '-journal']) {
     try {
-      await checkPath(path + suffix);
+      sidecarBytes += (await checkPath(path + suffix)).size;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
@@ -92,7 +98,7 @@ export async function openInstallation(dir: string, mode: 'read' | 'collect' = '
       JSON.stringify(await store.getConfig()) !== JSON.stringify(config)
     )
       throw new PulseError('CONFLICT', 'Installation configuration mismatch.');
-    return { config, store };
+    return { config, store, databaseBytes, sidecarBytes };
   } catch (error) {
     store.driver.close?.();
     throw error;

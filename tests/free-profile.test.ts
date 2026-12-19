@@ -130,6 +130,12 @@ test('public GitHub fallback is not used when an explicit provider credential is
 test('release annotations publish in one bounded SQL statement without losing existing behavior', async () => {
   class Counted extends SqliteDriver {
     annotationStatements = 0;
+    override async guardedBatch(guard: Statement, statements: Statement[]) {
+      this.annotationStatements += statements.filter((s) =>
+        s.sql.startsWith('INSERT INTO annotations'),
+      ).length;
+      return super.guardedBatch(guard, statements);
+    }
     override async batch(statements: Statement[]) {
       this.annotationStatements += statements.filter((s) =>
         s.sql.startsWith('INSERT INTO annotations'),

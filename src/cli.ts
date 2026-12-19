@@ -30,6 +30,7 @@ import { readOwnerReview, markdownReview, reviewPeriods } from './review.js';
 import { archiveDigest } from './digest-archive.js';
 import { batchDigests } from './digest-batch.js';
 import { collectBatch } from './collect-batch.js';
+import { compactBatch } from './compact-batch.js';
 import { importHistory } from './import-history.js';
 import { collectHistory } from './history.js';
 import { csvReport } from './report-export.js';
@@ -94,6 +95,8 @@ riscontro export --out private.json      Portable private snapshot; refuses acti
 riscontro import --input private.json    Restore into an EMPTY database, transactionally
 riscontro annotate --resource ID --title TEXT [--date YYYY-MM-DD]
 riscontro compact                        Remove old, unreachable staging rows only
+riscontro compact-batch --root DIR --input FILE [--max-mib N] [--apply]
+                                         Measure SQLite usage and preview bounded cleanup
 riscontro serve [--port 4177]             Authenticated read-only UI/API (loopback default)
 riscontro pilot-init ID --root DIR --config FILE [--apply]
                                          Preview or prepare one private installation
@@ -176,6 +179,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       to: { type: 'string' },
       days: { type: 'string' },
       'max-jobs': { type: 'string' },
+      'max-mib': { type: 'string' },
       rotate: { type: 'boolean' },
       'due-only': { type: 'boolean' },
       'ready-only': { type: 'boolean' },
@@ -379,6 +383,14 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);
     return 0;
+  }
+  if (command === 'compact-batch') {
+    const result = await compactBatch(v.root!, await privateJson(v.input, 128 * 1024), {
+      apply: !!v.apply,
+      maxMiB: v['max-mib'] ? Number(v['max-mib']) : undefined,
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return result.failed || result.overBudget || result.deferred ? 2 : 0;
   }
   if (command === 'collect-batch') {
     const result = await collectBatch(v.root!, await privateJson(v.input, 128 * 1024), {

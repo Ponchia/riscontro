@@ -190,19 +190,8 @@ export async function sync(
     range(window.from, window.to);
     const key = `${resource.id}:${group}`,
       owner = crypto.randomUUID();
-    if (!(await store.acquire(key, owner))) {
-      results.push({
-        resourceId: resource.id,
-        group,
-        status: 'skipped',
-        rows: 0,
-        requests: 0,
-        code: 'CONFLICT',
-        message: 'Another collector holds this dataset lease.',
-      });
-      continue;
-    }
     let id: string | undefined;
+    let released = false;
     const http = new HttpClient(
       options.fetcher,
       config.settings.requestTimeoutMs,
@@ -213,7 +202,19 @@ export async function sync(
       options.beforeRequest,
     );
     try {
-      id = await store.begin(resource, group, window, now);
+      id = await store.startCollection(resource, group, window, now, owner);
+      if (!id) {
+        results.push({
+          resourceId: resource.id,
+          group,
+          status: 'skipped',
+          rows: 0,
+          requests: 0,
+          code: 'CONFLICT',
+          message: 'Another collector holds this dataset lease.',
+        });
+        continue;
+      }
       const credentials = new Credentials(secrets, http, () => now);
       const data = await collect(resource, group, {
         config: collectionConfig,
@@ -251,7 +252,9 @@ export async function sync(
         http.requests,
         new Date(),
         collectionConfig.settings.maxRows,
+        true,
       );
+      released = !!store.driver.guardedBatch;
       results.push({
         resourceId: resource.id,
         group,
@@ -292,7 +295,7 @@ export async function sync(
         ...(notBefore ? { retryNotBefore: notBefore.toISOString() } : {}),
       });
     } finally {
-      await store.release(key, owner);
+      if (id && !released) await store.release(key, owner);
     }
   }
   if (options.rotate) await store.setSetting(cursorKey, String((cursor + selected.length) % total));

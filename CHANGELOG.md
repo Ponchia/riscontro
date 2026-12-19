@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Reduce local SQLite commits for small refreshes and keep request charges
+  durable in a shared write-ahead log.
+- Measure database space and preview bounded cleanup with `compact-batch`.
+  Rehearse a year of mixed sources and another 90 days of growth with
+  `npm run bench:storage`.
+
 - Download an anonymous public project configuration from the setup guide.
 - Preview and run public refreshes with `collect-batch`. Apply daily limits
   across owners and providers, respect provider pauses and fetch incremental

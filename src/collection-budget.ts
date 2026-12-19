@@ -79,10 +79,14 @@ export async function withBudget<T>(
     }
     const db = await database(join(parent, '.collection.db'), apply);
     try {
-      if (apply)
+      if (apply) {
+        // Keep one log across a round instead of creating and unlinking a
+        // rollback journal per request. Sync every charge before dispatch.
+        db!.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
         db!.exec(
           'CREATE TABLE IF NOT EXISTS budget (key TEXT PRIMARY KEY, value INTEGER NOT NULL CHECK(value>=0)) STRICT',
         );
+      }
       return await run(parent, new Budget(policy, db, apply, clock));
     } finally {
       db?.close();

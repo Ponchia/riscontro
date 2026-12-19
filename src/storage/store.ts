@@ -199,6 +199,28 @@ const reportStatements = {
   },
 };
 const statementKey = (s: Statement) => JSON.stringify([s.sql, s.params ?? []]);
+function leaseClaim(key: string, owner: string, ttlMs = 600000): Statement {
+  return {
+    sql: 'INSERT INTO leases(key,owner,expires_at) VALUES(?,?,unixepoch()*1000+?) ON CONFLICT(key) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE leases.expires_at<=unixepoch()*1000 RETURNING owner',
+    params: [key, owner, ttlMs],
+  };
+}
+function releaseLease(key: string, owner: string): Statement {
+  return { sql: 'DELETE FROM leases WHERE key=? AND owner=?', params: [key, owner] };
+}
+function startRun(
+  id: string,
+  resource: Resource,
+  group: string,
+  window: DateRange,
+  now: Date,
+): Statement {
+  return {
+    sql: 'INSERT INTO runs(id,resource_id,group_id,from_day,to_day,status,started_at) VALUES(?,?,?,?,?,?,?)',
+    params: [id, resource.id, group, window.from, window.to, 'running', now.toISOString()],
+  };
+}
+
 export class Store {
   constructor(readonly driver: SqlDriver) {}
   async migrate(): Promise<void> {
@@ -313,16 +335,36 @@ export class Store {
   async acquire(key: string, owner: string, ttlMs = 600000): Promise<boolean> {
     // One atomic statement both fences a live owner and confirms ownership.
     // No separate read can race with the upsert, and D1 needs one round trip.
-    const rows = await this.driver.all({
-      sql: 'INSERT INTO leases(key,owner,expires_at) VALUES(?,?,unixepoch()*1000+?) ON CONFLICT(key) DO UPDATE SET owner=excluded.owner,expires_at=excluded.expires_at WHERE leases.expires_at<=unixepoch()*1000 RETURNING owner',
-      params: [key, owner, ttlMs],
-    });
+    const rows = await this.driver.all(leaseClaim(key, owner, ttlMs));
     return rows[0]?.owner === owner;
   }
   async release(key: string, owner: string): Promise<void> {
-    await this.driver.batch([
-      { sql: 'DELETE FROM leases WHERE key=? AND owner=?', params: [key, owner] },
-    ]);
+    await this.driver.batch([releaseLease(key, owner)]);
+  }
+  /** Commit the claim and running record together when the driver supports it.
+   * Never hold a SQLite transaction open while awaiting provider I/O. */
+  async startCollection(
+    resource: Resource,
+    group: string,
+    window: DateRange,
+    now: Date,
+    owner: string,
+  ) {
+    const key = resource.id + ':' + group;
+    if (this.driver.guardedBatch) {
+      const id = crypto.randomUUID();
+      const claimed = await this.driver.guardedBatch(leaseClaim(key, owner), [
+        startRun(id, resource, group, window, now),
+      ]);
+      return claimed ? id : undefined;
+    }
+    if (!(await this.acquire(key, owner))) return;
+    try {
+      return await this.begin(resource, group, window, now);
+    } catch (error) {
+      await this.release(key, owner);
+      throw error;
+    }
   }
   async begin(
     resource: Resource,
@@ -333,12 +375,7 @@ export class Store {
   ): Promise<string> {
     // Archive runs are visible in audit history, never evidence of live provider health.
     const id = (source === 'history' ? 'history:' : '') + crypto.randomUUID();
-    await this.driver.batch([
-      {
-        sql: 'INSERT INTO runs(id,resource_id,group_id,from_day,to_day,status,started_at) VALUES(?,?,?,?,?,?,?)',
-        params: [id, resource.id, group, window.from, window.to, 'running', now.toISOString()],
-      },
-    ]);
+    await this.driver.batch([startRun(id, resource, group, window, now)]);
     return id;
   }
   async fail(
@@ -383,6 +420,7 @@ export class Store {
     requests: number,
     now: Date,
     maxRows: number,
+    finishCollection = false,
   ): Promise<void> {
     validateCollected(data, resource.provider, maxRows);
     for (const a of data.annotations ?? [])
@@ -419,31 +457,34 @@ export class Store {
       quality: o.quality,
       methodology: o.methodology,
     }));
+    // Keep small local writes in one commit. Bound lock duration and serialized
+    // memory for larger publications by staging the earlier chunks as before.
+    const pending: Statement[] = [];
     for (let i = 0; i < rows.length; i += 100) {
       const values = rows.slice(i, i + 100);
-      await this.driver.batch([
-        {
-          sql: `INSERT INTO observations(${OBS_FIELDS.join(',')}) SELECT ${OBS_FIELDS.map((f) => `json_extract(value,'$.${f}')`).join(',')} FROM json_each(?)`,
-          params: [json(values)],
-        },
-      ]);
+      const insert: Statement = {
+        sql: `INSERT INTO observations(${OBS_FIELDS.join(',')}) SELECT ${OBS_FIELDS.map((f) => `json_extract(value,'$.${f}')`).join(',')} FROM json_each(?)`,
+        params: [json(values)],
+      };
+      if (this.driver.guardedBatch && i + 100 >= rows.length) pending.push(insert);
+      else await this.driver.batch([insert]);
     }
+    const guard: Statement = {
+      sql: `UPDATE runs SET status='success',finished_at=?,from_day=?,to_day=?,rows_count=?,requests_count=?,notes_json=?,completeness=? WHERE id=? AND status='running' AND EXISTS(SELECT 1 FROM leases WHERE key=? AND owner=? AND expires_at>unixepoch()*1000)`,
+      params: [
+        now.toISOString(),
+        data.range.from,
+        data.range.to,
+        rows.length,
+        requests,
+        json(data.notes),
+        data.completeness,
+        id,
+        leaseKey,
+        owner,
+      ],
+    };
     const commands: Statement[] = [
-      {
-        sql: `UPDATE runs SET status='success',finished_at=?,from_day=?,to_day=?,rows_count=?,requests_count=?,notes_json=?,completeness=? WHERE id=? AND status='running' AND EXISTS(SELECT 1 FROM leases WHERE key=? AND owner=? AND expires_at>unixepoch()*1000)`,
-        params: [
-          now.toISOString(),
-          data.range.from,
-          data.range.to,
-          rows.length,
-          requests,
-          json(data.notes),
-          data.completeness,
-          id,
-          leaseKey,
-          owner,
-        ],
-      },
       {
         sql: `INSERT INTO partitions(resource_id,group_id,day,run_id) SELECT ?,?,value,? FROM json_each(?) WHERE EXISTS(SELECT 1 FROM runs WHERE id=? AND status='success') ${id.startsWith('history:') ? '' : 'ON CONFLICT(resource_id,group_id,day) DO UPDATE SET run_id=excluded.run_id'}`,
         // These registries return sparse fixed feeds and cannot confirm the
@@ -473,11 +514,20 @@ export class Store {
         sql: "INSERT INTO annotations(id,resource_id,date,title,url,kind) SELECT json_extract(value,'$.id'),json_extract(value,'$.resourceId'),json_extract(value,'$.date'),json_extract(value,'$.title'),json_extract(value,'$.url'),json_extract(value,'$.kind') FROM json_each(?) WHERE EXISTS(SELECT 1 FROM runs WHERE id=? AND status='success') ON CONFLICT(id) DO UPDATE SET title=excluded.title,url=excluded.url,date=excluded.date",
         params: [json(data.annotations), id],
       });
-    await this.driver.batch(commands);
-    const state = (
-      await this.driver.all({ sql: 'SELECT status FROM runs WHERE id=?', params: [id] })
-    )[0]?.status;
-    if (state !== 'success')
+    let published: boolean;
+    if (this.driver.guardedBatch) {
+      if (finishCollection) commands.push(releaseLease(leaseKey, owner));
+      published = await this.driver.guardedBatch({ ...guard, sql: guard.sql + ' RETURNING id' }, [
+        ...pending,
+        ...commands,
+      ]);
+    } else {
+      await this.driver.batch([guard, ...commands]);
+      published =
+        (await this.driver.all({ sql: 'SELECT status FROM runs WHERE id=?', params: [id] }))[0]
+          ?.status === 'success';
+    }
+    if (!published)
       throw new PulseError(
         'LEASE_LOST',
         'Collection lease expired or was replaced; staged data was not published.',
