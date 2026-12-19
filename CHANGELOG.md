@@ -5,6 +5,7 @@
 - Generate setup commands for public sources in the browser.
 - Select the last completed week or month in Owner review and create
   private Markdown reports with `digest weekly` or `digest monthly`.
+  Add `--compact` for a shorter review with one next check per project.
 - Add a separate Compose pilot template, an offline review job and
   synthetic installation isolation and recovery checks.
 

@@ -65,8 +65,9 @@ riscontro doctor                         Check coverage, freshness and credentia
 riscontro report PROJECT [--days 30]      Source-aware report; --format json|markdown|csv
 riscontro brief [PROJECT]                Evidence-based summary; omitting ID covers portfolio
 riscontro review [--days 30]              Read-only portfolio agenda and next checks
-riscontro digest weekly|monthly [--db FILE | --demo] [--archive DIR | --json]
+riscontro digest weekly|monthly [--db FILE | --demo] [--compact] [--archive DIR | --json]
                                          Review the last full week or month without collecting
+                                         --compact prints one check per project in Markdown
 riscontro release-review --demo          Compare two synthetic weeks in memory
 riscontro release-review PROJECT --date YYYY-MM-DD [--days 7] [--metric github.views] [--json]
                                          Compare 1–90 complete days either side, excluding release day
@@ -138,6 +139,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       'bing-crawl': { type: 'boolean' },
       db: { type: 'string' },
       archive: { type: 'string' },
+      compact: { type: 'boolean' },
       demo: { type: 'boolean' },
       compare: { type: 'boolean' },
       'remote-d1': { type: 'boolean' },
@@ -601,11 +603,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         const period = reviewPeriods(config, now)[cadence];
         const review = ownerReview(await portfolio(config, store, period, now));
         if (v.archive) {
-          const result = await archiveDigest(v.archive, cadence, review);
+          const result = await archiveDigest(v.archive, cadence, review, v.compact);
           console.log(result.status + ' ' + result.filename);
         } else
           console.log(
-            v.json ? JSON.stringify({ ...review, cadence }, null, 2) : markdownReview(review),
+            v.json
+              ? JSON.stringify({ ...review, cadence }, null, 2)
+              : markdownReview(review, v.compact),
           );
         driver.close();
         return 0;

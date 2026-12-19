@@ -175,6 +175,16 @@ export async function checkMcp(dir, installed) {
   assert.equal(Date.parse(digest.window.to) - Date.parse(digest.window.from), 6 * 86400000);
   const archiveArgs = ['digest', 'monthly', '--db', db, '--archive', join(cwd, 'digests')];
   assert.match(run(...archiveArgs), /^Created riscontro-demo-monthly-/);
+  const compact = run('digest', 'monthly', '--db', db, '--compact');
+  assert.match(compact, /^# Riscontro — quick checks/);
+  assert.equal(compact.match(/^## /gm)?.length, 4);
+  const created = run(...archiveArgs, '--compact').trim();
+  assert.match(created, /^Created riscontro-demo-monthly-[0-9-]+-compact\.md$/);
+  assert.equal(
+    (await readFile(join(cwd, 'digests', created.slice(8)), 'utf8')).trim(),
+    compact.trim(),
+  );
+  assert.match(run(...archiveArgs, '--compact'), /^Unchanged .*?-compact\.md/);
   assert.match(run(...archiveArgs), /^Unchanged riscontro-demo-monthly-/);
   assert.deepEqual(await readFile(db), before);
   const local = JSON.parse(run('mcp-config', '--db', db)).mcpServers['riscontro'];

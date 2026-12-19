@@ -38,12 +38,13 @@ export async function archiveDigest(
   directory: string,
   cadence: 'weekly' | 'monthly',
   review: OwnerReview,
+  compact = false,
 ) {
   const { from, to } = review.window;
-  const filename = `riscontro-${review.demo ? 'demo-' : ''}${cadence}-${from}-${to}.md`;
+  const filename = `riscontro-${review.demo ? 'demo-' : ''}${cadence}-${from}-${to}${compact ? '-compact' : ''}.md`;
   const path = join(directory, filename);
   const staging = join(directory, '.digest-' + randomUUID() + '.tmp');
-  const content = Buffer.from(markdownReview(review));
+  const content = Buffer.from(markdownReview(review, compact));
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const file = await open(staging, 'wx', 0o600);
