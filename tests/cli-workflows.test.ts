@@ -24,6 +24,52 @@ function run(dir: string, args: string[]) {
     timeout: 15000,
   });
 }
+test('pilot CLI previews without files, provisions once, and checks routes without printing keys', () => {
+  const dir = setup();
+  try {
+    const args = ['pilot-init', 'studio-a', '--config', 'pulse.config.json', '--root', dir];
+    const route = join(dir, 'pilot.routes.json');
+    const folder = join(dir, 'studio-a');
+    const preview = run(dir, args);
+    assert.equal(preview.status, 0);
+    assert.equal(JSON.parse(preview.stdout).mode, 'preview');
+    assert.equal(existsSync(folder), false);
+    const created = run(dir, [...args, '--apply']);
+    assert.equal(created.status, 0);
+    const keyFile = join(folder, 'dashboard.env');
+    const key = readFileSync(keyFile, 'utf8').trim().split('=')[1]!;
+    assert.ok(key.length === 64 && !created.stdout.includes(key) && !created.stderr.includes(key));
+    assert.equal(existsSync(join(folder, 'collector.env')), false);
+    if (process.platform !== 'win32') assert.equal(statSync(keyFile).mode & 0o077, 0);
+    assert.equal(run(dir, [...args, '--apply']).status, 1);
+    assert.ok(readFileSync(keyFile, 'utf8').includes(key));
+    const rotate = ['pilot-rotate', 'studio-a', '--root', dir];
+    assert.equal(run(dir, rotate).status, 0);
+    assert.ok(readFileSync(keyFile, 'utf8').includes(key));
+    const rotated = run(dir, [...rotate, '--apply']);
+    assert.equal(rotated.status, 0);
+    const replacement = readFileSync(keyFile, 'utf8').trim().split('=')[1]!;
+    assert.ok(replacement !== key && replacement.length === 64);
+    assert.ok(!rotated.stdout.includes(replacement) && !rotated.stderr.includes(replacement));
+    const check = ['serve-pilot', '--root', dir, '--input', route, '--check'];
+    writeFileSync(route, JSON.stringify([{ id: 'studio-a', origin: 'https://a.example.invalid' }]));
+    const result = run(dir, check);
+    assert.equal(result.status, 0);
+    assert.deepEqual(JSON.parse(result.stdout), { installations: 1, checked: true });
+    assert.equal(run(dir, [...check, '--host', '0.0.0.0']).status, 1);
+    for (const origin of [
+      'http://a.example.invalid',
+      'https://a.example.invalid/path',
+      'https://*.example.invalid',
+      'https://a.example.invalid:444',
+    ]) {
+      writeFileSync(route, JSON.stringify([{ id: 'studio-a', origin }]));
+      assert.equal(run(dir, check).status, 1);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('history CLI previews offline, applies explicitly and does not advance live history from a file', () => {
   const dir = setup();
   try {

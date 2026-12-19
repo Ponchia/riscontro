@@ -148,6 +148,19 @@ const contracts: Readonly<Record<string, Contract>> = {
   },
   compact: { options: installation, minimum: 0, maximum: 0 },
   serve: { options: [...installation, 'port', 'host', 'public-origin'], minimum: 0, maximum: 0 },
+  'pilot-rotate': { options: ['root', 'apply'], minimum: 1, maximum: 1, required: ['root'] },
+  'pilot-init': {
+    options: ['root', 'config', 'apply'],
+    minimum: 1,
+    maximum: 1,
+    required: ['root', 'config'],
+  },
+  'serve-pilot': {
+    options: ['root', 'input', 'port', 'check'],
+    minimum: 0,
+    maximum: 0,
+    required: ['root', 'input'],
+  },
   demo: {
     options: ['db', 'serve', 'scenario', 'port', 'host', 'public-origin'],
     minimum: 0,
@@ -237,6 +250,8 @@ export function validateCliInput(
       'CONFIG',
       '--days must be between 1 and 366 and cannot combine with --from.',
     );
+  if (command === 'serve-pilot' && (Number(values.port) > 65535 || (values.check && values.port)))
+    throw new PulseError('CONFIG', 'Use --check alone or a port between 1 and 65535.');
   if (
     [
       'report',

@@ -13,6 +13,9 @@ for (const path of tracked) {
     ) ||
     (/(^|\/)\.env(?:\.|$)/.test(path) && path !== '.env.example') ||
     /(^|\/)pulse\.(?:config|private)\.json$/.test(path) ||
+    /(^|\/)(?:dashboard\.env(?:\.next)?|collector\.env|pilot\.routes\.json|digests)(?:\/|$)/.test(
+      path,
+    ) ||
     /(^|\/)wrangler\.(?:private|local)\./.test(path) ||
     /\.(?:db(?:-wal|-shm)?|sqlite\w*|pem|key|bundle|tgz|age)$/.test(path)
   )

@@ -73,6 +73,12 @@ reads through the authenticated `/mcp` endpoint and local stdio transport. See
 [agent setup](agent-review.md) and the [protocol contract](mcp-protocol.md).
 
 Health includes `observedThrough`, `dataLagDays`, `dataState` and `nextAction`.
+In [shared dashboard mode](shared-dashboards.md), the collector runs
+separately. Health and MCP use `credentials.method: "external"` and
+`credentials.available: null` for that installation. The reported job state
+uses the recorded runs and dates. Only the collector can check its provider
+access. For shared-server capacity errors, respect the `Retry-After` header.
+
 A recent successful request does not guarantee recent observed dates. Daily
 sources older than the publication-lag heuristic are `lagging`; an unfinished
 run older than one hour is `interrupted`, not perpetually `running`. These are

@@ -55,50 +55,76 @@ export async function startServer(
     );
   if (token.length < 24)
     throw new PulseError('AUTH', 'PULSE_API_TOKEN must contain at least 24 characters.');
-  const asset = async (path: string) => {
-    // handler passes only exact allowlisted paths. Never serve arbitrary filesystem paths.
-    const allowed = new Set([
-      '/index.html',
-      '/login.html',
-      '/login.js',
-      '/style.css',
-      '/app.js',
-      '/release-review.js',
-      '/favicon.svg',
-    ]);
-    if (!allowed.has(path)) return new Response('Not found', { status: 404 });
-    const content = await readFile(fileURLToPath(new URL('../web' + path, import.meta.url)));
-    const type = path.endsWith('.js')
-      ? 'text/javascript'
-      : path.endsWith('.css')
-        ? 'text/css'
-        : path.endsWith('.svg')
-          ? 'image/svg+xml'
-          : 'text/html';
-    return new Response(content, { headers: { 'Content-Type': type + '; charset=utf-8' } });
-  };
+  return listenForReports(host, port, (authority) => {
+    const base = publicUrl?.origin ?? `http://${authority}`;
+    try {
+      const hostUrl = new URL(`http://${authority}`);
+      if (
+        publicUrl
+          ? hostUrl.host !== publicUrl.host
+          : !['localhost', '127.0.0.1', '[::1]'].includes(hostUrl.hostname)
+      )
+        return;
+    } catch {
+      return;
+    }
+    return {
+      base,
+      respond: (request) =>
+        handle(request, { config, store, secrets, apiToken: token, asset, bindings }),
+    };
+  });
+}
+
+const files = new Map<string, Buffer<ArrayBuffer>>();
+// handler passes only exact allowlisted paths. Never serve arbitrary filesystem paths.
+const allowed = new Set([
+  '/index.html',
+  '/login.html',
+  '/login.js',
+  '/style.css',
+  '/app.js',
+  '/release-review.js',
+  '/favicon.svg',
+]);
+export async function asset(path: string) {
+  if (!allowed.has(path)) return new Response('Not found', { status: 404 });
+  // Seven static files only. Do not retain private HTTP responses or rows.
+  let content = files.get(path);
+  if (!content) {
+    content = await readFile(fileURLToPath(new URL('../web' + path, import.meta.url)));
+    files.set(path, content);
+  }
+  const type = path.endsWith('.js')
+    ? 'text/javascript'
+    : path.endsWith('.css')
+      ? 'text/css'
+      : path.endsWith('.svg')
+        ? 'image/svg+xml'
+        : 'text/html';
+  return new Response(content, { headers: { 'Content-Type': type + '; charset=utf-8' } });
+}
+
+type ReportRoute = { base: string; respond: (request: Request) => Promise<Response> };
+/** Resolve a trusted authority before reading a body. Forwarding headers
+ * never choose a hostname, origin, credential or database. */
+export async function listenForReports(
+  host: string,
+  port: number,
+  resolve: (authority: string) => ReportRoute | undefined,
+) {
   const server = createServer(async (req, res) => {
     try {
-      const authority = req.headers.host ?? (local ? `localhost:${port}` : '');
-      // Never trust X-Forwarded-* for scheme or authority. The operator pins
-      // one canonical HTTPS origin; the reverse proxy must preserve Host.
-      const base = publicUrl?.origin ?? `http://${authority}`;
+      const hosts = req.headersDistinct.host;
+      const route = hosts?.length === 1 ? resolve(hosts[0]!) : undefined;
       const target = req.url ?? '/';
-      const url = new URL(target, base);
-      let hostAllowed = false;
-      try {
-        const hostUrl = new URL(`http://${authority}`);
-        hostAllowed = publicUrl
-          ? hostUrl.host === publicUrl.host
-          : ['localhost', '127.0.0.1', '[::1]'].includes(hostUrl.hostname);
-      } catch {
-        hostAllowed = false;
-      }
+      const url = route && URL.parse(target, route.base);
       if (
-        !hostAllowed ||
+        !route ||
+        !url ||
         !target.startsWith('/') ||
         target.startsWith('//') ||
-        url.origin !== base
+        url.origin !== route.base
       ) {
         res.writeHead(403, { 'Cache-Control': 'no-store' });
         res.end('Invalid host');
@@ -125,14 +151,7 @@ export async function startServer(
         ),
         body: ['GET', 'HEAD'].includes(req.method ?? 'GET') ? undefined : Buffer.concat(chunks),
       });
-      const response = await handle(request, {
-        config,
-        store,
-        secrets,
-        apiToken: token,
-        asset,
-        bindings,
-      });
+      const response = await route.respond(request);
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(req.method === 'HEAD' ? undefined : Buffer.from(await response.arrayBuffer()));
     } catch {
@@ -140,9 +159,9 @@ export async function startServer(
       res.end('Reporting request failed. No private diagnostics are exposed.');
     }
   });
-  await new Promise<void>((resolve, reject) => {
+  await new Promise<void>((ready, reject) => {
     server.once('error', reject);
-    server.listen(port, host, () => resolve());
+    server.listen(port, host, () => ready());
   });
   return server;
 }

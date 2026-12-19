@@ -1,23 +1,14 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
-import { parseConfig } from './config.js';
+import { checkPath, installationId, openInstallation } from './installation.js';
 import { archiveDigest } from './digest-archive.js';
 import { PulseError, safeError } from './errors.js';
 import { readOwnerReview, reviewPeriods } from './review.js';
-import { Store } from './storage/store.js';
-import { SqliteDriver } from './storage/sqlite.js';
-import { privateJson } from './visibility-cli.js';
 
 type Cadence = 'weekly' | 'monthly';
 type Outcome =
   | { index: number; status: 'Ready' | 'Created' | 'Unchanged' }
   | { index: number; status: 'Failed'; code: string };
-
-async function checkPath(path: string, directory = false) {
-  const info = await lstat(path);
-  if (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)
-    throw new PulseError('CONFIG', 'Expected a private installation path.');
-}
 
 /** Trusted operator-owned filesystem only. No path, HTTP or credential input
  * from tenants. A batch never retains an open store between installations. */
@@ -31,9 +22,7 @@ export async function batchDigests(
     !input.length ||
     input.length > 100 ||
     new Set(input).size !== input.length ||
-    input.some(
-      (id) => typeof id !== 'string' || id.length > 63 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id),
-    )
+    !input.every(installationId)
   )
     throw new PulseError(
       'CONFIG',
@@ -44,27 +33,11 @@ export async function batchDigests(
   for (const [index, id] of input.entries()) {
     try {
       const dir = join(parent, id);
-      const data = join(dir, 'data');
-      const path = join(data, 'pulse.db');
-      const file = join(dir, 'pulse.config.json');
       const archive = join(dir, 'digests');
-      for (const folder of [dir, data, archive]) await checkPath(folder, true);
-      for (const name of [file, path]) await checkPath(name);
-      for (const suffix of ['-wal', '-shm', '-journal']) {
-        try {
-          await checkPath(path + suffix);
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-        }
-      }
-      const config = parseConfig(await privateJson(file, 1024 * 1024));
-      const store = new Store(new SqliteDriver(path, { readOnly: true }));
+      await checkPath(dir, true);
+      await checkPath(archive, true);
+      const { config, store } = await openInstallation(dir);
       try {
-        if (
-          (await store.getSetting('schema_version')) !== '1' ||
-          JSON.stringify(await store.getConfig()) !== JSON.stringify(config)
-        )
-          throw new PulseError('CONFLICT', 'Installation configuration mismatch.');
         const period = reviewPeriods(config, options.now)[options.cadence];
         const review = await readOwnerReview(config, store, period, options.now);
         const status = options.apply

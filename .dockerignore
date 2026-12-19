@@ -21,3 +21,10 @@ wrangler.local.*
 coverage
 
 .pulse-container
+**/dashboard.env
+**/dashboard.env.next
+**/collector.env
+**/digests
+**/pilot.routes.json
+**/pulse.config.json
+**/*.db*

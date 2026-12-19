@@ -51,5 +51,6 @@ belongs outside Git. Historical research is not a current operational contract.
 
 - [Private pilot acceptance](pilot-acceptance.md) — consented real-source checks, comparable windows, independent-host recovery and operator usefulness; separate from fixture success.
 - [Managed pilot rehearsal](managed-pilot.md) covers separate installation roots, source grants, offline digests, recovery and departure.
+- [Shared dashboards](shared-dashboards.md) covers private onboarding, hostname routing, key rotation and the loopback HTTPS rehearsal.
 
 - [Upstream provider acceptance](upstream-provider-acceptance.md) — opt-in official Umami runtime with a disposable synthetic installation; separate from real-account validation.

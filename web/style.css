@@ -275,6 +275,13 @@ h1 {
   font-size: 11px;
   color: var(--muted);
 }
+.filters.current-health > :not(#download) {
+  display: none;
+}
+.filters.current-health {
+  padding: 0;
+  border-top: none;
+}
 .filters input {
   max-width: 142px;
   font-size: 11px;
@@ -1043,6 +1050,51 @@ code {
 .review-periods [aria-pressed='true'] {
   background: var(--accent);
   color: white;
+}
+.health-table td {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .health-table table {
+    min-width: 0;
+    display: block;
+  }
+  .health-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .health-table tbody {
+    display: block;
+  }
+  .health-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+    padding: 16px;
+  }
+  .health-table tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .health-table td {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+  .health-table td:nth-child(n + 3) {
+    grid-column: 1/-1;
+  }
+  .health-table td:nth-child(n + 3)::before {
+    display: block;
+    content: attr(data-label);
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 4px;
+  }
 }
 .release-panel {
   margin: 0 0 1.5rem;

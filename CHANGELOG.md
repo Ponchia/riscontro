@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Prepare private installations and serve multiple owner dashboards through
+  one loopback process with explicit HTTPS origins and bounded read access.
+  Reload routes and rotate an individual owner's dashboard key.
+- Filter collection jobs by those needing attention, see provider retry
+  times and read the complete status on a phone. Shared dashboards report
+  external collector access as unknown.
+- Exercise the local HTTPS path with `npm run bench:pilot -- 100`.
+
 - Preview and fill unpublished days from saved GitHub traffic, npm and PyPI
   Stats files. Collect earlier dates one job at a time with `history-next`,
   including opted-in Plausible and Umami sources.

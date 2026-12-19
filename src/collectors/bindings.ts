@@ -5,6 +5,8 @@ import type { SelfHostedRuntime } from '../selfhost/policy.js';
 
 /** Installation-owned binding, never selected or constructed from a request. */
 export interface AggregateBindings {
+  /** Reporting-only pilot. Provider credentials belong to another process. */
+  externalCollector?: boolean;
   sense6?: { accountId: string; databaseId: string; database: D1Like };
   /**
    * Pinned transport for self-hosted analytics instances. Only the Node CLI
