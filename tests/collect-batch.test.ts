@@ -129,7 +129,7 @@ test('owner and provider limits stop retries and leave other providers eligible 
     fetcher: async (url, init) => {
       assert.equal(new Headers(init?.headers).get('authorization'), null);
       calls.push(String(url));
-      return String(url).includes('github.com')
+      return new URL(String(url)).origin === 'https://api.github.com'
         ? Response.json({ id: 1, stargazers_count: 3, forks_count: 2, open_issues_count: 1 })
         : new Response(null, { status: 503 });
     },
