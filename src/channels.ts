@@ -2,7 +2,7 @@ import type { Config } from './config.js';
 import type { Store } from './storage/store.js';
 import { PulseError } from './errors.js';
 import { supportedChange } from './investigations.js';
-import { projectReport, seriesIdentity, type MetricCard } from './report.js';
+import { metricScope, projectReport, seriesIdentity, type MetricCard } from './report.js';
 import { dateInZone, previous, reportRange, type DateRange } from './time.js';
 
 export interface ChannelOptions {
@@ -68,15 +68,13 @@ function compact(card: MetricCard, window: DateRange, now: Date, compare: boolea
 function withCurrentSnapshots(completed: MetricCard[], today: MetricCard[]) {
   const latest = today.filter((card) => card.aggregation === 'latest' && card.value !== null);
   const updated = new Set(latest.map(seriesIdentity));
-  // Missing cards have no observed methodology or dimensions to match against.
-  const source = (card: MetricCard) => JSON.stringify([card.resourceId, card.metric, card.scope]);
-  const available = new Set(latest.map(source));
+  const available = new Set(latest.map(metricScope));
   return [
     ...completed.filter(
       (card) =>
         card.aggregation !== 'latest' ||
         (card.coverage.status === 'unavailable'
-          ? !available.has(source(card))
+          ? !available.has(metricScope(card))
           : !updated.has(seriesIdentity(card))),
     ),
     ...latest,

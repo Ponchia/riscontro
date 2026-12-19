@@ -10,10 +10,11 @@ import { PulseError, safeError } from '../errors.js';
 import { METRICS } from '../model.js';
 import { connectorCatalog } from '../collectors/registry.js';
 import { projectReport, portfolio } from '../report.js';
+import { compareRelease, readReleaseReports, releaseWindows } from '../release-review.js';
 import { compareWebsiteSources } from '../source-comparison.js';
 import { Store } from '../storage/store.js';
 import { doctor } from '../sync.js';
-import { reportRange, type DateRange } from '../time.js';
+import { addDays, dateInZone, reportRange, type DateRange } from '../time.js';
 import { planCollection } from '../plan.js';
 import { projectBrief, markdownBrief } from '../brief.js';
 import { csvReport } from '../report-export.js';
@@ -80,14 +81,16 @@ function limitFor(url: URL, maximum = 1000): number {
   return n;
 }
 /** Query selectors are a contract, not hints: never return a broader result silently. */
-function validateQuery(url: URL, now: Date): void {
+function validateQuery(url: URL, now: Date) {
   const dateKeys = ['from', 'to', 'days'];
   const plain = new Set(['projects', 'connectors', 'health', 'metrics', 'export']);
   const tail = url.pathname.slice('/api/v1/'.length);
+  const release = /^projects\/([a-z][a-z0-9_-]{0,63})\/release-review$/.exec(tail);
   let allowed: string[] | undefined;
   let dated = false;
   if (plain.has(tail)) allowed = [];
   else if (tail === 'runs') allowed = ['limit', 'resource'];
+  else if (release) allowed = ['date', 'days'];
   else if (/^projects\/[a-z][a-z0-9_-]{0,63}\/reviews$/.test(tail)) allowed = ['limit'];
   else if (/^projects\/[a-z][a-z0-9_-]{0,63}\/reviews\/[a-z0-9][a-z0-9_-]{7,95}$/.test(tail))
     allowed = [];
@@ -129,6 +132,14 @@ function validateQuery(url: URL, now: Date): void {
     if (!formats.includes(format))
       throw new PulseError('CONFIG', 'Unsupported format for this endpoint.');
   }
+  if (release) {
+    const count = url.searchParams.get('days') ?? '7';
+    if (!/^[1-9]\d?$/.test(count)) throw new PulseError('CONFIG', 'Choose 1 to 90 days.');
+    return {
+      projectId: release[1]!,
+      windows: releaseWindows(url.searchParams.get('date') ?? '', Number(count)),
+    };
+  }
   if (dated) windowFor(url, now);
   if (tail === 'plan') {
     for (const key of ['resource', 'group']) {
@@ -149,6 +160,7 @@ const ASSETS = new Set([
   '/',
   '/index.html',
   '/app.js',
+  '/release-review.js',
   '/style.css',
   '/login',
   '/login.html',
@@ -333,7 +345,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
         ),
       );
     // Authenticate first, then validate before loading private configuration/storage.
-    validateQuery(url, now);
+    const release = validateQuery(url, now);
     let data: ApiData;
     try {
       data = 'loadData' in ctx ? await ctx.loadData() : ctx;
@@ -352,6 +364,37 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
       );
     }
     const root = '/api/v1';
+    if (release) {
+      const { projectId, windows } = release;
+      const { before, after } = await readReleaseReports(
+        data.config,
+        data.store,
+        projectId,
+        windows,
+        now,
+      );
+      const rows = compareRelease(before, after, now, { dailyOnly: true });
+      const pending =
+        windows.after.to >= dateInZone(now) ||
+        rows.some(
+          (row) => windows.after.to >= dateInZone(now, row.after.timezone ?? row.before.timezone),
+        );
+      // Leave one full day for source calendars to close. Provider lag can be longer.
+      const followUpDate =
+        pending && windows.after.to <= '9999-12-29' ? addDays(windows.after.to, 2) : null;
+      return secure(
+        json({
+          schemaVersion: 1,
+          projectId,
+          demo: data.config.demo,
+          generatedAt: now.toISOString(),
+          ...windows,
+          followUpDate,
+          rows,
+          warnings: [...new Set([...before.warnings, ...after.warnings])],
+        }),
+      );
+    }
     if (url.pathname === root + '/connectors')
       return secure(json({ schemaVersion: 1, connectors: connectorCatalog() }));
     if (url.pathname === root + '/projects')

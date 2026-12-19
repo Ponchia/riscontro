@@ -348,6 +348,11 @@ export function seriesIdentity(card: MetricCard): string {
   return JSON.stringify([card.key, card.timezone, card.scope]);
 }
 
+/** Unavailable placeholders have no observed methodology or dimensions. */
+export function metricScope(card: MetricCard): string {
+  return JSON.stringify([card.resourceId, card.metric, card.scope]);
+}
+
 export async function projectReport(
   config: Config,
   store: Store,

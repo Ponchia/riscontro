@@ -63,6 +63,7 @@ export async function startServer(
       '/login.js',
       '/style.css',
       '/app.js',
+      '/release-review.js',
       '/favicon.svg',
     ]);
     if (!allowed.has(path)) return new Response('Not found', { status: 404 });

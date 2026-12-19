@@ -996,6 +996,133 @@ code {
   align-items: center;
   margin-bottom: 1.5rem;
 }
+.release-panel {
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+  border: 1px solid #cdded3;
+  border-radius: 12px;
+  background: #eef4ee;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.release-panel summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 650;
+}
+.release-panel > summary {
+  font-size: 15px;
+}
+.release-panel :is(summary, select):focus-visible {
+  outline: 3px solid #487cc1;
+  outline-offset: 3px;
+}
+.release-controls,
+.release-heading,
+.release-periods,
+.release-values,
+.release-reminder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  justify-content: space-between;
+}
+.release-controls {
+  align-items: end;
+  justify-content: flex-start;
+}
+.release-controls label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  gap: 0.3rem;
+  font-size: 12px;
+  font-weight: 600;
+}
+.release-controls :is(select, input),
+.release-panel .button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+}
+.release-controls :is(select, input) {
+  padding: 0 0.6rem;
+  min-width: 0;
+  border-radius: 7px;
+  color: var(--ink);
+  border: 1px solid #b5c8bb;
+  background: white;
+  font: inherit;
+}
+.release-result {
+  border-top: 1px solid #cdded3;
+  margin-top: 1rem;
+  padding-top: 1rem;
+}
+.release-heading h3,
+.release-count h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.release-periods {
+  justify-content: flex-start;
+  margin: 0.75rem 0;
+  color: var(--accent);
+}
+.release-reminder {
+  background: #fff9ed;
+  border: 1px solid #e4d7ba;
+  padding: 0.8rem 1rem;
+  border-radius: 9px;
+  margin-bottom: 0.75rem;
+}
+.release-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(19rem, 45%)), 1fr));
+}
+.release-count {
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 1rem;
+}
+.release-meta {
+  font-size: 12px;
+  color: #53665e;
+}
+.release-values {
+  margin: 0.7rem 0;
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.025em;
+}
+.release-values strong {
+  font-size: 14px;
+  letter-spacing: normal;
+  color: var(--accent);
+  background: var(--wash);
+  padding: 0.2rem 0.55rem;
+  border-radius: 5px;
+}
+.release-values .held {
+  color: #7a4812;
+  background: #fbf1db;
+}
+.release-count details {
+  margin-top: 0.6rem;
+  font-size: 12px;
+}
+@media (max-width: 540px) {
+  .release-controls label,
+  .release-panel .button {
+    width: 100%;
+  }
+}
 .brief-panel {
   border: 1px solid var(--line);
   border-radius: 12px;
