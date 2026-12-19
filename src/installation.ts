@@ -71,7 +71,7 @@ export async function rotateDashboardKey(root: string, id: string, apply: boolea
 
 /** All callers pass a trusted operator root and a previously validated slug.
  * Never follow an installation link or read provider credential files. */
-export async function openInstallation(dir: string) {
+export async function openInstallation(dir: string, mode: 'read' | 'collect' = 'read') {
   const data = join(dir, 'data');
   const path = join(data, 'pulse.db');
   const file = join(dir, 'pulse.config.json');
@@ -85,7 +85,7 @@ export async function openInstallation(dir: string) {
     }
   }
   const config = parseConfig(await privateJson(file, 1024 * 1024));
-  const store = new Store(new SqliteDriver(path, { readOnly: true }));
+  const store = new Store(new SqliteDriver(path, { readOnly: mode === 'read' }));
   try {
     if (
       (await store.getSetting('schema_version')) !== '1' ||

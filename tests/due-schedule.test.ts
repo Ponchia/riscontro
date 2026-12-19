@@ -165,6 +165,7 @@ test('outdated history backfills cannot displace a newer regular-run source date
     );
     assert.equal((await store.runHeads()).latest[0]?.id, historical);
     const heads = await store.regularRunHeads();
+    assert.deepEqual(await store.schedulingHeads([{ resource, group: 'downloads' }]), heads);
     assert.equal(heads.latest[0]?.id, regular);
     assert.equal(heads.successful[0]?.id, regular);
     assert.deepEqual(dueJobs([{ resource, group: 'downloads' }], heads, now), []);

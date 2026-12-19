@@ -30,7 +30,7 @@ try {
     )
       throw Error('Unexpected package entry: ' + path);
     if (
-      /(^|\/)(\.pulse|\.env|dashboard\.env(?:\.next)?|collector\.env|pilot\.routes\.json|digests|node_modules|reports|artifacts|test-results)(\/|$)|\.(db|sqlite|pem|key)$/.test(
+      /(^|\/)(\.pulse|\.env|dashboard\.env(?:\.next)?|collector\.env|pilot\.(?:routes|collection)\.json|digests|node_modules|reports|artifacts|test-results)(\/|$)|\.(db(?:-wal|-shm|-journal)?|sqlite|pem|key)$/.test(
         path,
       )
     )

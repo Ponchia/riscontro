@@ -40,6 +40,22 @@ test('pilot CLI previews without files, provisions once, and checks routes witho
     const key = readFileSync(keyFile, 'utf8').trim().split('=')[1]!;
     assert.ok(key.length === 64 && !created.stdout.includes(key) && !created.stderr.includes(key));
     assert.equal(existsSync(join(folder, 'collector.env')), false);
+    const policy = join(dir, 'pilot.collection.json');
+    writeFileSync(
+      policy,
+      JSON.stringify({
+        owners: ['studio-a'],
+        maxJobs: 1,
+        requestsPerOwner: 2,
+        requestsPerDay: 5,
+        providers: { npm: 5 },
+      }),
+    );
+    const batch = run(dir, ['collect-batch', '--root', dir, '--input', policy]);
+    assert.equal(batch.status, 0);
+    assert.equal(JSON.parse(batch.stdout).outcomes[0].status, 'ready');
+    assert.equal(JSON.parse(batch.stdout).requests, 0);
+    assert.equal(existsSync(join(dir, '.collection.db')), false);
     if (process.platform !== 'win32') assert.equal(statSync(keyFile).mode & 0o077, 0);
     assert.equal(run(dir, [...args, '--apply']).status, 1);
     assert.ok(readFileSync(keyFile, 'utf8').includes(key));

@@ -6,7 +6,8 @@ Lifecycle: current
 
 The [local command builder](https://ponchia.github.io/riscontro/cli/#setup)
 prepares commands for public GitHub, npm, PyPI and Docker Hub sources.
-Enter public identifiers only. Check the generated plan before collecting.
+Enter public identifiers only. Download `pulse.config.json` for anonymous
+collection or use the generated initialization command. Check the plan first.
 
 Install Node.js 24.15 or newer. In an empty directory you control, run
 `npm install --save-exact @ponchia/riscontro@0.2.0-beta.6`. Avoid global installs
@@ -20,14 +21,16 @@ when client configuration refers to a project-local binary.
 | Your repository                               | `npx riscontro init --project my-lib --repository owner/repo`                           |
 | Both sources in one project                   | `npx riscontro init --project my-lib --repository owner/repo --package @example/my-lib` |
 
-Pick one initialization command. Substitute a lowercase project ID and real source
+Skip initialization if you saved the downloaded file in this directory.
+Otherwise pick one initialization command. Substitute a lowercase project ID and real source
 names. Review the generated `pulse.config.json`. Initialization refuses to overwrite a
 file. For existing portfolios, edit the [configuration](configuration.md) instead.
 Keep configuration, databases, exports and credentials outside version control.
 
 1. Run `npx riscontro validate` and `npx riscontro plan` offline.
-2. For public npm data, run `npx riscontro sync --provider npm`. For GitHub, supply
-   `GITHUB_TOKEN` to the collector separately and use `npx riscontro sync --provider github`.
+2. To collect available public sources, run `npx riscontro sync --ready-only`
+   in a shell without provider credentials. GitHub configurations made with
+   `init` can optionally use a separate `GITHUB_TOKEN` for collection.
    The generated repository entry requests repository and release data only.
    Enable traffic groups deliberately if you have the required access.
 3. Check `npx riscontro doctor` and `npx riscontro brief my-lib` for actual coverage.

@@ -6,6 +6,7 @@ import {
   type Resource,
 } from '../config.js';
 import { PulseError, invariant } from '../errors.js';
+import { isPublicRegistry } from '../collectors/context.js';
 import {
   canonicalDimensions,
   observationKey,
@@ -18,7 +19,7 @@ import {
 import { days, range, type DateRange, day, dateInZone, previous } from '../time.js';
 import { validateCollected } from '../validation.js';
 import { RETRY_HOLD_INSTANT, type RetryGuidance } from '../retry-after.js';
-import { isRegularRun, sourceZone } from '../due-schedule.js';
+import { isRegularRun, sourceZone, type Dataset } from '../due-schedule.js';
 import type { SqlDriver, Statement } from './driver.js';
 import { SCHEMA } from './schema.js';
 import { validateInspection, type Inspection } from '../inspection.js';
@@ -516,6 +517,38 @@ export class Store {
     });
     const [latest, successful] = await this.driver.readBatch([query(false), query(true)]);
     return { latest: (latest ?? []).map(run), successful: (successful ?? []).map(run) };
+  }
+  /** For a bounded registry or GitHub selection, seek into runs_resource_time.
+   * Other providers keep the calendar-aware scan, which may include extra
+   * datasets. Callers still filter the result through dueJobs. */
+  async schedulingHeads(selected: readonly Dataset[]) {
+    if (
+      selected.length > 1000 ||
+      selected.some(({ resource }) => resource.provider !== 'github' && !isPublicRegistry(resource))
+    )
+      return this.regularRunHeads();
+    const keys = json(selected.map(({ resource, group }) => [resource.id, group]));
+    const query = (successful: boolean): Statement => ({
+      sql: `SELECT r.* FROM json_each(?) d
+        JOIN runs r ON r.rowid=(SELECT x.rowid FROM runs x
+          WHERE x.resource_id=json_extract(d.value,'$[0]') AND x.group_id=json_extract(d.value,'$[1]')
+          AND x.id NOT GLOB 'history:*' AND x.to_day>=date(substr(x.started_at,1,10),'-1 day')
+          ${successful ? "AND x.status='success'" : ''}
+          ORDER BY x.started_at DESC,x.rowid DESC LIMIT 1)
+        ORDER BY r.resource_id,r.group_id`,
+      params: [keys],
+    });
+    const [latest, successful, guidance] = await this.driver.readBatch([
+      query(false),
+      query(true),
+      RETRY_GUIDANCE_ROWS,
+    ]);
+    return {
+      latest: (latest ?? []).map(run),
+      successful: (successful ?? []).map(run),
+      retryGuidance: (guidance ?? []).flatMap(storedRetryGuidance),
+      unresolved: [] as string[],
+    };
   }
   /**
    * Due-time only: the newest *regular* run of each dataset, any status and

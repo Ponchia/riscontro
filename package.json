@@ -57,6 +57,7 @@
     "build": "tsc -p tsconfig.json",
     "bench:small": "npm run build && node --max-old-space-size=128 scripts/bench-reviews.mjs && node --max-old-space-size=96 scripts/bench-installations.mjs",
     "bench:pilot": "npm run build && node --max-old-space-size=96 scripts/bench-pilot.mjs",
+    "bench:collection": "npm run build && node --max-old-space-size=96 scripts/bench-collection.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --test tests/*.test.ts tests/*.test.mjs",
     "test:pilot": "node --import tsx --test tests/managed-pilot.test.ts",

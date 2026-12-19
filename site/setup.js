@@ -49,8 +49,38 @@ export function setupPlan(values) {
     selected.push(label);
   }
   if (!selected.length) return { error: 'Add at least one public source.' };
+  // Deliberately omit credential bindings, even for GitHub. A downloaded
+  // public plan should work identically in a shell with ambient credentials.
+  const resources = [];
+  if (values.package) resources.push({ id: 'package', provider: 'npm', package: values.package });
+  if (values.repository)
+    resources.push({
+      id: 'repository',
+      provider: 'github',
+      repository: values.repository,
+      groups: ['repository', 'releases'],
+    });
+  if (values.pypi) resources.push({ id: 'pypi', provider: 'pypi', package: values.pypi });
+  if (values.dockerhub)
+    resources.push({ id: 'dockerhub', provider: 'dockerhub', repository: values.dockerhub });
+  const config = {
+    version: 1,
+    resources,
+    projects: [
+      { id: project, label: project, resources: resources.map(({ id }) => ({ resource: id })) },
+    ],
+  };
+  const dailySources = Number(Boolean(values.package)) + Number(Boolean(values.pypi));
+  const snapshots = Number(Boolean(values.repository)) * 2 + Number(Boolean(values.dockerhub));
   return {
     selected,
+    config,
+    summary: [
+      dailySources && (dailySources === 1 ? '1 daily series' : dailySources + ' daily series'),
+      snapshots && (snapshots === 1 ? '1 snapshot' : snapshots + ' snapshots'),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     setup: [init.join(' '), cli + ' validate', cli + ' plan'].join('\n'),
     collect: [cli + ' sync --ready-only', cli + ' channels ' + project, cli + ' serve'].join('\n'),
     daily: Boolean(values.package || values.pypi),
@@ -74,6 +104,14 @@ function mount(root) {
       input.setAttribute('aria-invalid', String(input.id === plan.field && input.value !== ''));
     }
     output.hidden = Boolean(plan.error);
+    root.querySelector('[data-draft]').hidden = Boolean(plan.error);
+    const download = root.querySelector('[data-download]');
+    if (plan.config) {
+      download.href =
+        'data:application/json;charset=utf-8,' +
+        encodeURIComponent(JSON.stringify(plan.config, null, 2) + '\n');
+    } else download.removeAttribute('href');
+    root.querySelector('[data-summary]').textContent = plan.summary ?? '';
     root.querySelector('[data-init] code').textContent = plan.setup
       ? root.dataset.install + '\n' + plan.setup
       : '';

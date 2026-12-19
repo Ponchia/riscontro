@@ -38,3 +38,5 @@ dashboard.env.next
 collector.env
 digests/
 pilot.routes.json
+pilot.collection.json
+*.db-journal

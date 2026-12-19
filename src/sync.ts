@@ -11,7 +11,15 @@ import { Store } from './storage/store.js';
 import { selectCollectionJobs } from './plan.js';
 import { dueJobs } from './due-schedule.js';
 import { retryNotBefore } from './retry-after.js';
-import { dateInZone, defaultRange, range, daysBetween, type DateRange } from './time.js';
+import {
+  addDays,
+  dateInZone,
+  defaultRange,
+  range,
+  daysBetween,
+  sourceTimezone,
+  type DateRange,
+} from './time.js';
 export interface SyncOptions {
   provider?: Provider;
   resourceId?: string;
@@ -21,6 +29,8 @@ export interface SyncOptions {
   rotate?: boolean;
   /** Opt-in durable source freshness scheduling; never combined with rotation. */
   dueOnly?: boolean;
+  /** Shared collector only. Keep the two most recent npm buckets open to corrections. */
+  incrementalNpm?: boolean;
   now?: Date;
   fetcher?: Fetcher;
   sleep?: (ms: number) => Promise<void>;
@@ -29,6 +39,7 @@ export interface SyncOptions {
   maximumBytes?: number;
   maximumRows?: number;
   retryRateLimits?: boolean;
+  beforeRequest?: () => void;
   bindings?: AggregateBindings;
 }
 export interface SyncResult {
@@ -64,6 +75,30 @@ export function readyResource(
     return { ...resource, connection: undefined };
   return undefined;
 }
+export function refreshWindow(
+  config: Config,
+  resource: Resource,
+  group: string,
+  now: Date,
+  lastNpmDay?: string,
+) {
+  const window = defaultRange(
+    now,
+    resource.lookbackDaysByGroup?.[group] ?? config.settings.lookbackDays,
+    sourceTimezone(resource),
+  );
+  if (
+    resource.provider === 'npm' &&
+    group === 'downloads' &&
+    lastNpmDay &&
+    lastNpmDay <= window.to
+  ) {
+    const overlap = addDays(lastNpmDay, -1);
+    if (overlap > window.from) window.from = overlap;
+  }
+  return window;
+}
+
 export async function sync(
   config: Config,
   store: Store,
@@ -98,14 +133,20 @@ export async function sync(
       'CONFIG',
       'Due-time scheduling cannot combine with rotation or an explicit collection window.',
     );
+  if (options.incrementalNpm && !options.dueOnly)
+    throw new PulseError('CONFIG', 'Incremental npm collection requires due-time scheduling.');
   await store.register(config, now);
   if (!selected.length) return [];
   const results: SyncResult[] = [];
+  const npmHeads = new Map<string, string>();
   if (options.dueOnly) {
     // Regular source-date-qualified heads keep old backfills from postponing
     // fresh collection while honoring longer resource or group intervals and
     // any stored provider wait.
-    const heads = await store.regularRunHeads();
+    const heads = await store.schedulingHeads(selected);
+    if (options.incrementalNpm)
+      for (const run of heads.successful)
+        if (run.group === 'downloads') npmHeads.set(run.resourceId, run.to);
     // Ambiguous history is reported, never collected as if it were absent.
     const unresolved = new Set(heads.unresolved);
     for (const { resource, group } of selected)
@@ -145,18 +186,7 @@ export async function sync(
   selected = selected.slice(0, options.maxJobs ?? selected.length);
   for (const { resource, group } of selected) {
     const window =
-      options.window ??
-      defaultRange(
-        now,
-        resource.lookbackDaysByGroup?.[group] ?? config.settings.lookbackDays,
-        resource.provider === 'gsc'
-          ? 'America/Los_Angeles'
-          : resource.provider === 'plausible' ||
-              resource.provider === 'matomo' ||
-              resource.provider === 'bing'
-            ? resource.timezone
-            : 'UTC',
-      );
+      options.window ?? refreshWindow(config, resource, group, now, npmHeads.get(resource.id));
     range(window.from, window.to);
     const key = `${resource.id}:${group}`,
       owner = crypto.randomUUID();
@@ -180,6 +210,7 @@ export async function sync(
       options.maximumBytes,
       options.maximumRequests,
       options.retryRateLimits,
+      options.beforeRequest,
     );
     try {
       id = await store.begin(resource, group, window, now);
@@ -192,6 +223,17 @@ export async function sync(
         now,
         bindings: options.bindings,
       });
+      if (options.incrementalNpm && resource.provider === 'npm' && group === 'downloads') {
+        const returned = new Set(data.observations.map((row) => row.to));
+        if (
+          !returned.size ||
+          (returned.size < daysBetween(window.from, window.to) &&
+            (await store.observations(resource.id, window)).some(
+              (row) => row.metric === 'npm.downloads' && !returned.has(row.to),
+            ))
+        )
+          throw new PulseError('UNAVAILABLE', 'Incomplete npm refresh would lose prior evidence.');
+      }
       // Provider row counts may expand into several observations. The Free
       // profile bounds the normalized output, not only the upstream row count.
       if (options.maximumRows !== undefined && data.observations.length > options.maximumRows)
