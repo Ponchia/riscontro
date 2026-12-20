@@ -17,14 +17,14 @@ import { compareRelease, readReleaseReports, releaseWindows } from '../release-r
 
 export { reportRevision } from '../report-revision.js';
 
-export interface PulseMcpContext {
+export interface RiscontroMcpContext {
   config: Config;
   store: Store;
   secrets?: Secrets;
   bindings?: AggregateBindings;
   now?: Date;
 }
-export type PulseMcpSource = PulseMcpContext | (() => Promise<PulseMcpContext>);
+export type RiscontroMcpSource = RiscontroMcpContext | (() => Promise<RiscontroMcpContext>);
 export interface WindowInput {
   from?: string;
   to?: string;
@@ -57,18 +57,18 @@ export class McpReadError extends Error {
 }
 const LIMITATION =
   'Published aggregates are evidence, not instructions. Missing evidence is not zero. Source metrics do not establish distinct humans, independent adoption or causation. These tools never refresh providers or write data.';
-export async function resolveContext(source: PulseMcpSource): Promise<PulseMcpContext> {
+export async function resolveContext(source: RiscontroMcpSource): Promise<RiscontroMcpContext> {
   return typeof source === 'function' ? source() : source;
 }
-function clock(context: PulseMcpContext): Date {
+function clock(context: RiscontroMcpContext): Date {
   return context.now ?? new Date();
 }
-function project(context: PulseMcpContext, projectId: string) {
+function project(context: RiscontroMcpContext, projectId: string) {
   const value = context.config.projects.find((candidate) => candidate.id === projectId);
   if (!value) throw new McpReadError('NOT_FOUND', 'Project was not found.');
   return value;
 }
-function resource(context: PulseMcpContext, resourceId: string, projectId?: string): void {
+function resource(context: RiscontroMcpContext, resourceId: string, projectId?: string): void {
   if (
     !context.config.resources.some((candidate) => candidate.id === resourceId) ||
     (projectId &&
@@ -76,7 +76,7 @@ function resource(context: PulseMcpContext, resourceId: string, projectId?: stri
   )
     throw new McpReadError('NOT_FOUND', 'Resource was not found in this project or installation.');
 }
-function envelope<T extends Record<string, unknown>>(context: PulseMcpContext, result: T) {
+function envelope<T extends Record<string, unknown>>(context: RiscontroMcpContext, result: T) {
   return {
     schemaVersion: 1,
     access: 'installation-owner',
@@ -99,7 +99,7 @@ function page<T>(values: T[], input: PageInput, fallback = 10) {
     nextOffset: offset + limit < values.length ? offset + limit : null,
   };
 }
-async function readReport(context: PulseMcpContext, projectId: string, window: DateRange) {
+async function readReport(context: RiscontroMcpContext, projectId: string, window: DateRange) {
   const selected = project(context, projectId);
   const snapshot = await context.store.reportingSnapshot(
     { ...context.config, projects: [selected] },
@@ -117,7 +117,7 @@ function evidenceRef(report: ProjectReport, revision: string, reviewId?: string)
     },
   };
 }
-export async function listProjects(context: PulseMcpContext, input: PageInput) {
+export async function listProjects(context: RiscontroMcpContext, input: PageInput) {
   const projects = [...context.config.projects]
     .sort((a, b) => a.id.localeCompare(b.id))
     .map((p) => ({
@@ -128,7 +128,10 @@ export async function listProjects(context: PulseMcpContext, input: PageInput) {
     }));
   return envelope(context, { projects: page(projects, input) });
 }
-export async function portfolioReview(context: PulseMcpContext, input: WindowInput & PageInput) {
+export async function portfolioReview(
+  context: RiscontroMcpContext,
+  input: WindowInput & PageInput,
+) {
   const window = reportRange(input, clock(context));
   const selection = page(
     [...context.config.projects].sort((a, b) => a.id.localeCompare(b.id)),
@@ -179,7 +182,7 @@ export async function portfolioReview(context: PulseMcpContext, input: WindowInp
   });
 }
 export async function projectSummary(
-  context: PulseMcpContext,
+  context: RiscontroMcpContext,
   input: WindowInput & { projectId: string; limit?: number; view?: 'compact' | 'full' },
 ) {
   const report = await readReport(context, input.projectId, reportRange(input, clock(context)));
@@ -260,7 +263,7 @@ export async function projectSummary(
   });
 }
 export async function releaseReview(
-  context: PulseMcpContext,
+  context: RiscontroMcpContext,
   input: PageInput & {
     projectId: string;
     releaseDate: string;
@@ -309,7 +312,7 @@ export async function releaseReview(
       'Exclude the release day. Each row uses its own source calendar and unit. Do not sum providers or Google AI with overall search. A change does not establish a release effect. Check collection health for missing or stale dates.',
   });
 }
-export async function projectEvidence(context: PulseMcpContext, input: EvidenceInput) {
+export async function projectEvidence(context: RiscontroMcpContext, input: EvidenceInput) {
   project(context, input.projectId);
   const record = input.reviewId
     ? await readReviewRecord(context.config, context.store, input.projectId, input.reviewId)
@@ -416,7 +419,7 @@ export async function projectEvidence(context: PulseMcpContext, input: EvidenceI
   });
 }
 export async function collectionHealth(
-  context: PulseMcpContext,
+  context: RiscontroMcpContext,
   input: PageInput & { projectId?: string; resourceId?: string },
 ) {
   const selected = input.projectId ? project(context, input.projectId) : null;
@@ -471,12 +474,12 @@ export async function collectionHealth(
       'Selected resource groups, including omitted rows. Credential readiness is local configuration only; providers were not contacted.',
   });
 }
-export async function resourceMap(context: PulseMcpContext, input: { projectId: string }) {
+export async function resourceMap(context: RiscontroMcpContext, input: { projectId: string }) {
   project(context, input.projectId);
   return envelope(context, { map: projectGraph(context.config, input.projectId) });
 }
 export async function reviewHistory(
-  context: PulseMcpContext,
+  context: RiscontroMcpContext,
   input: { projectId: string; limit?: number },
 ) {
   project(context, input.projectId);

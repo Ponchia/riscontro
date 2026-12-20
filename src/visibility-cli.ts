@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { privateJson } from './private-input.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import {
   parseVisibilitySuite,
   visibilityTemplate,
@@ -13,7 +13,7 @@ export async function visibilityCli(
   options: { suite?: string; session?: string; input?: string; out?: string },
 ): Promise<number> {
   if (!['template', 'report', 'promptfoo'].includes(action ?? ''))
-    throw new PulseError('CONFIG', 'Choose visibility template, report or promptfoo.');
+    throw new RiscontroError('CONFIG', 'Choose visibility template, report or promptfoo.');
   const suite = parseVisibilitySuite(await privateJson(options.suite, 1024 * 1024));
   const result =
     action === 'template'

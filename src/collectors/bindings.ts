@@ -1,6 +1,6 @@
 import type { Resource } from '../config.js';
 import type { D1Like } from '../storage/driver.js';
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import type { SelfHostedRuntime } from '../selfhost/policy.js';
 
 /** Installation-owned binding, never selected or constructed from a request. */
@@ -42,7 +42,10 @@ export function workerBindings(env: AggregateEnvironment): AggregateBindings {
       env.PULSE_SENSE6_DATABASE_ID ?? '',
     )
   )
-    throw new PulseError('CONFIG', 'Native Sense6 binding identities are incomplete or invalid.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Native Sense6 binding identities are incomplete or invalid.',
+    );
   return {
     sense6: {
       accountId: env.PULSE_SENSE6_ACCOUNT_ID!,

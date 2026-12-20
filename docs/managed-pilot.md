@@ -53,13 +53,13 @@ image digest and source revision. The previously released beta.6 predates
 these commands. Keep the installation tree outside Git and any build context.
 For the example above, provision these entries under `/srv/riscontro/studio-a`.
 
-| Path                    | Purpose                                                      |
-| ----------------------- | ------------------------------------------------------------ |
-| `riscontro.config.json` | Reviewed resource IDs, credential references and mappings    |
-| `dashboard.env`         | Only a fresh strong `PULSE_API_TOKEN` for this installation  |
-| `collector.env`         | Only the intended provider credentials and collection limits |
-| `data/`                 | Private SQLite volume on a local filesystem                  |
-| `digests/`              | Private Markdown output on a filesystem with hard links      |
+| Path                    | Purpose                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| `riscontro.config.json` | Reviewed resource IDs, credential references and mappings       |
+| `dashboard.env`         | Only a fresh strong `RISCONTRO_API_TOKEN` for this installation |
+| `collector.env`         | Only the intended provider credentials and collection limits    |
+| `data/`                 | Private SQLite volume on a local filesystem                     |
+| `digests/`              | Private Markdown output on a filesystem with hard links         |
 
 Restrict directories to their owner and files to owner read/write. The
 container uses UID/GID 1000. Check host namespace mapping before mounting.

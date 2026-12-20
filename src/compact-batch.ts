@@ -1,7 +1,7 @@
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { collectionPolicy } from './collection-budget.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import { installationId, openInstallation } from './installation.js';
 
 const perOwner = 1000;
@@ -84,7 +84,7 @@ export async function compactBatch(
     !owners.every(installationId) ||
     new Set(owners).size !== owners.length
   )
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Use 1–1,000 different installation slugs or a collection policy.',
     );
@@ -92,7 +92,7 @@ export async function compactBatch(
     options.maxMiB !== undefined &&
     (!Number.isSafeInteger(options.maxMiB) || options.maxMiB < 1 || options.maxMiB > 1_000_000_000)
   )
-    throw new PulseError('CONFIG', 'Choose a whole number of MiB between 1 and 1,000,000,000.');
+    throw new RiscontroError('CONFIG', 'Choose a whole number of MiB between 1 and 1,000,000,000.');
   const parent = await realpath(root);
   const outcomes: Outcome[] = [];
   const totals = {

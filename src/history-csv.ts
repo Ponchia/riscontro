@@ -1,5 +1,5 @@
 import { resourceIdentity, type Config, type Resource } from './config.js';
-import { invariant, PulseError } from './errors.js';
+import { invariant, RiscontroError } from './errors.js';
 import { csvCell } from './report-export.js';
 import { dateInZone, day, days, range, sourceTimezone } from './time.js';
 import { text } from './validation.js';
@@ -30,7 +30,7 @@ function layout(config: Config, resource: Resource, group?: string) {
       case 'matomo':
         return ['pageviews', 'visits', 'unique_visitors'];
       default:
-        throw new PulseError('CONFIG', 'This source has no daily CSV template.');
+        throw new RiscontroError('CONFIG', 'This source has no daily CSV template.');
     }
   };
   const columns = [
@@ -70,7 +70,7 @@ export function csvTemplate(
     2 +
     dates.length * (Buffer.byteLength(metadata) + 10 + suffix.length + 2);
   if (length > archiveBytes)
-    throw new PulseError('ROW_LIMIT', 'Split this CSV template into shorter ranges.');
+    throw new RiscontroError('ROW_LIMIT', 'Split this CSV template into shorter ranges.');
   return [header, ...dates.map((date) => metadata + date + suffix)].join('\r\n');
 }
 
@@ -85,7 +85,7 @@ function cells(line: string, limit: number) {
     result.push(match[1]?.replaceAll('""', '"') ?? match[2]!);
     if (!match[3]) return result;
   }
-  throw new PulseError('SCHEMA', 'Too many columns. Keep only the template fields.');
+  throw new RiscontroError('SCHEMA', 'Too many columns. Keep only the template fields.');
 }
 
 function count(value: string) {
@@ -105,7 +105,7 @@ export function csvArchive(config: Config, resource: Resource, raw: unknown, now
   const lines = raw.split(/\r?\n/, limit + 3);
   if (lines.at(-1) === '') lines.pop();
   if (lines.length > limit + 1)
-    throw new PulseError('ROW_LIMIT', 'Split the CSV into smaller daily files.');
+    throw new RiscontroError('ROW_LIMIT', 'Split the CSV into smaller daily files.');
   invariant(lines[0] && lines[0].length <= 256, 'Expected a CSV template header.');
   const header = cells(lines[0], 6);
   const group = header.includes('clones') ? 'clones' : 'views';
@@ -159,8 +159,8 @@ export function csvArchive(config: Config, resource: Resource, raw: unknown, now
         invariant(second! <= first, 'Daily unique count exceeds total traffic.');
       rows.push({ date, first, second, third });
     } catch (error) {
-      if (!(error instanceof PulseError)) throw error;
-      throw new PulseError(error.code, 'CSV line ' + (i + 1) + '. ' + error.message);
+      if (!(error instanceof RiscontroError)) throw error;
+      throw new RiscontroError(error.code, 'CSV line ' + (i + 1) + '. ' + error.message);
     }
   }
   invariant(rows.length, 'Fill in at least one complete day of counts before importing.');
@@ -227,7 +227,7 @@ export function csvArchive(config: Config, resource: Resource, raw: unknown, now
           })),
         };
       default:
-        throw new PulseError('CONFIG', 'Unsupported daily archive.');
+        throw new RiscontroError('CONFIG', 'Unsupported daily archive.');
     }
   }
   return { input: archive(), window };

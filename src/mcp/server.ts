@@ -1,29 +1,29 @@
 import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
 import {
   MCP_INSTRUCTIONS,
-  pulseMcpTools,
-  type PulseMcpOptions,
-  type PulseMcpSource,
+  riscontroMcpTools,
+  type RiscontroMcpOptions,
+  type RiscontroMcpSource,
 } from './tools.js';
 
 export {
   MCP_REQUEST_BYTES,
   MCP_RESULT_BYTES,
-  type PulseMcpContext,
-  type PulseMcpOptions,
-  type PulseMcpSource,
+  type RiscontroMcpContext,
+  type RiscontroMcpOptions,
+  type RiscontroMcpSource,
 } from './tools.js';
 
 /** Node-only SDK adapter. The Worker uses the shared tool contracts directly. */
-export function createPulseMcpServer(
-  source: PulseMcpSource,
-  options: PulseMcpOptions = {},
+export function createRiscontroMcpServer(
+  source: RiscontroMcpSource,
+  options: RiscontroMcpOptions = {},
 ): McpServer {
   const server = new McpServer(
     { name: 'riscontro', version: options.version ?? '1.0.0' },
     { capabilities: { tools: {} }, maxToolInputElements: 32, instructions: MCP_INSTRUCTIONS },
   );
-  for (const entry of pulseMcpTools) {
+  for (const entry of riscontroMcpTools) {
     const { name, inputSchema, ...metadata } = entry.definition();
     server.registerTool(
       name,

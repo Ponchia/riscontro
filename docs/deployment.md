@@ -12,13 +12,19 @@ example configuration to ignored `riscontro.config.json`. Use Node's explicit
 `--env-file=.env` flag or a secret manager to supply named environment values.
 The CLI does not search or scrape other applications for credentials.
 
-The dashboard requires a strong `PULSE_API_TOKEN`. Without one, local `serve`
+The dashboard requires a strong `RISCONTRO_API_TOKEN`. Without one, local `serve`
 generates an ephemeral token and prints it once. It binds only to loopback and
 rejects Host headers outside loopback. Tunnel or reverse-proxy publication is
 an explicit operator step. Provider credentials remain server-side.
 
+The current source checkout accepts `RISCONTRO_API_TOKEN` on Node and
+Workers. Existing `PULSE_API_TOKEN` settings still work. Set only one
+name per installation. Conflicting values stop dashboard startup or
+return a configuration error on the Worker. Keep the old name on
+beta.6 and on images that predate this change.
+
 The included Dockerfile supports an explicit, authenticated, reverse-proxy
-deployment using `--host 0.0.0.0 --public-origin https://pulse.example.org`.
+deployment using `--host 0.0.0.0 --public-origin https://riscontro.example.org`.
 The default remains loopback-only. Docker Compose now provides an opt-in
 single-host SQLite dashboard and bounded collector without any Cloudflare
 account; it maps the host port only to `127.0.0.1`. See the
@@ -36,7 +42,7 @@ or publish your installation automatically.
    an ignored `wrangler.private.jsonc` copied from `wrangler.jsonc`. The checked-in
    database ID is a placeholder. Pass `--config wrangler.private.jsonc` to Wrangler.
 2. Apply `migrations/` to the selected database; use local D1 first.
-3. Store `PULSE_CONFIG` as the JSON configuration and `PULSE_API_TOKEN` as a
+3. Store `PULSE_CONFIG` as the JSON configuration and `RISCONTRO_API_TOKEN` as a
    strong random secret. Add only the provider secrets actually referenced by
    your connections. Never place them in `vars` or source control.
 4. Run `npm run worker:check`. Configure a custom private hostname and, ideally,

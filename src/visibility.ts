@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pathMatches } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const label = z.string().trim().min(1).max(200);
@@ -101,7 +101,7 @@ export type VisibilitySession = z.infer<typeof sessionSchema>;
 function parse<T>(schema: z.ZodType<T>, input: unknown, kind: string): T {
   const result = schema.safeParse(input);
   if (!result.success)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       `Invalid visibility ${kind}; consult its versioned schema. No input content was echoed.`,
     );
@@ -109,7 +109,7 @@ function parse<T>(schema: z.ZodType<T>, input: unknown, kind: string): T {
 }
 function unique(values: string[], kind: string): void {
   if (new Set(values).size !== values.length)
-    throw new PulseError('CONFIG', `Duplicate visibility ${kind}.`);
+    throw new RiscontroError('CONFIG', `Duplicate visibility ${kind}.`);
 }
 export function parseVisibilitySuite(input: unknown): VisibilitySuite {
   const suite = parse(visibilitySuiteSchema, input, 'suite');
@@ -124,7 +124,7 @@ export function parseVisibilitySuite(input: unknown): VisibilitySuite {
   for (const prompt of suite.prompts) {
     unique(prompt.targetIds, 'prompt target');
     if (prompt.targetIds.some((id) => !suite.targets.some((t) => t.id === id)))
-      throw new PulseError('CONFIG', 'Unknown visibility prompt target.');
+      throw new RiscontroError('CONFIG', 'Unknown visibility prompt target.');
   }
   return suite;
 }
@@ -201,7 +201,7 @@ export async function parseVisibilityRuns(
 ): Promise<VisibilityRuns> {
   const data = parse(visibilityRunsSchema, input, 'runs');
   if (data.suiteId !== suite.id || data.suiteVersion !== suite.version)
-    throw new PulseError('CONFLICT', 'Visibility suite identity/version mismatch.');
+    throw new RiscontroError('CONFLICT', 'Visibility suite identity/version mismatch.');
   unique(
     data.sessions.map((s) => s.id),
     'session',
@@ -214,9 +214,12 @@ export async function parseVisibilityRuns(
     const session = data.sessions.find((s) => s.id === run.sessionId),
       prompt = suite.prompts.find((p) => p.id === run.promptId);
     if (!session || !prompt || run.repeat > session.repeats || run.language !== prompt.language)
-      throw new PulseError('CONFIG', 'Visibility run metadata does not match its session/prompt.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Visibility run metadata does not match its session/prompt.',
+      );
     if (run.promptHash !== (await promptHash(prompt)))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'Visibility prompt hash mismatch; preserve the original suite or rerun the changed prompt.',
       );
@@ -225,7 +228,7 @@ export async function parseVisibilityRuns(
       (run.status !== 'completed' &&
         (run.rawAnswer !== null || run.citations !== null || run.reviews.length))
     )
-      throw new PulseError('CONFIG', 'Contradictory visibility run status/evidence.');
+      throw new RiscontroError('CONFIG', 'Contradictory visibility run status/evidence.');
     unique(
       run.reviews.map((r) => r.targetId),
       'manual review',
@@ -233,7 +236,7 @@ export async function parseVisibilityRuns(
     for (const review of run.reviews) {
       const target = suite.targets.find((t) => t.id === review.targetId);
       if (!target || !prompt.targetIds.includes(target.id))
-        throw new PulseError('CONFIG', 'Manual review target is outside the prompt.');
+        throw new RiscontroError('CONFIG', 'Manual review target is outside the prompt.');
       const evidence = signals(run, target);
       if (
         (review.recommendation === true || review.misrepresentation === true) &&
@@ -241,7 +244,7 @@ export async function parseVisibilityRuns(
         !evidence.link &&
         !evidence.citation
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Positive manual labels require target mention, link or provider citation evidence.',
         );

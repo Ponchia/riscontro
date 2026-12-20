@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HttpClient } from '../src/http.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { selfHostedJson } from '../src/selfhost/client.js';
 import { PRIVATE_ADMISSION_SETTING, type SelfHostedRuntime } from '../src/selfhost/policy.js';
 import { selfHostedConfig, context, ADDRESS_SETTING } from './selfhost-helpers.js';
@@ -14,7 +14,7 @@ const read = {
 };
 const settings = { [ADDRESS_SETTING]: '10.20.30.40', [PRIVATE_ADMISSION_SETTING]: '10.20.30.40' };
 const rowLimit = (error: unknown) => {
-  assert.ok(error instanceof PulseError);
+  assert.ok(error instanceof RiscontroError);
   assert.equal(error.code, 'ROW_LIMIT');
   return true;
 };

@@ -1,7 +1,7 @@
 import type { Secrets } from './auth.js';
 import type { Config } from './config.js';
 import { hasConnector } from './collectors/registry.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { selectCollectionJobs } from './plan.js';
 import type { Store } from './storage/store.js';
 import { sync, type SyncOptions, type SyncResult } from './sync.js';
@@ -57,11 +57,11 @@ export function reconciliationJobs(
   selection: Selection = {},
 ): ReconciliationJob[] {
   if (!Number.isFinite(now.getTime()))
-    throw new PulseError('CONFIG', 'Invalid reconciliation clock.');
+    throw new RiscontroError('CONFIG', 'Invalid reconciliation clock.');
   if (selection.provider && !hasConnector(selection.provider))
-    throw new PulseError('CONFIG', 'Unknown provider.');
+    throw new RiscontroError('CONFIG', 'Unknown provider.');
   if (selection.resourceId && !config.resources.some((r) => r.id === selection.resourceId))
-    throw new PulseError('CONFIG', 'Unknown resource selection.');
+    throw new RiscontroError('CONFIG', 'Unknown resource selection.');
   if (
     !config.resources.some(
       (r) =>

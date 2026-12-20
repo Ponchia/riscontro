@@ -1,4 +1,4 @@
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { dateInZone, day } from '../time.js';
 import { array, number, object, text } from '../validation.js';
 import { feed, publicPostLink } from '../../web/linkedin-link.js';
@@ -103,11 +103,11 @@ export function linkedinPosts(input: unknown, selector: Selector, now: Date, max
     (tag !== undefined && !/^[A-Za-z][A-Za-z0-9_]{0,47}$/.test(tag)) ||
     (account !== undefined && tag !== undefined)
   )
-    throw new PulseError('CONFIG', 'Use a LinkedIn organization URN or one hashtag without #.');
+    throw new RiscontroError('CONFIG', 'Use a LinkedIn organization URN or one hashtag without #.');
   const api = account !== undefined || tag !== undefined;
   const rows = api ? apiRows(input) : array(input);
   if (rows.length > Math.min(100, maximum))
-    throw new PulseError(
+    throw new RiscontroError(
       'ROW_LIMIT',
       'Use at most 100 LinkedIn posts within the configured row limit.',
     );

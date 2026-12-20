@@ -28,13 +28,14 @@ The demo then creates an initialized, registered **synthetic** database at
 `.riscontro/demo.db` and its matching `.riscontro/demo.config.json`. It makes no
 provider requests.
 
-From that repository root, set absolute paths in the same terminal that will
-launch the client:
+Set all three paths from the repository root in the terminal that will
+launch the client. A complete legacy set using the `PULSE_` prefix still
+works. Remove it before switching to the new names.
 
 ```sh
-export PULSE_CLI_PATH="$(pwd)/dist/cli.js"
-export PULSE_CONFIG_PATH="$(pwd)/.riscontro/demo.config.json"
-export PULSE_DB_PATH="$(pwd)/.riscontro/demo.db"
+export RISCONTRO_CLI_PATH="$(pwd)/dist/cli.js"
+export RISCONTRO_CONFIG_PATH="$(pwd)/.riscontro/demo.config.json"
+export RISCONTRO_DB_PATH="$(pwd)/.riscontro/demo.db"
 ```
 
 For your own projects, first complete the
@@ -43,8 +44,8 @@ or an explicit archive restore, then replace the two data paths with the
 existing installation's absolute paths:
 
 ```sh
-export PULSE_CONFIG_PATH="/private/riscontro/riscontro.config.json"
-export PULSE_DB_PATH="/private/riscontro/riscontro.db"
+export RISCONTRO_CONFIG_PATH="/private/riscontro/riscontro.config.json"
+export RISCONTRO_DB_PATH="/private/riscontro/riscontro.db"
 ```
 
 Keep the synthetic and real databases separate. The configuration and database

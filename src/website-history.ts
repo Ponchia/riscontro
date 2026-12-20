@@ -2,7 +2,7 @@ import { entry } from './collectors/context.js';
 import { verifyPlausibleQuery } from './collectors/provider-query-contracts.js';
 import { umamiDay } from './collectors/umami.js';
 import { resourceIdentity, type Config, type Resource } from './config.js';
-import { invariant, PulseError } from './errors.js';
+import { invariant, RiscontroError } from './errors.js';
 import type { Observation } from './model.js';
 import { contains, dateInZone, day, range, sourceTimezone, type DateRange } from './time.js';
 import { array, number, object, text } from './validation.js';
@@ -19,7 +19,7 @@ export function archiveFields(row: Row, allowed: string[]) {
 
 function header(config: Config, resource: Website) {
   if (resource.provider === 'matomo' && !resource.groups.includes('traffic'))
-    throw new PulseError('CONFIG', 'Enable Matomo traffic before importing daily summaries.');
+    throw new RiscontroError('CONFIG', 'Enable Matomo traffic before importing daily summaries.');
   return {
     source: resourceIdentity(resource, config.connections),
     timezone: sourceTimezone(resource),
@@ -120,7 +120,7 @@ export function websiteHistory(config: Config, resource: Website, input: Row, no
   const rows = (raw: unknown) => {
     const values = array(raw);
     if (!values.length || values.length > Math.min(config.settings.maxRows, 3660))
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Use a nonempty daily series within the configured row limit and 3,660 days.',
       );

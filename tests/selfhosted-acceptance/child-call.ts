@@ -3,7 +3,7 @@
  * reads only at startup (proxy selection, TLS verification defaults) are
  * really in force. Input: JSON `{ port, ca }` on argv. Output: one JSON line.
  */
-import { PulseError } from '../../src/errors.js';
+import { RiscontroError } from '../../src/errors.js';
 import { createPinnedTransport } from '../../src/selfhost/node-transport.js';
 import { SYNTHETIC_LOOPBACK, admitDestination } from '../../src/selfhost/policy.js';
 import { INSTANCE_HOST, TOKEN } from './fixture.js';
@@ -45,8 +45,8 @@ try {
   console.log(
     JSON.stringify({
       ok: false,
-      pulse: error instanceof PulseError,
-      code: error instanceof PulseError ? error.code : undefined,
+      pulse: error instanceof RiscontroError,
+      code: error instanceof RiscontroError ? error.code : undefined,
       message: error instanceof Error ? error.message : String(error),
     }),
   );

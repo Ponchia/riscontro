@@ -1,5 +1,5 @@
 import type { Resource } from '../config.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { array, number, object, text } from '../validation.js';
 import { addDays, contains, dateInZone, day, daysBetween } from '../time.js';
 import { collected, entry, type CollectContext } from './context.js';
@@ -8,7 +8,7 @@ export async function collectNpm(r: Extract<Resource, { provider: 'npm' }>, ctx:
     to = ctx.window.to > yesterday ? yesterday : ctx.window.to;
   const window = { from: ctx.window.from, to };
   if (window.from > to)
-    throw new PulseError(
+    throw new RiscontroError(
       'UNAVAILABLE',
       'npm has no completed daily bucket in this requested period.',
     );

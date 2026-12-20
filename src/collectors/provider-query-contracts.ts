@@ -1,4 +1,4 @@
-import { invariant, PulseError } from '../errors.js';
+import { invariant, RiscontroError } from '../errors.js';
 import { dateInZone, day, type DateRange } from '../time.js';
 import { array, object } from '../validation.js';
 
@@ -59,7 +59,7 @@ export function verifyPlausibleQuery(
       'Plausible returned an invalid total row count.',
     );
     if (Number(meta.total_rows) > rowCount)
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Plausible reports an incomplete result; narrow the date window.',
       );

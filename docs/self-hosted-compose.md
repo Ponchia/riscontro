@@ -11,8 +11,8 @@ alternative Worker+D1 installation remains supported.
 ## Before starting
 
 1. Copy `.env.example` to the ignored `.env` file. Generate a fresh
-   `PULSE_API_TOKEN` of at least 24 characters using a cryptographic RNG; never
-   use the example as a secret. Set `PULSE_PUBLIC_ORIGIN=https://pulse.example.org`
+   `RISCONTRO_API_TOKEN` of at least 24 characters using a cryptographic RNG; never
+   use the example as a secret. Set `PULSE_PUBLIC_ORIGIN=https://riscontro.example.org`
    to the exact hostname of your trusted TLS reverse proxy. Supply only the
    provider credentials you intend to use.
 2. Create the ignored `.pulse-container/data` directory, accessible to UID
@@ -34,7 +34,7 @@ cp .env.example .env
 mkdir -p .pulse-container/data
 chmod 700 .pulse-container/data
 # On Linux, ensure the data dir is writable by the image's node user (UID 1000).
-# Generate/store PULSE_API_TOKEN securely; edit .env and config before running.
+# Generate/store RISCONTRO_API_TOKEN securely; edit .env and config before running.
 docker compose config --quiet
 docker compose up -d --build dashboard
 ```
@@ -151,7 +151,7 @@ offline unit tests.
 
 ```sh
 docker compose ps
-# Your browser opens https://pulse.example.org with the configured token.
+# Your browser opens https://riscontro.example.org with the configured token.
 docker compose run --rm dashboard doctor --config /run/pulse/config.json \
   --db /app/.pulse/pulse.db --json
 docker compose run --rm dashboard export --config /run/pulse/config.json \

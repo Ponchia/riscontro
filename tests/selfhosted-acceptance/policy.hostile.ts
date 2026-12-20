@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseConfig, resourceIdentity, type Config, type Connection } from '../../src/config.js';
-import { PulseError } from '../../src/errors.js';
+import { RiscontroError } from '../../src/errors.js';
 import { collect } from '../../src/collectors/index.js';
 import { workerBindings } from '../../src/collectors/bindings.js';
 import {
@@ -66,7 +66,7 @@ function admitted(address: string, settings: Record<string, string | undefined> 
     assert.equal(destination.address, address, 'an admitted address is the literal itself');
     return true;
   } catch (error) {
-    assert.ok(error instanceof PulseError && error.code === 'CONFIG');
+    assert.ok(error instanceof RiscontroError && error.code === 'CONFIG');
     assert.ok(!error.message.includes(address) || address === '', 'a refusal names no value');
     return false;
   }
@@ -190,7 +190,7 @@ test('loopback: no setting, string key, registry symbol or look-alike symbol adm
   ])
     assert.throws(
       () => admitDestination(connection(), runtime(settings, extra).value),
-      (error) => error instanceof PulseError && error.code === 'CONFIG',
+      (error) => error instanceof RiscontroError && error.code === 'CONFIG',
     );
   // The seam is a symbol that is not in the global registry.
   assert.equal(Symbol.keyFor(SYNTHETIC_LOOPBACK), undefined);
@@ -238,7 +238,7 @@ test('loopback seam: unreachable from configuration, the package entry point and
           addressEnv: 'ANALYTICS_ADDRESS',
           ...extra,
         }),
-      (error) => error instanceof PulseError && error.code === 'CONFIG',
+      (error) => error instanceof RiscontroError && error.code === 'CONFIG',
       `selfHosted key ${Object.keys(extra)[0]}`,
     );
   const entry = (await import('../../src/index.js')) as Record<string, unknown>;
@@ -262,7 +262,7 @@ test('instance hostnames: every refused spelling fails configuration and direct 
   for (const [hostname, why] of REFUSED_HOSTNAMES) {
     assert.throws(
       () => config('plausible', { instance: 'home', hostname, addressEnv: 'ANALYTICS_ADDRESS' }),
-      (error) => error instanceof PulseError && error.code === 'CONFIG',
+      (error) => error instanceof RiscontroError && error.code === 'CONFIG',
       `configuration accepted ${show(hostname)} (${why})`,
     );
     // An object that never passed parseConfig is re-validated at admission.
@@ -274,7 +274,7 @@ test('instance hostnames: every refused spelling fails configuration and direct 
           }),
           runtime({ ANALYTICS_ADDRESS: '1.1.1.1' }).value,
         ),
-      (error) => error instanceof PulseError && error.code === 'CONFIG',
+      (error) => error instanceof RiscontroError && error.code === 'CONFIG',
       `admission accepted ${show(hostname)} (${why})`,
     );
   }
@@ -298,7 +298,7 @@ test('ports and address settings: only 443 or an unprivileged port, and a dedica
       ...extra,
     });
   for (const port of [0, 1, 22, 25, 80, 442, 444, 1023, 65536, 70000, -443, 443.5, '443', null])
-    assert.throws(() => declare({ port }), PulseError, `port ${String(port)}`);
+    assert.throws(() => declare({ port }), RiscontroError, `port ${String(port)}`);
   for (const port of [443, 1024, 8443, 65535])
     assert.equal(declare({ port }).connections[0]?.selfHosted?.port, port);
   for (const addressEnv of [
@@ -312,7 +312,7 @@ test('ports and address settings: only 443 or an unprivileged port, and a dedica
     '',
     'A=B',
   ])
-    assert.throws(() => declare({ addressEnv }), PulseError, `addressEnv ${show(addressEnv)}`);
+    assert.throws(() => declare({ addressEnv }), RiscontroError, `addressEnv ${show(addressEnv)}`);
   // The same checks hold for an object that bypassed parseConfig.
   for (const port of [80, 1023, 65536, 443.5, '443', undefined])
     assert.throws(() =>
@@ -429,8 +429,8 @@ test('requests: the closed read union cannot express any refused method, path, q
   });
   // Hostile identifiers never reach a path or a body.
   for (const id of REFUSED_PROVIDER_IDS) {
-    assert.throws(() => wireRequest({ ...umami, websiteId: id }), PulseError, show(id));
-    assert.throws(() => wireRequest({ ...plausible, siteId: id }), PulseError, show(id));
+    assert.throws(() => wireRequest({ ...umami, websiteId: id }), RiscontroError, show(id));
+    assert.throws(() => wireRequest({ ...plausible, siteId: id }), RiscontroError, show(id));
   }
   for (const read of [
     { ...umami, startAt: -1 },
@@ -447,7 +447,7 @@ test('requests: the closed read union cannot express any refused method, path, q
     { variant: '__proto__' },
     {},
   ])
-    assert.throws(() => wireRequest(read as never), PulseError, JSON.stringify(read));
+    assert.throws(() => wireRequest(read as never), RiscontroError, JSON.stringify(read));
 });
 
 test('order: a refused destination is rejected before any credential is read or any transport is reached', async () => {
@@ -482,7 +482,7 @@ test('order: a refused destination is rejected before any credential is read or 
       x.bindings = { selfHosted: guard.value };
       await assert.rejects(
         collect(c.resources[0]!, 'traffic', x),
-        (error) => error instanceof PulseError && error.code === 'CONFIG',
+        (error) => error instanceof RiscontroError && error.code === 'CONFIG',
         `${provider}: ${why}`,
       );
       assert.deepEqual(read, [], `${provider}: ${why} read a credential`);
@@ -503,13 +503,13 @@ test('runtime: without the installation-owned transport a self-hosted source fai
       x.bindings = bindings;
       await assert.rejects(
         collect(c.resources[0]!, 'traffic', x),
-        (error) => error instanceof PulseError && error.code === 'CONFIG',
+        (error) => error instanceof RiscontroError && error.code === 'CONFIG',
       );
     }
     assert.equal(hosted, 0, 'a self-hosted source must never reach the hosted fixed origin');
     // A resource object whose instance marker was stripped still follows its connection.
     const stripped = { ...c.resources[0]!, instance: undefined } as (typeof c.resources)[number];
-    await assert.rejects(collect(stripped, 'traffic', x), PulseError);
+    await assert.rejects(collect(stripped, 'traffic', x), RiscontroError);
     assert.equal(hosted, 0);
   }
 });
@@ -540,7 +540,7 @@ test('transport: a look-alike destination that was not admitted never reaches a 
         timeoutMs: 500,
         maximumBytes: 1024,
       }),
-      (error) => error instanceof PulseError && error.code === 'CONFIG',
+      (error) => error instanceof RiscontroError && error.code === 'CONFIG',
     );
 });
 
@@ -574,8 +574,8 @@ test('identity: a provider instance is part of the resource identity and hosted 
   assert.equal(declare({ port: 443 }), base, 'the default port is canonical');
   // A self-hosted resource without its connection cannot pass for any identity.
   const c = config('umami');
-  assert.throws(() => resourceIdentity(c.resources[0]!), PulseError);
-  assert.throws(() => resourceIdentity(c.resources[0]!, []), PulseError);
+  assert.throws(() => resourceIdentity(c.resources[0]!), RiscontroError);
+  assert.throws(() => resourceIdentity(c.resources[0]!, []), RiscontroError);
 });
 
 test('identity: the store refuses to repoint an existing resource and leaves its record untouched', async () => {
@@ -592,7 +592,7 @@ test('identity: the store refuses to repoint an existing resource and leaves its
     for (const [why, moved] of moves)
       await assert.rejects(
         store.register(moved, new Date('2026-10-15T00:00:00Z')),
-        (error) => error instanceof PulseError && error.code === 'CONFLICT',
+        (error) => error instanceof RiscontroError && error.code === 'CONFLICT',
         `${provider}: ${why}`,
       );
     // Rotating only the pinned address setting keeps the same dataset.
@@ -604,7 +604,7 @@ test('identity: the store refuses to repoint an existing resource and leaves its
     const hosted = await database(config(provider, null));
     await assert.rejects(
       hosted.register(original, new Date('2026-10-15T00:00:00Z')),
-      (error) => error instanceof PulseError && error.code === 'CONFLICT',
+      (error) => error instanceof RiscontroError && error.code === 'CONFLICT',
       `${provider}: hosted to self-hosted`,
     );
   }

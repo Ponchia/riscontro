@@ -1,12 +1,22 @@
 import type { Connection } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { HttpClient } from './http.js';
 import { object, text } from './validation.js';
 export type Secrets = Record<string, string | undefined>;
+/** Do not silently switch a dashboard to another credential during an upgrade. */
+export function dashboardToken(env: { RISCONTRO_API_TOKEN?: string; PULSE_API_TOKEN?: string }) {
+  const { RISCONTRO_API_TOKEN: current, PULSE_API_TOKEN: legacy } = env;
+  if (current !== undefined && legacy !== undefined && current !== legacy)
+    throw new RiscontroError(
+      'AUTH',
+      'Conflicting dashboard credentials. Configure only RISCONTRO_API_TOKEN.',
+    );
+  return current ?? legacy;
+}
 function required(env: Secrets, name: string | undefined): string {
   const value = name ? env[name] : undefined;
   if (!value?.trim())
-    throw new PulseError(
+    throw new RiscontroError(
       'AUTH',
       `Required environment credential ${name ?? '(unconfigured)'} is unavailable.`,
     );
@@ -49,10 +59,10 @@ function b64url(bytes: Uint8Array): string {
   return base64(bytes).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 export async function githubAppJwt(appId: string, pem: string, now: Date): Promise<string> {
-  if (!/^\d+$/.test(appId)) throw new PulseError('CONFIG', 'GitHub App ID must be numeric.');
+  if (!/^\d+$/.test(appId)) throw new RiscontroError('CONFIG', 'GitHub App ID must be numeric.');
   // PKCS8 only: no shell openssl invocation or unsafe key conversion at runtime.
   if (!pem.includes('-----BEGIN PRIVATE KEY-----'))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'GitHub App key must be unencrypted PKCS8 PEM. Convert locally with openssl pkcs8.',
     );
@@ -68,7 +78,7 @@ export async function githubAppJwt(appId: string, pem: string, now: Date): Promi
       ['sign'],
     );
   } catch {
-    throw new PulseError('AUTH', 'GitHub App private key could not be parsed.');
+    throw new RiscontroError('AUTH', 'GitHub App private key could not be parsed.');
   }
   const time = Math.floor(now.getTime() / 1000);
   const message =
@@ -129,7 +139,7 @@ export async function googleServiceAccountJwt(raw: string, now: Date): Promise<s
     const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, encoder.encode(message));
     return message + '.' + b64url(new Uint8Array(signature));
   } catch {
-    throw new PulseError(
+    throw new RiscontroError(
       'AUTH',
       'Google service-account JSON, signing identity or PKCS8 RSA key is invalid.',
     );
@@ -144,7 +154,7 @@ export class Credentials {
   ) {}
   async token(c: Connection | undefined): Promise<string> {
     if (!c)
-      throw new PulseError('AUTH', 'No credential connection is configured for this resource.');
+      throw new RiscontroError('AUTH', 'No credential connection is configured for this resource.');
     if (c.provider === 'bing' && c.apiKeyEnv) return required(this.env, c.apiKeyEnv);
     if (c.tokenEnv && this.env[c.tokenEnv]) return required(this.env, c.tokenEnv);
     const cached = this.cache.get(c.id);
@@ -188,7 +198,7 @@ export class Credentials {
             ? Math.min(data.expires_in, 3600)
             : 0;
       if (!value || lifetime === 0)
-        throw new PulseError(
+        throw new RiscontroError(
           'AUTH',
           'Provider returned an invalid token lifetime or access token.',
         );
@@ -203,7 +213,7 @@ export class Credentials {
       );
       const installation = required(this.env, c.installationIdEnv);
       if (!/^\d+$/.test(installation))
-        throw new PulseError('CONFIG', 'GitHub installation ID must be numeric.');
+        throw new RiscontroError('CONFIG', 'GitHub installation ID must be numeric.');
       const data = object(
         await this.http.json(
           `https://api.github.com/app/installations/${installation}/access_tokens`,

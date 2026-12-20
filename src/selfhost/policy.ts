@@ -1,6 +1,6 @@
 import type { Connection } from '../config.js';
 import type { Secrets } from '../auth.js';
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import { day } from '../time.js';
 
 /**
@@ -260,7 +260,7 @@ export function admitDestination(
   runtime: SelfHostedRuntime,
 ): PinnedDestination {
   const result = resolve(connection, runtime);
-  if ('refused' in result) throw new PulseError('CONFIG', result.refused);
+  if ('refused' in result) throw new RiscontroError('CONFIG', result.refused);
   return result.destination;
 }
 /** Names the deployment setting that blocks admission, for readiness reporting. */
@@ -273,7 +273,10 @@ export function admissionBlocker(
 }
 
 const refuse = (): never => {
-  throw new PulseError('CONFIG', 'Self-hosted provider read is outside the fixed read contract.');
+  throw new RiscontroError(
+    'CONFIG',
+    'Self-hosted provider read is outside the fixed read contract.',
+  );
 };
 /**
  * Build the one request a variant permits. Method, path, query keys and the

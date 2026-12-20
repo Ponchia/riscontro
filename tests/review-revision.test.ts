@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client';
-import { createPulseMcpServer } from '../src/mcp/server.js';
+import { createRiscontroMcpServer } from '../src/mcp/server.js';
 import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
 import { readReviewRecord } from '../src/journal.js';
@@ -20,7 +20,7 @@ test('MCP to operator CLI preserves the reviewed revision through change, save a
   const config = fixture('github', { groups: ['views'] });
   const dbPath = join(dir, 'pulse.db');
   const store = new Store(new SqliteDriver(dbPath));
-  const server = createPulseMcpServer({ config, store, now }, { version: 'test' });
+  const server = createRiscontroMcpServer({ config, store, now }, { version: 'test' });
   const client = new Client({ name: 'review-save-tests', version: '1.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const input = {

@@ -1,5 +1,5 @@
 import type { Config, Provider, Resource } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { addDays } from './time.js';
 
 /**
@@ -134,7 +134,7 @@ function identity(resource: Resource): GraphIdentity {
 
 export function projectGraph(config: Config, projectId: string): ProjectGraph {
   const project = config.projects.find((candidate) => candidate.id === projectId);
-  if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
+  if (!project) throw new RiscontroError('NOT_FOUND', 'Project was not found.');
   const relationships: GraphRelationship[] = [];
   const resources: GraphResource[] = [];
   const websites: GraphWebsite[] = (project.websites ?? [])
@@ -155,7 +155,7 @@ export function projectGraph(config: Config, projectId: string): ProjectGraph {
   )) {
     const resource = config.resources.find((candidate) => candidate.id === id);
     // parseConfig refuses unknown references; a hand-built object fails closed here.
-    if (!resource) throw new PulseError('CONFIG', 'Project references an unknown resource.');
+    if (!resource) throw new RiscontroError('CONFIG', 'Project references an unknown resource.');
     // Dated segments are listed by start date, whatever their order in configuration.
     const bindings = project.resources
       .filter((binding) => binding.resource === id)

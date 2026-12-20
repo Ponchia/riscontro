@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import * as z from 'zod/mini';
 import { checkPath, installationId } from './installation.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { dateInZone } from './time.js';
 
 const limit = z.int().check(z.gte(1), z.lte(1000000));
@@ -34,7 +34,7 @@ export function collectionPolicy(input: unknown) {
     !Object.keys(result.data.providers).length ||
     new Set(result.data.owners).size !== result.data.owners.length
   )
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Expected distinct installation slugs, job and daily request limits and explicit public provider budgets.',
     );
@@ -73,7 +73,7 @@ export async function withBudget<T>(
     try {
       lock?.exec('BEGIN IMMEDIATE');
     } catch {
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'A collection pass is already active or the lock is unavailable.',
       );
@@ -111,7 +111,7 @@ export class Budget {
     for (const { key, value } of db?.prepare('SELECT key,value FROM budget').all() ?? [])
       this.counters.set(String(key), Number(value));
     if (this.get('day') > date)
-      throw new PulseError('CONFLICT', 'Collection clock moved back across a UTC day.');
+      throw new RiscontroError('CONFLICT', 'Collection clock moved back across a UTC day.');
     if (this.get('day') < date) {
       const keep = new Set(policy.owners.map((id) => 'turn:' + ownerKey(id)));
       for (const key of this.counters.keys())
@@ -196,7 +196,7 @@ export class Budget {
   charge(index: number, provider: PublicSource) {
     const owner = this.policy.owners[index]!;
     if (dateInZone(this.clock()) !== this.day || !this.allowance(owner, provider))
-      throw new PulseError('CONFLICT', 'Collection budget expired.');
+      throw new RiscontroError('CONFLICT', 'Collection budget expired.');
     if (this.apply) this.db!.exec('BEGIN IMMEDIATE');
     try {
       for (const key of ['total', ownerKey(owner), provider]) this.set(key, this.get(key) + 1);

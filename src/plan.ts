@@ -2,7 +2,7 @@ import type { Config, Provider, Resource } from './config.js';
 import { groups } from './collectors/index.js';
 import { isCurrentOnly } from './collectors/context.js';
 import { hasConnector } from './collectors/registry.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import {
   addDays,
   dateInZone,
@@ -41,9 +41,9 @@ export function selectCollectionJobs(
   options: Selection = {},
 ): { resource: Resource; group: string }[] {
   if (options.provider && !hasConnector(options.provider))
-    throw new PulseError('CONFIG', 'Unknown provider.');
+    throw new RiscontroError('CONFIG', 'Unknown provider.');
   if (options.resourceId && !config.resources.some((r) => r.id === options.resourceId))
-    throw new PulseError('CONFIG', 'Unknown resource selection.');
+    throw new RiscontroError('CONFIG', 'Unknown resource selection.');
   const selected = config.resources
     .filter(
       (r) =>
@@ -57,7 +57,7 @@ export function selectCollectionJobs(
         .map((group) => ({ resource, group })),
     );
   if (!selected.length)
-    throw new PulseError('CONFIG', 'No enabled collection jobs match this selection.');
+    throw new RiscontroError('CONFIG', 'No enabled collection jobs match this selection.');
   return selected;
 }
 /** Pure plan: no database, credentials, network access or schedules are created. */
@@ -74,9 +74,9 @@ export function planCollection(
   const chunkDays = options.chunkDays ?? 7,
     maximum = options.maxJobs ?? 64;
   if (!Number.isSafeInteger(chunkDays) || chunkDays < 1 || chunkDays > 366)
-    throw new PulseError('CONFIG', 'Chunk size must be between 1 and 366 days.');
+    throw new RiscontroError('CONFIG', 'Chunk size must be between 1 and 366 days.');
   if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000)
-    throw new PulseError('CONFIG', 'Plan job budget must be between 1 and 1000.');
+    throw new RiscontroError('CONFIG', 'Plan job budget must be between 1 and 1000.');
   if (options.window) range(options.window.from, options.window.to);
   const jobs: PlannedJob[] = [],
     notices = new Set<string>();

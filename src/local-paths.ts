@@ -1,13 +1,13 @@
 import { lstatSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 
 // Resolve one file at a time. An unrelated demo or an empty directory must
 // never hide an existing database. Permission and I/O errors propagate.
 function choose(current: string, legacy: string, flag: string) {
   if (!lstatSync(legacy, { throwIfNoEntry: false })) return current;
   if (lstatSync(current, { throwIfNoEntry: false }))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Both Riscontro and legacy Pulse files exist. Select one with ' + flag + '.',
     );

@@ -1,4 +1,4 @@
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 
 /**
  * A Cloudflare Workers Free variable is limited to 5 KB. The optional manifest
@@ -35,7 +35,7 @@ export interface WorkerConfigSource {
 }
 
 function invalid(): never {
-  throw new PulseError('CONFIG', 'Invalid Worker configuration secret layout.');
+  throw new RiscontroError('CONFIG', 'Invalid Worker configuration secret layout.');
 }
 
 function byteSize(value: string): number {
@@ -96,5 +96,5 @@ export async function verifyWorkerConfigSource(source: WorkerConfigSource): Prom
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(source.raw)));
   const hex = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
   if (hex !== source.expectedSha256)
-    throw new PulseError('CONFIG', 'Worker configuration parts fail the integrity check.');
+    throw new RiscontroError('CONFIG', 'Worker configuration parts fail the integrity check.');
 }

@@ -1,5 +1,5 @@
 import type { Resource } from '../config.js';
-import { invariant, PulseError } from '../errors.js';
+import { invariant, RiscontroError } from '../errors.js';
 import { day } from '../time.js';
 import { array, number, object, text } from '../validation.js';
 
@@ -26,7 +26,7 @@ function publicTarget(resource: Resource) {
     case 'plausible':
       return resource.siteId;
     default:
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'For link matching select a GitHub, npm, PyPI or Plausible resource.',
       );
@@ -40,7 +40,7 @@ export function discussionSearch(
   const { source, tag, account } = options;
   if (source === 'mastodon') {
     if (!tag || !tagName.test(tag) || account !== undefined)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Use one Mastodon tag without #, starting with a letter, up to 48 letters, digits or underscores.',
       );
@@ -58,7 +58,7 @@ export function discussionSearch(
     const stack = source === 'stack-overflow';
     const allowed = stack ? /^[a-z0-9.+#][a-z0-9.+#-]{0,34}$/ : /^[a-z0-9]{1,30}$/;
     if (!tag || !allowed.test(tag) || account !== undefined)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         stack
           ? 'Supply one lowercase Stack Overflow tag.'
@@ -81,22 +81,22 @@ export function discussionSearch(
     return { source, tag, account, link: undefined, target: '#' + tag, url: url.href } as const;
   }
   if (source !== 'bluesky' && source !== 'hacker-news')
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Choose a discussion source from ' + discussionSources.join(', ') + '.',
     );
   if ((tag && account) || (source === 'hacker-news' && (tag || account)))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Choose one Bluesky tag or account. Hacker News uses project links.',
     );
   if (tag !== undefined && !tagName.test(tag))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Use a tag without #, starting with a letter, up to 48 letters, digits or underscores.',
     );
   if (account !== undefined && !plc.test(account))
-    throw new PulseError('CONFIG', 'Use the Bluesky account’s stable did:plc identifier.');
+    throw new RiscontroError('CONFIG', 'Use the Bluesky account’s stable did:plc identifier.');
   const link = tag || account ? undefined : publicTarget(resource);
   const target = tag ? '#' + tag.toLowerCase() : account ? 'account mention' : 'project link';
   const url =
@@ -329,7 +329,7 @@ export function discussionPosts(input: unknown, search: Search, now: Date, maxim
   const adapter = adapters[search.source];
   const candidates = array(adapter.rows);
   if (candidates.length > Math.min(100, maximum))
-    throw new PulseError(
+    throw new RiscontroError(
       'ROW_LIMIT',
       'Use a smaller search result of at most 100 records within the configured row limit.',
     );

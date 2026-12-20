@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Use `RISCONTRO_API_TOKEN` for the dashboard and `RISCONTRO_*` path
+  settings for the review plugin. Existing dashboard credentials and
+  complete legacy plugin settings remain supported.
+
+- Library errors use `RiscontroError`. The previous `PulseError` export
+  points to the same constructor for existing `instanceof` checks.
+
 - Fresh source installations use `riscontro.config.json` and
   `.riscontro/riscontro.db`. The starter project is now `riscontro`.
   Existing local files are detected in place. For older managed pilots,

@@ -1,5 +1,5 @@
 import type { Resource } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { DateRange } from './time.js';
 
 const maxEntry = 512 * 1024;
@@ -102,7 +102,7 @@ export class PublicReadJob {
     if (!this.existing) return;
     const page = this.existing.pages[this.cursor];
     if (!page || page.request !== requestKey(url, init))
-      throw new PulseError('CONFLICT', 'Public request changed during replay.');
+      throw new RiscontroError('CONFLICT', 'Public request changed during replay.');
     this.cursor++;
     return page.bytes;
   }

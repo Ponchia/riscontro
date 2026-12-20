@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Config, Project } from './config.js';
 import { discussionPosts, discussionSearch } from './collectors/discussions.js';
 import { linkedinPosts } from './collectors/linkedin.js';
-import { PulseError, invariant } from './errors.js';
+import { RiscontroError, invariant } from './errors.js';
 import { HttpClient, type Fetcher } from './http.js';
 import type { Annotation } from './model.js';
 import { privateJson } from './private-input.js';
@@ -39,7 +39,7 @@ function belongs(project: Project, resource: string, date: string) {
 function mappedResource(config: Config, project: Project, options: Options) {
   const resource = config.resources.find((r) => r.id === options.resource);
   if (!resource || !project.resources.some((b) => b.resource === resource.id))
-    throw new PulseError('CONFIG', 'Choose a resource mapped to this project.');
+    throw new RiscontroError('CONFIG', 'Choose a resource mapped to this project.');
   return resource;
 }
 export function prepareSearch(config: Config, project: Project, options: Options) {
@@ -49,10 +49,13 @@ export function prepareSearch(config: Config, project: Project, options: Options
     !options.tag &&
     project.resources.some((b) => b.resource === resource.id && b.scope)
   )
-    throw new PulseError('CONFIG', 'Select an unscoped resource to match public links.');
+    throw new RiscontroError('CONFIG', 'Select an unscoped resource to match public links.');
   const search = discussionSearch(resource, options);
   if (options.fetch && (!resource.enabled || config.demo))
-    throw new PulseError('CONFIG', 'Live search requires an enabled resource outside the demo.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Live search requires an enabled resource outside the demo.',
+    );
   return { project, resource, search };
 }
 
@@ -121,7 +124,7 @@ async function checkDiscussionConfig(store: Store, expected: Config) {
   const raw = await store.getSetting('config');
   const canonical = JSON.stringify(expected);
   if (raw !== canonical && JSON.stringify(await store.getConfig()) !== canonical)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFLICT',
       'Configuration differs from the installation. Preview the search again.',
     );
@@ -132,13 +135,13 @@ export async function discussionConfig(path: string, expected?: Config) {
   try {
     const store = new Store(read);
     if ((await store.getSetting('schema_version')) !== '1')
-      throw new PulseError('CONFIG', 'Use a registered SQLite installation.');
+      throw new RiscontroError('CONFIG', 'Use a registered SQLite installation.');
     if (expected) {
       await checkDiscussionConfig(store, expected);
       return expected;
     }
     const registered = await store.getConfig();
-    if (!registered) throw new PulseError('CONFIG', 'Use a registered SQLite installation.');
+    if (!registered) throw new RiscontroError('CONFIG', 'Use a registered SQLite installation.');
     return registered;
   } finally {
     read.close();
@@ -164,13 +167,13 @@ export async function mentions(
     options.fetch
   );
   if (options.forget && searching)
-    throw new PulseError('CONFIG', 'Forget a single discussion separately from search.');
+    throw new RiscontroError('CONFIG', 'Forget a single discussion separately from search.');
   if (options['quota-root'] && (!options.fetch || options.source !== 'stack-overflow'))
-    throw new PulseError('CONFIG', 'Use --quota-root only for a live Stack Overflow search.');
+    throw new RiscontroError('CONFIG', 'Use --quota-root only for a live Stack Overflow search.');
   if (!searching && !options.forget && options.apply)
-    throw new PulseError('CONFIG', 'Select a search or --forget before applying.');
+    throw new RiscontroError('CONFIG', 'Select a search or --forget before applying.');
   if (searching && !!options.input === !!options.fetch)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Choose a saved response with --input or explicitly allow a public search with --fetch.',
     );
@@ -181,22 +184,22 @@ export async function mentions(
       !options.only.startsWith(prefix) ||
       !/^[a-f0-9]{64}$/.test(options.only.slice(prefix.length)))
   )
-    throw new PulseError('CONFIG', 'Use --only with a search and an ID from its preview.');
+    throw new RiscontroError('CONFIG', 'Use --only with a search and an ID from its preview.');
   if (
     options.forget &&
     (!options.forget.startsWith(prefix) ||
       !/^[a-f0-9]{64}$/.test(options.forget.slice(prefix.length)))
   )
-    throw new PulseError('CONFIG', 'Choose a discussion ID from this project.');
+    throw new RiscontroError('CONFIG', 'Choose a discussion ID from this project.');
   // Require an existing installation even when applying. Do not initialize
   // or migrate a database in order to discover a public post.
   const config = await discussionConfig(path, expected);
   const project = config.projects.find((p) => p.id === projectId);
-  if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
+  if (!project) throw new RiscontroError('NOT_FOUND', 'Project was not found.');
   let discovery: { posts: Annotation[]; requests: number; scanned: number } | undefined;
   if (options.source === 'linkedin') {
     if (options.fetch || !options.input)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'LinkedIn requires a reviewed local file with --input. Live search is unavailable.',
       );
@@ -269,7 +272,7 @@ export async function discussionTimeline(
       ]),
     );
     if (previous.size > maximum)
-      throw new PulseError('ROW_LIMIT', 'This project exceeds the discussion limit.');
+      throw new RiscontroError('ROW_LIMIT', 'This project exceeds the discussion limit.');
     const mode = options.apply ? 'apply' : discovery || options.forget ? 'preview' : 'list';
     const base = {
       projectId,
@@ -280,7 +283,7 @@ export async function discussionTimeline(
     };
     if (options.forget) {
       const old = previous.get(options.forget);
-      if (!old) throw new PulseError('NOT_FOUND', 'Discussion was not found.');
+      if (!old) throw new RiscontroError('NOT_FOUND', 'Discussion was not found.');
       if (options.apply)
         db.prepare("DELETE FROM annotations WHERE id=? AND kind='note'").run(old.id);
       db.exec('COMMIT');
@@ -297,14 +300,14 @@ export async function discussionTimeline(
       ? discovery.posts.filter((post) => post.id === options.only)
       : discovery.posts;
     if (options.only && !selected.length)
-      throw new PulseError(
+      throw new RiscontroError(
         'NOT_FOUND',
         'The selected discussion is absent from these results. Preview again.',
       );
     const posts = selected.map<TimelinePost>((post) => {
       const old = previous.get(post.id);
       if (old && (old.date !== post.date || old.url !== post.url))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'A known post has a different date or link. Check its source.',
         );
@@ -315,7 +318,7 @@ export async function discussionTimeline(
       return { ...post, action: 'refresh', ...(change ? { change } : {}) };
     });
     if (previous.size + posts.filter((p) => p.action === 'add').length > maximum)
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Keep up to 500 public discussions per project. Review older entries first.',
       );
@@ -326,7 +329,7 @@ export async function discussionTimeline(
       for (const post of posts)
         if (post.action !== 'unchanged') {
           if (insert.run(post.id, post.resourceId, post.date, post.title, post.url!).changes !== 1)
-            throw new PulseError('CONFLICT', 'The discussion key is already in use.');
+            throw new RiscontroError('CONFLICT', 'The discussion key is already in use.');
         }
     }
     db.exec('COMMIT');

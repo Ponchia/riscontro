@@ -1,5 +1,5 @@
 import type { Config } from '../config.js';
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import type { DateRange } from '../time.js';
 import type { SqlDriver } from './driver.js';
 
@@ -26,7 +26,7 @@ export function inboxSelection(params: URLSearchParams) {
     !/^[1-9]\d{0,3}$/.test(page) ||
     Number(page) > 5000
   )
-    throw new PulseError('CONFIG', 'Invalid discussion source, filter, project or page.');
+    throw new RiscontroError('CONFIG', 'Invalid discussion source, filter, project or page.');
   return { source, filter, project, page: Number(page) };
 }
 
@@ -85,7 +85,7 @@ export async function discussionInbox(
       ]),
     }))
     .filter((p) => !selection.project || p.id === selection.project);
-  if (!bindings.length) throw new PulseError('NOT_FOUND', 'Discussion project was not found.');
+  if (!bindings.length) throw new RiscontroError('NOT_FOUND', 'Discussion project was not found.');
   const offset = (selection.page - 1) * pageSize;
   const rows = await driver.all({
     sql: inboxSQL,

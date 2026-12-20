@@ -99,28 +99,28 @@ ${code(bin + ' brief bronto-ui --days 28 --db .pulse/demo-evidence.db --config .
     <div role="status" aria-live="polite"></div>
     <div data-draft hidden>
       <strong data-summary></strong>
-      <a data-download download="pulse.config.json">Download configuration ↓</a>
+      <a data-download download="riscontro.config.json">Download configuration ↓</a>
     </div>
   </div>
   <div data-output hidden>
     <h3>Install and inspect</h3>
-    <p>Start in an empty directory. If you downloaded <code>pulse.config.json</code>, put it there and skip the <code>init</code> line. The file uses anonymous access and contains no credentials. Keep it out of version control.</p>
+    <p>Start in an empty directory. If you downloaded <code>riscontro.config.json</code>, put it there and skip the <code>init</code> line. The file uses anonymous access and contains no credentials. Keep it out of version control.</p>
     <p>Run one line at a time and stop if a command fails. Installation downloads the pinned beta. Validation and planning work offline.</p>
     <div data-init>${code('')}</div>
     <h3>Collect and review</h3>
-    <p>Check <code>pulse.config.json</code> and the plan first. Running the following commands contacts the selected providers, saves observations locally and starts the dashboard.</p>
+    <p>Check <code>riscontro.config.json</code> and the plan first. Running the following commands contacts the selected providers, saves observations locally and starts the dashboard.</p>
     <p data-github hidden>GitHub starts with repository counters and releases. Use a shell without <code>GITHUB_TOKEN</code> for public access. Private traffic statistics require separate permission.</p>
     <div data-collect>${code('')}</div>
   </div>
 </section>
 <div id="setup-example">
-<p>In a separate empty directory, install the CLI and create a project for Riscontro itself. The first three CLI commands work offline. Inspect <code>pulse.config.json</code> and the collection plan before proceeding.</p>
+<p>In a separate empty directory, install the CLI and create a project for Riscontro itself. The first three CLI commands work offline. Inspect <code>riscontro.config.json</code> and the collection plan before proceeding.</p>
 ${code(`npm install --save-exact ${release}
-npx riscontro init --project riscontro --package @ponchia/riscontro
-npx riscontro validate
-npx riscontro plan`)}
+npx riscontro init --project riscontro --package @ponchia/riscontro --config riscontro.config.json
+npx riscontro validate --config riscontro.config.json
+npx riscontro plan --config riscontro.config.json`)}
 <p>When ready, fetch the package’s public download counts and read the local brief. A new package may have very little history.</p>
-${code('npx riscontro sync --provider npm\nnpx riscontro brief riscontro')}
+${code('npx riscontro sync --provider npm --config riscontro.config.json --db .riscontro/riscontro.db\nnpx riscontro brief riscontro --config riscontro.config.json --db .riscontro/riscontro.db')}
 </div>
 <h2 id="upgrade">Moving from Bronto Pulse</h2><p>Keep <code>.pulse/</code>, <code>pulse.config.json</code>, backups and <code>PULSE_*</code> variables. Replace the old package with <code>@ponchia/riscontro</code> and invoke <code>riscontro</code>. Keep separate analytics histories for different npm names.</p>
 <p><a href="${repo}/blob/main/docs/quickstart.md">Configuration and permissions ${arrow}</a></p>`,
@@ -152,7 +152,7 @@ ${code(mcp)}
     .join('')}</dl>
 <h2>Connecting a real database</h2>
 <p>Install Riscontro in your project and run this command with an existing database. It prints configuration with absolute paths without editing client settings.</p>
-${code('npx riscontro mcp-config --db .pulse/pulse.db')}
+${code('npx riscontro mcp-config --db .riscontro/riscontro.db')}
 <p>A connected assistant can read across the entire installation. Its model provider may receive results. Review the client’s data policy before sharing private history, and keep paths and provider credentials out of public configuration.</p>
 <p><a href="${repo}/blob/main/docs/agent-review.md">Read the setup and privacy guide ${arrow}</a></p>`,
 );

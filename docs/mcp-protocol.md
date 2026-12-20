@@ -155,7 +155,7 @@ cacheable. These choices follow the primary
 and [lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle)
 contracts.
 
-`handlePulseMcp` deliberately does not implement authentication. An alternate
+`handleRiscontroMcp` deliberately does not implement authentication. An alternate
 embedder must authenticate before invoking it; constructing this function
 alone is not a secure public service. It must not be mounted outside the
 existing owner boundary. The module accepts a lazy context getter so

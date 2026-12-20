@@ -9,7 +9,7 @@ export { sync, probe, doctor } from './sync.js';
 export { projectReport, portfolio, markdownReport } from './report.js';
 export { channelReview, formatChannels, type ChannelOptions } from './channels.js';
 export { handle } from './api/handler.js';
-export { PulseError } from './errors.js';
+export { RiscontroError, PulseError } from './errors.js';
 
 export { projectBrief, markdownBrief } from './brief.js';
 export { ownerReview, markdownReview } from './review.js';

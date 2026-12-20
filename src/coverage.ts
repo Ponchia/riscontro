@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { groups } from './collectors/context.js';
 import type { Config } from './config.js';
 import { artifactPackageId, dockerRepository, pypiName } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 
 const githubGroups = ['repository', 'views', 'clones', 'referrers', 'paths', 'releases'] as const;
 const cloudflareGroups = ['totals', 'pages', 'referrers', 'vitals', 'performance'] as const;
@@ -12,7 +12,7 @@ function gscIdentity(siteUrl: string): string {
   if (siteUrl.startsWith('sc-domain:')) {
     const domain = siteUrl.slice('sc-domain:'.length).toLowerCase();
     if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(domain) || domain.includes('..'))
-      throw new PulseError('CONFIG', 'Coverage GSC property has an invalid domain identity.');
+      throw new RiscontroError('CONFIG', 'Coverage GSC property has an invalid domain identity.');
     return 'sc-domain:' + domain;
   }
   try {
@@ -29,7 +29,7 @@ function gscIdentity(siteUrl: string): string {
       throw new Error('Invalid URL-prefix property');
     return url.href;
   } catch {
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Coverage GSC property must be an exact HTTPS URL-prefix or sc-domain identity.',
     );
@@ -156,7 +156,7 @@ export interface CoverageAudit {
 export function auditCoverage(config: Config, input: unknown): CoverageAudit {
   const parsed = inventorySchema.safeParse(input);
   if (!parsed.success)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Invalid coverage inventory. Expected version 1 and 1–500 supported resource identities.',
     );
@@ -178,7 +178,7 @@ export function auditCoverage(config: Config, input: unknown): CoverageAudit {
       expected.pathPrefix &&
       !expected.projectId
     )
-      throw new PulseError('CONFIG', 'Path-scoped website inventory requires a projectId.');
+      throw new RiscontroError('CONFIG', 'Path-scoped website inventory requires a projectId.');
     const ai = expected.provider === 'gsc' && expected.searchScope === 'generativeAi';
     const key =
       expected.provider +
@@ -189,7 +189,10 @@ export function auditCoverage(config: Config, input: unknown): CoverageAudit {
         ? ':' + expected.projectId + ':' + (expected.pathPrefix ?? '')
         : '');
     if (seen.has(key))
-      throw new PulseError('CONFIG', 'Coverage inventory contains duplicate resource identities.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Coverage inventory contains duplicate resource identities.',
+      );
     seen.add(key);
     const requested =
       expected.provider === 'pypi'
@@ -198,9 +201,9 @@ export function auditCoverage(config: Config, input: unknown): CoverageAudit {
           ? ['repository']
           : (expected.groups ?? (ai ? ['totals', 'pages'] : [...gscGroups]));
     if (ai && (requested as string[]).includes('queries'))
-      throw new PulseError('CONFIG', 'Google AI coverage does not include queries.');
+      throw new RiscontroError('CONFIG', 'Google AI coverage does not include queries.');
     if (new Set(requested).size !== requested.length)
-      throw new PulseError('CONFIG', 'Coverage inventory contains duplicate groups.');
+      throw new RiscontroError('CONFIG', 'Coverage inventory contains duplicate groups.');
 
     const matches = config.resources.filter((r) => {
       if (expected.provider === 'github')

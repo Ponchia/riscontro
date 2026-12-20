@@ -1,4 +1,4 @@
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import type { SqlDriver, Statement } from './driver.js';
 
 export interface D1OperatorOptions {
@@ -24,7 +24,7 @@ export class D1HttpDriver implements SqlDriver {
       !options.apiToken ||
       /[\r\n]/.test(options.apiToken)
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Remote D1 requires valid account/database identifiers and an operator token.',
       );
@@ -48,12 +48,12 @@ export class D1HttpDriver implements SqlDriver {
   }
   private async execute(statements: Statement[]): Promise<Row[][]> {
     if (statements.length > 100)
-      throw new PulseError('ROW_LIMIT', 'D1 operator batch exceeds 100 statements.');
+      throw new RiscontroError('ROW_LIMIT', 'D1 operator batch exceeds 100 statements.');
     const body = JSON.stringify({
       batch: statements.map((s) => ({ sql: s.sql, params: s.params ?? [] })),
     });
     if (new TextEncoder().encode(body).byteLength > 1024 * 1024)
-      throw new PulseError('ROW_LIMIT', 'D1 operator request exceeds its byte budget.');
+      throw new RiscontroError('ROW_LIMIT', 'D1 operator request exceeds its byte budget.');
     let response: Response;
     try {
       response = await this.fetcher(this.endpoint, {
@@ -64,20 +64,20 @@ export class D1HttpDriver implements SqlDriver {
         signal: AbortSignal.timeout(30000),
       });
     } catch {
-      throw new PulseError(
+      throw new RiscontroError(
         'UNAVAILABLE',
         'D1 operator request outcome is unknown. Check the stored record before retrying a write.',
       );
     }
     if (!response.ok) {
       await response.body?.cancel();
-      throw new PulseError(
+      throw new RiscontroError(
         response.status === 401 || response.status === 403 ? 'AUTH' : 'UNAVAILABLE',
         'D1 operator request was rejected. Check database access and provider status.',
       );
     }
     const reader = response.body?.getReader();
-    if (!reader) throw new PulseError('UNAVAILABLE', 'D1 operator response is missing.');
+    if (!reader) throw new RiscontroError('UNAVAILABLE', 'D1 operator response is missing.');
     const decoder = new TextDecoder();
     let text = '',
       bytes = 0;
@@ -88,14 +88,14 @@ export class D1HttpDriver implements SqlDriver {
         bytes += part.value.byteLength;
         if (bytes > 16 * 1024 * 1024) {
           await reader.cancel();
-          throw new PulseError('ROW_LIMIT', 'D1 operator response exceeds its byte budget.');
+          throw new RiscontroError('ROW_LIMIT', 'D1 operator response exceeds its byte budget.');
         }
         text += decoder.decode(part.value, { stream: true });
       }
       text += decoder.decode();
     } catch (error) {
-      if (error instanceof PulseError) throw error;
-      throw new PulseError(
+      if (error instanceof RiscontroError) throw error;
+      throw new RiscontroError(
         'UNAVAILABLE',
         'D1 response was interrupted. Verify the stored result before retrying.',
       );
@@ -104,7 +104,7 @@ export class D1HttpDriver implements SqlDriver {
     try {
       value = JSON.parse(text);
     } catch {
-      throw new PulseError('UNAVAILABLE', 'D1 operator response is invalid.');
+      throw new RiscontroError('UNAVAILABLE', 'D1 operator response is invalid.');
     }
     if (
       value?.success !== true ||
@@ -117,7 +117,7 @@ export class D1HttpDriver implements SqlDriver {
           r.results.some((row) => row === null || typeof row !== 'object' || Array.isArray(row)),
       )
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'UNAVAILABLE',
         'D1 operator batch did not return a complete successful result.',
       );

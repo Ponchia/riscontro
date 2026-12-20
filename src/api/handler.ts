@@ -1,4 +1,4 @@
-import { handlePulseMcp } from '../mcp/http.js';
+import { handleRiscontroMcp } from '../mcp/http.js';
 import { readReviewHistory, readReviewRecord, reviewSummary } from '../journal.js';
 import { investigateProject } from '../investigations.js';
 import { readOwnerReview, markdownReview, reviewPeriods } from '../review.js';
@@ -6,7 +6,7 @@ import { projectGraph } from '../project-graph.js';
 import type { AggregateBindings } from '../collectors/bindings.js';
 import type { Config } from '../config.js';
 import type { Secrets } from '../auth.js';
-import { PulseError, safeError } from '../errors.js';
+import { RiscontroError, safeError } from '../errors.js';
 import { METRICS } from '../model.js';
 import { connectorCatalog } from '../collectors/registry.js';
 import { projectReport, portfolio, portfolioCards } from '../report.js';
@@ -63,7 +63,10 @@ function json(body: unknown, status = 200): Response {
 function windowFor(url: URL, now: Date): DateRange {
   const rawDays = url.searchParams.get('days');
   if (rawDays !== null && (!/^\d{1,3}$/.test(rawDays) || url.searchParams.has('from')))
-    throw new PulseError('CONFIG', 'Days must be a decimal integer and cannot combine with from.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Days must be a decimal integer and cannot combine with from.',
+    );
   return reportRange(
     {
       from: url.searchParams.get('from') ?? undefined,
@@ -75,10 +78,10 @@ function windowFor(url: URL, now: Date): DateRange {
 }
 function limitFor(url: URL, maximum = 1000): number {
   const raw = url.searchParams.get('limit') ?? '100';
-  if (!/^\d{1,4}$/.test(raw)) throw new PulseError('CONFIG', 'Invalid page size.');
+  if (!/^\d{1,4}$/.test(raw)) throw new RiscontroError('CONFIG', 'Invalid page size.');
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 1 || n > maximum)
-    throw new PulseError('CONFIG', 'Invalid page size.');
+    throw new RiscontroError('CONFIG', 'Invalid page size.');
   return n;
 }
 /** Query selectors are a contract, not hints: never return a broader result silently. */
@@ -105,7 +108,7 @@ function validateQuery(url: URL, now: Date) {
   } else if (tail === 'portfolio') {
     allowed = [...dateKeys, 'view'];
     if (url.searchParams.has('view') && url.searchParams.get('view') !== 'cards')
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Use view=cards for a compact portfolio or omit view for full reports.',
       );
@@ -125,11 +128,14 @@ function validateQuery(url: URL, now: Date) {
     dated = true;
   }
   if (!url.pathname.startsWith('/api/v1/') || !allowed)
-    throw new PulseError('NOT_FOUND', 'Endpoint was not found.');
+    throw new RiscontroError('NOT_FOUND', 'Endpoint was not found.');
   const seen = new Set<string>();
   for (const key of url.searchParams.keys()) {
     if (!allowed.includes(key) || seen.has(key))
-      throw new PulseError('CONFIG', 'Unsupported or repeated query parameter for this endpoint.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Unsupported or repeated query parameter for this endpoint.',
+      );
     seen.add(key);
   }
   const format = url.searchParams.get('format');
@@ -140,11 +146,11 @@ function validateQuery(url: URL, now: Date) {
         ? ['json', 'markdown']
         : ['json'];
     if (!formats.includes(format))
-      throw new PulseError('CONFIG', 'Unsupported format for this endpoint.');
+      throw new RiscontroError('CONFIG', 'Unsupported format for this endpoint.');
   }
   if (release) {
     const count = url.searchParams.get('days') ?? '7';
-    if (!/^[1-9]\d?$/.test(count)) throw new PulseError('CONFIG', 'Choose 1 to 90 days.');
+    if (!/^[1-9]\d?$/.test(count)) throw new RiscontroError('CONFIG', 'Choose 1 to 90 days.');
     return {
       projectId: release[1]!,
       windows: releaseWindows(url.searchParams.get('date') ?? '', Number(count)),
@@ -155,14 +161,14 @@ function validateQuery(url: URL, now: Date) {
     for (const key of ['resource', 'group']) {
       const value = url.searchParams.get(key);
       if (value !== null && !/^[a-z][a-z0-9_-]{0,63}$/.test(value))
-        throw new PulseError('CONFIG', 'Invalid collection selection.');
+        throw new RiscontroError('CONFIG', 'Invalid collection selection.');
     }
   }
   if (tail === 'runs') {
     limitFor(url);
     const resource = url.searchParams.get('resource');
     if (resource !== null && !/^[a-z][a-z0-9_-]{0,63}$/.test(resource))
-      throw new PulseError('CONFIG', 'Invalid resource identifier.');
+      throw new RiscontroError('CONFIG', 'Invalid resource identifier.');
   }
   if (tail.endsWith('/investigation') || tail.endsWith('/reviews')) limitFor(url, 100);
 }
@@ -313,7 +319,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
           ),
         );
       return secure(
-        await handlePulseMcp(request, async () => ({
+        await handleRiscontroMcp(request, async () => ({
           ...(ctx.loadMcpData
             ? await ctx.loadMcpData()
             : 'loadData' in ctx
@@ -462,7 +468,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
             },
           }),
         );
-      if (format !== 'json') throw new PulseError('CONFIG', 'Brief supports json or markdown.');
+      if (format !== 'json') throw new RiscontroError('CONFIG', 'Brief supports json or markdown.');
       return secure(
         json({
           schemaVersion: 1,
@@ -537,10 +543,10 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
     if (evidenceView) {
       const format = url.searchParams.get('format');
       if (format !== null && format !== 'json')
-        throw new PulseError('CONFIG', 'Evidence views support JSON only.');
+        throw new RiscontroError('CONFIG', 'Evidence views support JSON only.');
       if (evidenceView[2] === 'graph') {
         if ([...url.searchParams.keys()].some((key) => key !== 'format'))
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'The configuration graph has no report date or source filters.',
           );
@@ -552,7 +558,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
         (rawLimit !== null &&
           (!/^\d{1,3}$/.test(rawLimit) || Number(rawLimit) < 1 || Number(rawLimit) > 100))
       )
-        throw new PulseError('CONFIG', 'Investigation limit must be an integer from 1 to 100.');
+        throw new RiscontroError('CONFIG', 'Investigation limit must be an integer from 1 to 100.');
       const maximum = rawLimit === null ? 20 : Number(rawLimit);
       const report = await projectReport(
         data.config,
@@ -580,7 +586,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
       const secondary = url.searchParams.get('secondary') ?? '';
       const confirmation = url.searchParams.get('same_site');
       if (confirmation !== null && confirmation !== 'confirmed')
-        throw new PulseError('CONFIG', 'Same-site confirmation must be explicit or omitted.');
+        throw new RiscontroError('CONFIG', 'Same-site confirmation must be explicit or omitted.');
       const project = await projectReport(
         data.config,
         data.store,
@@ -599,7 +605,7 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
       const format = url.searchParams.get('format') ?? 'json';
       const isBrief = match[2] === 'brief';
       if (!['json', 'markdown', ...(isBrief ? [] : ['csv'])].includes(format))
-        throw new PulseError('CONFIG', 'Unsupported report format.');
+        throw new RiscontroError('CONFIG', 'Unsupported report format.');
       const report = await projectReport(
         data.config,
         data.store,

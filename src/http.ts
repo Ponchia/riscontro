@@ -1,4 +1,4 @@
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { retryAfterSeconds } from './retry-after.js';
 import type { PublicReadJob } from './public-reads.js';
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -57,7 +57,7 @@ export class HttpClient {
   /** Check before reading a credential for an exchange that cannot be admitted. */
   assertRequestBudget(): void {
     if (this.requests >= this.maximumRequests)
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Per-job request budget exhausted. Narrow the collection window.',
       );
@@ -71,7 +71,7 @@ export class HttpClient {
   async json(url: string, init: RequestInit = {}): Promise<unknown> {
     const target = new URL(url);
     if (!ORIGINS.has(target.origin) || target.username || target.password)
-      throw new PulseError('CONFIG', 'Provider request origin is not permitted.');
+      throw new RiscontroError('CONFIG', 'Provider request origin is not permitted.');
     if (target.hostname === 'mastodon.social') {
       if (
         !/^\/api\/v1\/timelines\/tag\/[a-z][a-z0-9_]{0,47}$/.test(target.pathname) ||
@@ -79,7 +79,7 @@ export class HttpClient {
         target.hash ||
         Object.keys(init).length
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Only bounded anonymous local Mastodon hashtag requests are permitted.',
         );
@@ -101,7 +101,7 @@ export class HttpClient {
           params.get('per_page') === '50' &&
           /^[a-z0-9]{1,30}$/.test(params.get('tag') ?? '');
       if (!fixed || target.hash || Object.keys(init).length)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Only bounded anonymous developer community queries are permitted.',
         );
@@ -141,7 +141,7 @@ export class HttpClient {
         ) ||
         Object.keys(init).length
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Only bounded anonymous public discussion searches are permitted.',
         );
@@ -167,7 +167,7 @@ export class HttpClient {
         init.body ||
         init.credentials
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Only anonymous public registry statistics reads are permitted.',
         );
@@ -180,7 +180,10 @@ export class HttpClient {
         target.hash ||
         init.method !== 'POST')
     )
-      throw new PulseError('CONFIG', 'Only the read-only URL inspection endpoint is permitted.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Only the read-only URL inspection endpoint is permitted.',
+      );
     if (
       target.origin === 'https://plausible.io' &&
       (target.pathname !== '/api/v2/query' ||
@@ -188,7 +191,10 @@ export class HttpClient {
         target.hash ||
         init.method !== 'POST')
     )
-      throw new PulseError('CONFIG', 'Only the read-only Plausible statistics query is permitted.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Only the read-only Plausible statistics query is permitted.',
+      );
     if (
       target.origin === 'https://api.umami.is' &&
       (!/^\/v1\/websites\/[A-Za-z0-9_-]+\/pageviews$/.test(target.pathname) ||
@@ -198,7 +204,7 @@ export class HttpClient {
           (key) => !['startAt', 'endAt', 'timezone', 'unit'].includes(key),
         ))
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Only the read-only Umami website pageviews endpoint is permitted.',
       );
@@ -219,7 +225,7 @@ export class HttpClient {
         target.searchParams.getAll('siteUrl').length === 1 &&
         target.searchParams.getAll('apikey').length <= 1;
       if (!oauth && !stats)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Only fixed Bing statistics reads and token refresh are permitted.',
         );
@@ -227,7 +233,7 @@ export class HttpClient {
     const saved = this.publicReads?.replay(url, init);
     if (saved) {
       if (saved.byteLength > this.maximumBytes)
-        throw new PulseError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
+        throw new RiscontroError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
       return JSON.parse(new TextDecoder().decode(saved)) as unknown;
     }
     const failures: string[] = [];
@@ -248,7 +254,7 @@ export class HttpClient {
           await this.sleep(100 * 2 ** attempt);
           continue;
         }
-        throw new PulseError(
+        throw new RiscontroError(
           'NETWORK',
           `Provider fetch failed (${failures.join(', ')}). No upstream error content retained.`,
           true,
@@ -257,7 +263,7 @@ export class HttpClient {
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel();
         // Do not store the upstream Location header or response body.
-        throw new PulseError(
+        throw new RiscontroError(
           'REDIRECT',
           'Provider redirect refused. Verify the provider endpoint.',
         );
@@ -276,7 +282,7 @@ export class HttpClient {
         (response.headers.get('x-ratelimit-remaining')?.trim() === '0' || stated !== undefined)
       ) {
         await response.body?.cancel();
-        throw new PulseError(
+        throw new RiscontroError(
           'RATE_LIMIT',
           'GitHub quota is exhausted. Retry in a later collection run.',
           true,
@@ -285,7 +291,7 @@ export class HttpClient {
       }
       if (response.status === 429 && !this.retryRateLimits) {
         await response.body?.cancel();
-        throw new PulseError(
+        throw new RiscontroError(
           'RATE_LIMIT',
           'Provider quota requires a later collection run.',
           true,
@@ -297,7 +303,7 @@ export class HttpClient {
       // revoke the provider's guidance, including on a 503 response.
       if (retryableStatus && stated !== undefined && (stated > 10 || attempt === 2)) {
         await response.body?.cancel();
-        throw new PulseError(
+        throw new RiscontroError(
           'RATE_LIMIT',
           'Provider rate limit requires a later collection run.',
           true,
@@ -312,25 +318,25 @@ export class HttpClient {
       if (!response.ok) {
         await response.body?.cancel();
         if (response.status === 401)
-          throw new PulseError('AUTH', 'Provider credentials were rejected.');
+          throw new RiscontroError('AUTH', 'Provider credentials were rejected.');
         if (response.status === 403)
-          throw new PulseError(
+          throw new RiscontroError(
             'PERMISSION',
             'Provider denied this dataset. Verify account and least-privilege permissions.',
           );
         if (response.status === 429)
-          throw new PulseError('RATE_LIMIT', 'Provider rate limit exceeded.', true, stated);
+          throw new RiscontroError('RATE_LIMIT', 'Provider rate limit exceeded.', true, stated);
         if (response.status === 404)
-          throw new PulseError('NOT_FOUND', 'Provider resource or dataset is unavailable.');
-        throw new PulseError('UNAVAILABLE', `Provider returned HTTP ${response.status}.`);
+          throw new RiscontroError('NOT_FOUND', 'Provider resource or dataset is unavailable.');
+        throw new RiscontroError('UNAVAILABLE', `Provider returned HTTP ${response.status}.`);
       }
       const length = Number(response.headers.get('content-length'));
       if (Number.isFinite(length) && length > this.maximumBytes) {
         await response.body?.cancel();
-        throw new PulseError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
+        throw new RiscontroError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
       }
       const reader = response.body?.getReader();
-      if (!reader) throw new PulseError('SCHEMA', 'Provider returned no JSON body.');
+      if (!reader) throw new RiscontroError('SCHEMA', 'Provider returned no JSON body.');
       const chunks: Uint8Array[] = [];
       let size = 0;
       try {
@@ -340,13 +346,13 @@ export class HttpClient {
           size += value.byteLength;
           if (size > this.maximumBytes) {
             await reader.cancel();
-            throw new PulseError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
+            throw new RiscontroError('ROW_LIMIT', 'Provider response exceeds the byte budget.');
           }
           chunks.push(value);
         }
       } catch (error) {
-        if (error instanceof PulseError) throw error;
-        throw new PulseError('NETWORK', 'Provider response stream failed.', true);
+        if (error instanceof RiscontroError) throw error;
+        throw new RiscontroError('NETWORK', 'Provider response stream failed.', true);
       }
       const bytes = new Uint8Array(size);
       let offset = 0;
@@ -359,9 +365,9 @@ export class HttpClient {
         this.publicReads?.record(url, init, response, bytes);
         return parsed;
       } catch {
-        throw new PulseError('SCHEMA', 'Provider returned malformed JSON.');
+        throw new RiscontroError('SCHEMA', 'Provider returned malformed JSON.');
       }
     }
-    throw new PulseError('NETWORK', 'Provider retry budget exhausted.', true);
+    throw new RiscontroError('NETWORK', 'Provider retry budget exhausted.', true);
   }
 }

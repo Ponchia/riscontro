@@ -1,5 +1,5 @@
 import type { Config } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { evaluateDailyCountEvidence } from './evidence-compatibility.js';
 import { metricScope, projectReport, type MetricCard, type ProjectReport } from './report.js';
 import type { Store } from './storage/store.js';
@@ -8,7 +8,7 @@ import { addDays, day, dateInZone, days, type DateRange } from './time.js';
 export function releaseWindows(date: string, count = 7) {
   day(date);
   if (!Number.isInteger(count) || count < 1 || count > 90)
-    throw new PulseError('CONFIG', 'Choose 1 to 90 days on each side of the release.');
+    throw new RiscontroError('CONFIG', 'Choose 1 to 90 days on each side of the release.');
   return {
     releaseDate: date,
     daysPerSide: count,
@@ -25,7 +25,7 @@ export async function readReleaseReports(
   now: Date,
 ) {
   const project = config.projects.find((p) => p.id === projectId);
-  if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
+  if (!project) throw new RiscontroError('NOT_FOUND', 'Project was not found.');
   const read = async (window: DateRange) => {
     const snapshot = await store.reportingSnapshot({ ...config, projects: [project] }, window);
     return projectReport(config, snapshot, projectId, window, now);

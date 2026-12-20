@@ -19,9 +19,16 @@ const plan = setupPlan({
 });
 assert.equal(
   plan.setup.split('\n')[0],
-  'npx --no-install riscontro init --project sample-lib --package @example/lib --repository example/lib --pypi example-lib --dockerhub example/lib',
+  'npx --no-install riscontro init --project sample-lib --package @example/lib --repository example/lib --pypi example-lib --dockerhub example/lib --config riscontro.config.json',
 );
-assert.equal(plan.collect.split('\n')[1], 'npx --no-install riscontro channels sample-lib');
+assert.equal(
+  plan.collect.split('\n')[1],
+  'npx --no-install riscontro channels sample-lib --config riscontro.config.json --db .riscontro/riscontro.db',
+);
+for (const line of plan.setup.split('\n'))
+  assert.ok(line.endsWith(' --config riscontro.config.json'));
+for (const line of plan.collect.split('\n'))
+  assert.ok(line.endsWith(' --config riscontro.config.json --db .riscontro/riscontro.db'));
 assert.equal(plan.summary, '2 daily series · 3 snapshots');
 const draft = parseConfig(JSON.parse(JSON.stringify(plan.config)));
 assert.deepEqual(draft.connections, []);
@@ -39,7 +46,9 @@ assert.deepEqual(
   draft.projects[0].resources.map((binding) => binding.resource),
   draft.resources.map((resource) => resource.id),
 );
-assert.ok((await read('cli/index.html')).includes('data-download download="pulse.config.json"'));
+assert.ok(
+  (await read('cli/index.html')).includes('data-download download="riscontro.config.json"'),
+);
 assert.ok(setupPlan({ project }).error);
 assert.equal(setupPlan({ project, repository: 'example/lib' }).daily, false);
 for (const bad of [

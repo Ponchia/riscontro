@@ -55,6 +55,8 @@ test('missing API token locks an unconfigured Worker without parsing private con
 });
 test('valid login works before D1 availability and grants only the existing signed session', async () => {
   const { env, counts } = environment('not configured yet');
+  delete env.PULSE_API_TOKEN;
+  env.RISCONTRO_API_TOKEN = token;
   const response = await worker.fetch(
     new Request('https://pulse.example/login', {
       method: 'POST',
@@ -65,6 +67,15 @@ test('valid login works before D1 availability and grants only the existing sign
   );
   assert.equal(response.status, 303);
   assert.match(response.headers.get('set-cookie')!, /HttpOnly; SameSite=Strict/);
+  env.PULSE_API_TOKEN = 'different-synthetic-reporting-token';
+  const conflict = await worker.fetch(
+    new Request('https://pulse.example/api/v1/projects', {
+      headers: { Authorization: 'Bearer ' + token },
+    }),
+    env,
+  );
+  assert.equal(conflict.status, 503);
+  assert.doesNotMatch(await conflict.text(), /synthetic/);
   assert.equal(counts().databaseCalls, 0);
 });
 test('cross-origin login and unsupported methods do not initialize D1', async () => {

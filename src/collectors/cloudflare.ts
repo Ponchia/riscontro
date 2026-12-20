@@ -1,6 +1,6 @@
 import type { Resource } from '../config.js';
 import type { Collected, Observation } from '../model.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { addDays, contains, day } from '../time.js';
 import { array, number, object, safePath, text, coalesceCounts } from '../validation.js';
 import { collected, entry, token, type CollectContext } from './context.js';
@@ -22,7 +22,7 @@ export async function cloudflareGraphQL(
     }),
   );
   if (Array.isArray(data.errors) && data.errors.length)
-    throw new PulseError(
+    throw new RiscontroError(
       'PERMISSION',
       'Cloudflare GraphQL rejected the dataset or fields. Run probe, verify RUM permissions and siteTag (not the public beacon token).',
     );
@@ -60,7 +60,7 @@ export async function collectCloudflare(
     );
     const raw = array(data[dataset], 'Cloudflare RUM groups');
     if (raw.length >= limit)
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Cloudflare group limit reached; narrow the date window before publishing. The response may be truncated.',
       );
@@ -129,7 +129,7 @@ export async function collectCloudflare(
     );
     const raw = array(data[dataset], 'Cloudflare performance groups');
     if (raw.length >= limit)
-      throw new PulseError('ROW_LIMIT', 'Performance query hit the group limit.');
+      throw new RiscontroError('ROW_LIMIT', 'Performance query hit the group limit.');
     const rows: Observation[] = [];
     const mappings: Record<string, string> = {
       pageLoadTimeP75: 'cloudflare.load_p75',
@@ -166,7 +166,7 @@ export async function collectCloudflare(
       'Missing/negative sentinel samples are unavailable, not zero. Daily p75 is never averaged.',
     ]);
   }
-  throw new PulseError('CONFIG', 'Unknown Cloudflare collection group.');
+  throw new RiscontroError('CONFIG', 'Unknown Cloudflare collection group.');
 }
 export async function probeCloudflare(r: Cloudflare, ctx: CollectContext): Promise<unknown> {
   // Account-specific capability discovery; schema presence is not authorization.
