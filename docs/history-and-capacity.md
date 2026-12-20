@@ -11,11 +11,82 @@ for real files. The examples below use synthetic data.
 | What you have                                                             | First step                                                                                        |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | Saved daily GitHub traffic, npm or PyPI Stats JSON                        | Preview `import-history` against the intended local resource                                      |
+| Daily counts in a spreadsheet                                             | [Fill a private CSV template](#move-daily-counts-from-a-spreadsheet)                              |
 | Daily Plausible, Umami or Matomo aggregates                               | [Create a website history template](#import-website-history) and preview the prepared file        |
 | A configured source that serves past dates                                | Use `plan` and [bounded backfill](operations.md#dry-runs-and-bounded-catch-up) for a specific gap |
 | Repeated collection of older dates                                        | Configure [history](configuration.md#older-history) and preview `history-next`                    |
 | A complete Riscontro backup                                               | Use [restore](operations.md) into a new empty database                                            |
 | No archive and an expired provider window, or an old snapshot never taken | Preserve the gap and start collecting future observations                                         |
+
+## Move daily counts from a spreadsheet
+
+Use the source checkout for these commands. Start with a reviewed
+configuration for the original source. Work locally in a private directory.
+Keep the original export and a [restorable backup](operations.md) before
+applying any changes. Templates can identify sites, repositories and hosts.
+No provider credentials or file uploads are needed.
+
+For example, generate three rows for an npm resource called `package`.
+The output file must be new. Omit both dates to get a single placeholder
+row to copy. For GitHub include `--group views` or `--group clones`.
+
+```sh
+node dist/cli.js history-template --resource package --format csv --from 2025-01-01 --to 2025-01-03 --out daily.csv
+```
+
+Match each count to its date and check the source. Keep the column order,
+source and calendar on every row. Save as comma-separated UTF-8. Treat the
+date column as text to keep `YYYY-MM-DD`. Use whole counts without formulas
+or thousands separators. This example records zero downloads on January 1,
+leaves January 2 unknown and records twelve downloads on January 3.
+
+```csv
+source,calendar,date,downloads
+"npm:example-library","day:UTC",2025-01-01,0
+"npm:example-library","day:UTC",2025-01-02,
+"npm:example-library","day:UTC",2025-01-03,12
+```
+
+| Source     | Counts to copy for each completed day                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| npm        | Package downloads in UTC                                                                                                                   |
+| PyPI Stats | Overall downloads without mirrors in UTC                                                                                                   |
+| GitHub     | Views and unique viewers, or clones and unique cloners, in UTC. Keep the same numeric repository ID throughout if pinned or already known. |
+| Plausible  | Native pageviews and visitors in the site calendar. Exclude imported traffic and filters.                                                  |
+| Umami      | Pageviews and sessions in UTC                                                                                                              |
+| Matomo     | Pageviews and visits in the configured site calendar and scope. Daily unique visitors may be empty.                                        |
+
+Use one source and dataset per file. Keep a comma for each empty cell.
+If a required count is missing, leave **all** counts blank on that date.
+Include at least one measured day. The earliest and latest dates set the
+preview window even when their counts are blank. File order can vary.
+Every row, including blank-count days, must have a unique completed date.
+The [daily file limits](#import-daily-files) include blank-count rows.
+
+These are operator declarations. Riscontro checks the supplied identity
+and columns but cannot verify that copied counts came from that source.
+Use the original JSON workflow when provider query metadata is available.
+Never paste individual events or personal identifiers.
+
+```sh
+node dist/cli.js import-history --resource package --input daily.csv --input-format csv --fail-on-conflict --json
+```
+
+Check `firstMissingRanges` for up to ten date ranges missing from the
+file and `firstDifferences` for up to ten dates that disagree with stored
+counts. Correct the file if needed. After reviewing the preview, apply
+the same file with the same options.
+
+```sh
+node dist/cli.js import-history --resource package --input daily.csv --input-format csv --fail-on-conflict --apply
+```
+
+For CSV and JSON, `--fail-on-conflict` blocks the whole file if any supplied
+day differs from a publication. Preview and apply both return exit code 2
+and `blocked: true` in JSON. Apply checks again inside the transaction.
+`newDays` counts candidates and `publishedDays` counts actual additions.
+Without that flag the importer fills new days and skips all overlaps.
+Omitting `--input-format` selects JSON regardless of the filename.
 
 ## Import daily files
 

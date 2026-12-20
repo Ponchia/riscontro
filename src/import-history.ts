@@ -3,6 +3,7 @@ import { collected, entry } from './collectors/context.js';
 import type { Config, Resource } from './config.js';
 import { archiveFields as fields, websiteTemplate, websiteHistory } from './website-history.js';
 import { invariant, PulseError } from './errors.js';
+import { csvArchive, csvTemplate } from './history-csv.js';
 import { canonicalDimensions, type Observation } from './model.js';
 import { Store } from './storage/store.js';
 import { SqliteDriver } from './storage/sqlite.js';
@@ -10,6 +11,7 @@ import {
   addDays,
   dateInZone,
   day,
+  days,
   range,
   daysBetween,
   sourceTimezone,
@@ -50,6 +52,53 @@ export function historyTemplate(config: Config, resourceId: string, group?: stri
     default:
       throw new PulseError('CONFIG', supported);
   }
+}
+
+export function archiveTemplate(
+  config: Config,
+  resourceId: string,
+  group: string | undefined,
+  now: Date,
+  options: { format?: string; from?: string; to?: string },
+) {
+  const template = historyTemplate(config, resourceId, group);
+  if (options.format === 'csv') {
+    if ((options.from === undefined) !== (options.to === undefined))
+      throw new PulseError('CONFIG', 'CSV date ranges require both --from and --to.');
+    return csvTemplate(
+      config,
+      config.resources.find((r) => r.id === resourceId)!,
+      group,
+      now,
+      options.from,
+      options.to,
+    );
+  }
+  if (options.format && options.format !== 'json')
+    throw new PulseError('CONFIG', 'History templates support json or csv.');
+  if (options.from || options.to)
+    throw new PulseError(
+      'CONFIG',
+      'Use --format csv for dated templates. JSON templates omit date ranges.',
+    );
+  return JSON.stringify(template, null, 2);
+}
+
+function missingRanges(window: DateRange, ordered: string[]) {
+  const gaps: DateRange[] = [];
+  if (daysBetween(window.from, window.to) === ordered.length) return gaps;
+  const supplied = new Set(ordered);
+  let gap: DateRange | undefined;
+  for (const date of days(window)) {
+    if (supplied.has(date)) gap = undefined;
+    else if (gap) gap.to = date;
+    else {
+      if (gaps.length === 10) break;
+      gap = { from: date, to: date };
+      gaps.push(gap);
+    }
+  }
+  return gaps;
 }
 
 /** Offline provider responses. A GitHub traffic response needs the repository
@@ -201,26 +250,31 @@ export async function importHistory(
   path: string,
   apply: boolean,
   now: Date,
+  options: { format?: 'json' | 'csv'; failOnConflict?: boolean } = {},
 ) {
+  const format = options.format ?? 'json';
   const resource = config.resources.find((r) => r.id === resourceId);
   if (!resource) throw new PulseError('CONFIG', 'Select a configured resource for this archive.');
-  const { group, window, ordered, observations, identity } = normalize(
-    config,
-    resource,
-    input,
-    now,
-  );
+  const csv = format === 'csv' ? csvArchive(config, resource, input, now) : undefined;
+  const normalized = normalize(config, resource, csv?.input ?? input, now);
+  const { group, ordered, observations, identity } = normalized;
+  const window = csv?.window ?? normalized.window;
   validateCollected(collected(window, observations), resource.provider, config.settings.maxRows);
   const summarize = (existing: Set<string>, differing: string[] = []) => {
     const incoming = ordered.filter((date) => !existing.has(date));
+    const blocked = !!options.failOnConflict && differing.length > 0;
     return {
       mode: apply ? 'apply' : 'preview',
+      format,
+      blocked,
+      publishedDays: apply && !blocked ? incoming.length : 0,
       resourceId,
       provider: resource.provider,
       group,
       window,
       timezone: sourceTimezone(resource),
       missingDays: daysBetween(window.from, window.to) - ordered.length,
+      firstMissingRanges: missingRanges(window, ordered),
       suppliedDays: ordered.length,
       skippedPublishedDays: ordered.length - incoming.length,
       matchingDays: existing.size - differing.length,
@@ -248,11 +302,17 @@ export async function importHistory(
     // One private connection owns the whole import. Recheck coverage under the
     // write lock. Even a failed final partition insert rolls back every stage.
     db.exec(apply ? 'BEGIN IMMEDIATE' : 'BEGIN');
+    // Consecutive staging chunks share the same insert. Keep one compiled
+    // statement for this transaction instead of preparing it for every chunk.
+    let last: { sql: string; statement: ReturnType<typeof db.prepare> } | undefined;
     const store = new Store({
       all: (s) => driver.all(s),
       async batch(statements) {
         if (!apply) throw new PulseError('CONFIG', 'Preview is read-only.');
-        for (const s of statements) db.prepare(s.sql).run(...(s.params ?? []));
+        for (const s of statements) {
+          if (last?.sql !== s.sql) last = { sql: s.sql, statement: db.prepare(s.sql) };
+          last.statement.run(...(s.params ?? []));
+        }
       },
       async readBatch(statements) {
         return Promise.all(statements.map((s) => driver.all(s)));
@@ -277,11 +337,9 @@ export async function importHistory(
     }
     // Compare daily counts only. Matching a live count never changes the
     // provenance of either series. A published empty day is a difference.
-    const expected = new Map(ordered.map((date) => [date, new Set<string>()]));
-    for (const o of observations)
-      expected
-        .get(o.to)!
-        .add(JSON.stringify([o.metric, o.timezone, canonicalDimensions(o.dimensions), o.value]));
+    // Index incoming observations only on overlap. Each archive has at most
+    // three metrics per day. Consume each match once to detect extra rows too.
+    const expected = new Map<string, Observation[]>();
     const existing = new Set<string>(),
       changed = new Set<string>();
     const query = db.prepare(`SELECT p.day,o.metric,o.timezone,o.dimensions_json,o.value
@@ -289,21 +347,33 @@ export async function importHistory(
       AND o.resource_id=p.resource_id AND o.group_id=p.group_id AND o.partition_day=p.day
       WHERE p.resource_id=? AND p.group_id=? AND p.day IN (SELECT value FROM json_each(?))`);
     for (const row of query.iterate(resourceId, group, JSON.stringify(ordered))) {
+      if (!expected.size) {
+        for (const o of observations) {
+          const bucket = expected.get(o.to);
+          if (bucket) bucket.push(o);
+          else expected.set(o.to, [o]);
+        }
+      }
       const date = String(row.day);
       existing.add(date);
-      if (
-        !expected
-          .get(date)!
-          .delete(JSON.stringify([row.metric, row.timezone, row.dimensions_json, row.value]))
-      )
-        changed.add(date);
+      const bucket = expected.get(date)!;
+      const index = bucket.findIndex(
+        (o) =>
+          o.metric === row.metric &&
+          o.timezone === row.timezone &&
+          o.value === row.value &&
+          canonicalDimensions(o.dimensions) === row.dimensions_json,
+      );
+      if (index < 0) changed.add(date);
+      else bucket.splice(index, 1);
     }
     const summary = summarize(
       existing,
       ordered.filter(
-        (date) => existing.has(date) && (changed.has(date) || expected.get(date)!.size > 0),
+        (date) => existing.has(date) && (changed.has(date) || expected.get(date)!.length > 0),
       ),
     );
+    if (summary.blocked) return summary; // The finally block rolls back even registration.
     if (apply && summary.newDays) {
       const owner = crypto.randomUUID(),
         key = resourceId + ':' + group;
@@ -314,7 +384,9 @@ export async function importHistory(
         { from: summary.firstNewDay!, to: summary.lastNewDay! },
         selected,
         [
-          'Imported from an operator-supplied daily archive. No live provider request. Only supplied days were published.',
+          'Imported from an operator-supplied daily ' +
+            format.toUpperCase() +
+            ' archive. No live provider request. Only supplied days were published.',
         ],
         'provider_limited',
       );

@@ -31,10 +31,12 @@ import { archiveDigest } from './digest-archive.js';
 import { batchDigests } from './digest-batch.js';
 import { collectBatch } from './collect-batch.js';
 import { compactBatch } from './compact-batch.js';
-import { importHistory, historyTemplate } from './import-history.js';
+import { importHistory, archiveTemplate } from './import-history.js';
+import { archiveBytes } from './history-csv.js';
 import { collectHistory } from './history.js';
 import { csvReport } from './report-export.js';
-import { visibilityCli, privateJson } from './visibility-cli.js';
+import { visibilityCli } from './visibility-cli.js';
+import { privateJson, privateText } from './private-input.js';
 import { inspectUrls } from './inspection.js';
 import { auditCoverage } from './coverage.js';
 import { observedCoverage } from './coverage-report.js';
@@ -68,9 +70,9 @@ riscontro collect-batch --root DIR --input FILE [--apply]
 riscontro reconcile                    Revisit one opted-in GSC dataset/day; local SQLite only
 riscontro backfill --from DATE --to DATE Collect planned chunks with an explicit job budget
 riscontro history-next [--apply]         Preview or collect one older chunk from an opted-in dataset
-riscontro history-template --resource ID [--group views|clones]
-                                         Print a private archive template without opening storage
-riscontro import-history --resource ID --input FILE [--apply] [--json]
+riscontro history-template --resource ID [--group views|clones] [--format json|csv] [--out FILE]
+                                         Add --from DATE --to DATE to prefill CSV dates
+riscontro import-history --resource ID --input FILE [--input-format json|csv] [--fail-on-conflict] [--apply] [--json]
                                          Preview daily downloads, GitHub or website aggregates. Apply fills gaps.
 riscontro probe [--from DATE --to DATE]  Read-only capability check; explicit windows up to 7 days
 riscontro inspect --resource ID --input FILE  Inspect an explicit JSON list of 1–20 GSC URLs
@@ -191,6 +193,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       format: { type: 'string' },
       out: { type: 'string' },
       input: { type: 'string' },
+      'input-format': { type: 'string' },
+      'fail-on-conflict': { type: 'boolean' },
       suite: { type: 'string' },
       session: { type: 'string' },
       port: { type: 'string' },
@@ -218,8 +222,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     throw new PulseError('CONFIG', 'Output format must be json, markdown or csv.');
   if (v.json && v.format && v.format !== 'json')
     throw new PulseError('CONFIG', '--json conflicts with the selected output format.');
-  if (v.format && !['report', 'brief', 'review'].includes(command))
-    throw new PulseError('CONFIG', '--format applies only to report, brief or review.');
+  if (
+    v['input-format'] !== undefined &&
+    v['input-format'] !== 'csv' &&
+    v['input-format'] !== 'json'
+  )
+    throw new PulseError('CONFIG', 'Use --input-format csv or json.');
   if (['brief', 'review'].includes(command) && v.format === 'csv')
     throw new PulseError(
       'CONFIG',
@@ -255,11 +263,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     if ((v.from === undefined) !== (v.to === undefined))
       throw new PulseError('CONFIG', 'A dated probe requires both --from and --to.');
   }
-  if (v.out && !['report', 'brief', 'review', 'export', 'inspect', 'visibility'].includes(command))
-    throw new PulseError(
-      'CONFIG',
-      '--out applies to report, brief, review, export, inspect or visibility.',
-    );
   validateCliInput(
     command,
     positionals.slice(1),
@@ -283,6 +286,17 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       ? range(v.from, v.to, MAX_PROBE_DAYS)
       : undefined;
   const now = new Date();
+  const configPath = resolve(v.config ?? 'pulse.config.json');
+  if (command === 'history-template') {
+    const output = archiveTemplate(await configFrom(configPath), v.resource!, v.group, now, v);
+    if (v.out)
+      await writeFile(v.out, output + (v.format === 'csv' ? '\r\n' : '\n'), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+    else console.log(output);
+    return 0;
+  }
   // Installation-owned capability for self-hosted analytics instances (ADR
   // 0004). Only this Node entry point creates it; no flag or config selects it.
   const bindings = { selfHosted: nodeSelfHosted(process.env) };
@@ -351,7 +365,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     );
   if (v.limit !== undefined && Number(v.limit) > 100)
     throw new PulseError('CONFIG', 'Review history limit must be between 1 and 100.');
-  const configPath = resolve(v.config ?? 'pulse.config.json');
   if (command === 'pilot-rotate') {
     console.log(JSON.stringify(await rotateDashboardKey(v.root!, positionals[1]!, !!v.apply)));
     return 0;
@@ -662,39 +675,42 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       store.driver.close?.();
     }
   }
-  if (command === 'history-template') {
-    console.log(
-      JSON.stringify(historyTemplate(await configFrom(configPath), v.resource!, v.group), null, 2),
-    );
-    return 0;
-  }
   if (command === 'import-history') {
     const config = await configFrom(configPath);
     const result = await importHistory(
       config,
       v.resource!,
-      await privateJson(v.input, 1024 * 1024),
+      v['input-format'] === 'csv'
+        ? await privateText(v.input, archiveBytes)
+        : await privateJson(v.input, archiveBytes),
       dbPath,
       !!v.apply,
       now,
+      { format: v['input-format'], failOnConflict: v['fail-on-conflict'] },
     );
     console.log(
       v.json
         ? JSON.stringify(result, null, 2)
         : [
             `${result.provider} · ${result.resourceId} · ${result.group} · ${result.window.from} to ${result.window.to} (${result.timezone})`,
-            `${result.suppliedDays} supplied days · ${result.skippedPublishedDays} already published · ${result.newDays} new`,
-            `${result.missingDays} days absent from the file within this window`,
-            `${result.matchingDays} matching days · ${result.differingDays} differing days` +
+            `Days supplied ${result.suppliedDays} · Already published ${result.skippedPublishedDays} · Eligible gaps ${result.newDays}`,
+            `Days missing from this file ${result.missingDays}`,
+            ...result.firstMissingRanges.map(
+              (gap) =>
+                '  Missing from file · ' + gap.from + (gap.to === gap.from ? '' : ' to ' + gap.to),
+            ),
+            `Matching days ${result.matchingDays} · Differing days ${result.differingDays}` +
               (result.firstDifferences.length
                 ? ' (starting with ' + result.firstDifferences.join(', ') + ')'
                 : ''),
-            v.apply
-              ? 'Import complete. Published days were preserved.'
-              : 'Preview only. Review the source and dates before using --apply.',
+            result.blocked
+              ? 'Conflicting dates blocked the entire file. No days published.'
+              : v.apply
+                ? `Days added ${result.publishedDays}. Previously published days were preserved.`
+                : 'Preview only. Review the source and dates before using --apply.',
           ].join('\n'),
     );
-    return 0;
+    return result.blocked ? 2 : 0;
   }
   let inspectionInput: string[] | undefined;
   if (command === 'inspect') {

@@ -27,6 +27,17 @@ function header(config: Config, resource: Website) {
   };
 }
 
+// This is an operator declaration, not evidence that a provider ran a query.
+export function nativeDailyQuery(siteId: string, from: string, to: string) {
+  return {
+    site_id: siteId,
+    metrics: ['pageviews', 'visitors'],
+    dimensions: ['time:day'],
+    date_range: [from, to],
+    include: { imports: false },
+  };
+}
+
 /** Source identifiers and date labels are required even when a provider
  * response omits them. Never output a connection or a usable example count. */
 export function websiteTemplate(config: Config, resource: Website) {
@@ -38,13 +49,7 @@ export function websiteTemplate(config: Config, resource: Website) {
       return {
         ...base,
         data: {
-          query: {
-            site_id: resource.siteId,
-            metrics: ['pageviews', 'visitors'],
-            dimensions: ['time:day'],
-            date_range: [from, to],
-            include: { imports: false },
-          },
+          query: nativeDailyQuery(resource.siteId, from, to),
           results: [],
         },
       };

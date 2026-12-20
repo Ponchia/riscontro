@@ -162,6 +162,8 @@ to fill gaps. The same workflow accepts npm and PyPI Stats archives and
 [daily website aggregates](history-and-capacity.md#import-website-history)
 from Plausible, Umami and Matomo. Start with `history-template --resource ID`
 in a source build to see the file shape for your configured resource.
+For spreadsheets, [prepare a dated CSV template](history-and-capacity.md#move-daily-counts-from-a-spreadsheet)
+and preview conflicts before applying.
 
 No command here enables a recurring timer, changes account grants or provisions
 a Worker. See [deployment](deployment.md) when those operator actions are intended.

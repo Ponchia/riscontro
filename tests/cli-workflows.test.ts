@@ -118,6 +118,53 @@ test('history CLI previews offline, applies explicitly and does not advance live
     assert.equal(runJson([...args, '--apply']).mode, 'apply');
     assert.equal(runJson(args).skippedPublishedDays, 1);
     assert.equal(runJson(args).matchingDays, 1);
+    const sheet = join(dir, 'history.csv');
+    const templateArgs = [
+      'history-template',
+      '--resource',
+      'source',
+      '--format',
+      'csv',
+      '--from',
+      '2024-01-01',
+      '--to',
+      '2024-01-03',
+      '--out',
+      sheet,
+    ];
+    assert.equal(run(dir, templateArgs).status, 0);
+    if (process.platform !== 'win32') assert.equal(statSync(sheet).mode & 0o077, 0);
+    const draft = readFileSync(sheet, 'utf8');
+    assert.match(
+      draft,
+      /^source,calendar,date,downloads\r\n"npm:@example\/package","day:UTC",2024-01-01,\r\n/,
+    );
+    const csv = '\ufeff' + draft.replace('01-01,', '01-01,"19"').replace('01-03,', '01-03,0');
+    writeFileSync(sheet, csv);
+    assert.equal(run(dir, templateArgs).status, 1);
+    assert.equal(readFileSync(sheet, 'utf8'), csv);
+    const apply = [
+      'import-history',
+      '--resource',
+      'source',
+      '--input',
+      sheet,
+      '--input-format',
+      'csv',
+      '--json',
+      '--apply',
+    ];
+    const blocked = run(dir, [...apply, '--fail-on-conflict']);
+    assert.equal(blocked.status, 2, blocked.stderr);
+    assert.equal(JSON.parse(blocked.stdout).publishedDays, 0);
+    const result = run(
+      dir,
+      apply.filter((arg) => arg !== '--json'),
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Days added 1\./);
+    assert.match(result.stdout, /Differing days 1 .*2024-01-01/);
+    assert.match(result.stdout, /Missing from file · 2024-01-02/);
     assert.deepEqual(runJson(['history-next']), { mode: 'preview', pending: 0, job: null });
   } finally {
     rmSync(dir, { recursive: true, force: true });
