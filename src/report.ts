@@ -613,6 +613,60 @@ export async function* portfolioReports(
     for (const project of page.projects)
       yield await projectReport(config, page.store, project.id, window, now);
 }
+/** Project each report before advancing the iterator. No per-post details,
+ * inspection results or breakdowns accumulate in the overview response. */
+export async function portfolioCards(config: Config, store: Store, window: DateRange, now: Date) {
+  const reports = [];
+  for await (const report of portfolioReports(config, store, window, now)) {
+    reports.push({
+      project: report.project,
+      window: report.window,
+      discussions: report.discussions,
+      resources: {
+        resources: (report.resources?.resources ?? []).map(
+          ({ id, provider, enabled, bindings }) => ({
+            id,
+            provider,
+            enabled,
+            bindings: bindings.map(({ effectiveFrom, effectiveTo }) => ({
+              effectiveFrom,
+              effectiveTo,
+            })),
+          }),
+        ),
+      },
+      cards: report.cards.map((card) => ({
+        resourceId: card.resourceId,
+        provider: card.provider,
+        metric: card.metric,
+        label: card.label,
+        unit: card.unit,
+        aggregation: card.aggregation,
+        timezone: card.timezone,
+        value: card.value,
+        latestValue: card.latestValue,
+        latestPeriod: card.latestPeriod,
+        coverage: {
+          status: card.coverage.status,
+          qualities: card.coverage.qualities,
+          observedDays: card.coverage.observedDays,
+          expectedDays: card.coverage.expectedDays,
+        },
+        comparison: { absoluteChange: card.comparison.absoluteChange },
+        points: card.points.map(({ date, value }) => ({ date, value })),
+      })),
+    });
+  }
+  return {
+    schemaVersion: 1,
+    view: 'cards',
+    demo: config.demo,
+    window,
+    generatedAt: now.toISOString(),
+    reports,
+  };
+}
+
 export async function portfolio(config: Config, store: Store, window: DateRange, now = new Date()) {
   const reports = [];
   for await (const report of portfolioReports(config, store, window, now)) reports.push(report);

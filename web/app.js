@@ -58,8 +58,9 @@ function query() {
 function briefingPath(projectId = null) {
   return (projectId ? '/projects/' + encodeURIComponent(projectId) : '') + '/brief?' + query();
 }
-async function api(path) {
-  const response = await fetch('/api/v1' + path, { credentials: 'same-origin' });
+let portfolioExport;
+async function api(path, signal) {
+  const response = await fetch('/api/v1' + path, { credentials: 'same-origin', signal });
   if (response.status === 401) {
     location.assign('/login');
     throw Error('Session expired');
@@ -101,7 +102,9 @@ function syncControls() {
     ? 'Export saved review ↓'
     : state.view === 'health'
       ? 'Export all job statuses ↓'
-      : 'Export report ↓';
+      : state.view === 'portfolio' && !state.project
+        ? 'Export latest report ↓'
+        : 'Export report ↓';
   const end = new Date();
   end.setUTCDate(end.getUTCDate() - 1);
   const to = end.toISOString().slice(0, 10);
@@ -1876,6 +1879,8 @@ function restoreView(params) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get(id) ?? '')) $(id).value = params.get(id);
 }
 async function load({ push = false } = {}) {
+  portfolioExport?.abort();
+  portfolioExport = undefined;
   const generation = ++state.loading;
   // Replacing the report removes the control the reader just used; remember that.
   const focusLost = content.contains(document.activeElement);
@@ -1931,7 +1936,7 @@ async function load({ push = false } = {}) {
                     ? await api(
                         '/projects/' + encodeURIComponent(state.project) + '/report?' + query(),
                       )
-                    : await api('/portfolio?' + query());
+                    : await api('/portfolio?' + query() + '&view=cards');
     if (generation !== state.loading) return;
     if (state.view === 'saved-review') validateSavedReview(data);
     state.data = data;
@@ -2103,10 +2108,47 @@ function download(blob, filename) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('download').addEventListener('click', () => {
+$('download').addEventListener('click', async () => {
   if (!state.data) return;
+  const displayed = state.data;
+  let report = displayed;
+  if (displayed.view === 'cards') {
+    portfolioExport = new AbortController();
+    const button = $('download');
+    button.disabled = true;
+    $('error').hidden = true;
+    try {
+      const { from, to } = displayed.window;
+      report = await api('/portfolio?' + new URLSearchParams({ from, to }), portfolioExport.signal);
+      if (state.data !== displayed) return;
+      if (
+        report.view ||
+        report.window?.from !== from ||
+        report.window?.to !== to ||
+        !Array.isArray(report.reports) ||
+        report.reports.length !== displayed.reports.length ||
+        !report.reports.every(
+          (item, i) =>
+            item.project?.id === displayed.reports[i].project.id && Array.isArray(item.annotations),
+        )
+      )
+        throw Error('Incomplete report');
+    } catch {
+      if (state.data === displayed) {
+        $('error').textContent =
+          'The full portfolio could not be exported. Refresh the overview and try again.';
+        $('error').hidden = false;
+      }
+      return;
+    } finally {
+      if (state.data === displayed) {
+        portfolioExport = undefined;
+        button.disabled = false;
+      }
+    }
+  }
   download(
-    new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' }),
+    new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
     state.view === 'saved-review'
       ? 'riscontro-review-' + state.savedReview + '.json'
       : 'riscontro-private-report.json',

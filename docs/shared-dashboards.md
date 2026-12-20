@@ -164,3 +164,19 @@ client, server and fixtures, and excludes the separate proxy process. The
 test uses at most eight concurrent journeys. Run sustained workload and
 off-host recovery checks on the target infrastructure before setting a
 customer limit or a price.
+
+### Compare portfolio response sizes
+
+Supply a second argument from 0 to 500 to add that many synthetic public
+discussions to each project through the saved-file importer.
+
+```sh
+npm run bench:pilot -- 100 40
+```
+
+In this mode each journey also requests the full portfolio and its compact
+card view. The runner compares metric values, project ownership and discussion
+counts, checks that the overview omits post details, and verifies discussion
+recovery during each restore. It reports mean JSON body sizes in bytes before
+compression. Compare sizes within one run. These journeys make five HTTPS
+requests each, so their times include more work than the default three.

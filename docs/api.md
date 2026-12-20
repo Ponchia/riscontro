@@ -7,15 +7,16 @@ a signed browser session. Session cookies are HTTP-only, SameSite Strict,
 secure over HTTPS and expire after one hour. `/health` is a minimal public
 liveness check with no project information.
 
-| Route                                                           | Result                                                       |
-| --------------------------------------------------------------- | ------------------------------------------------------------ |
-| `GET /api/v1/projects`                                          | Project catalog without provider credentials                 |
-| `GET /api/v1/projects/:id/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | Project report, quality, series, source details, annotations |
-| `GET /api/v1/portfolio?from=...&to=...`                         | Separate project reports; no cross-source adoption sum       |
-| `GET /api/v1/health`                                            | Credential presence, failures and stale groups               |
-| `GET /api/v1/runs?resource=id&limit=100`                        | Bounded collection run history                               |
-| `GET /api/v1/metrics`                                           | Metric definitions and aggregation caveats                   |
-| `GET /api/v1/export`                                            | Private portable archive; refuses concurrent collection      |
+| Route                                                           | Result                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------------- |
+| `GET /api/v1/projects`                                          | Project catalog without provider credentials                  |
+| `GET /api/v1/projects/:id/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | Project report, quality, series, source details, annotations  |
+| `GET /api/v1/portfolio?from=...&to=...`                         | Separate project reports; no cross-source adoption sum        |
+| `GET /api/v1/portfolio?view=cards&days=30`                      | Dashboard overview with project metrics and discussion counts |
+| `GET /api/v1/health`                                            | Credential presence, failures and stale groups                |
+| `GET /api/v1/runs?resource=id&limit=100`                        | Bounded collection run history                                |
+| `GET /api/v1/metrics`                                           | Metric definitions and aggregation caveats                    |
+| `GET /api/v1/export`                                            | Private portable archive; refuses concurrent collection       |
 
 Additional authenticated endpoints:
 
@@ -154,6 +155,7 @@ provider-native calendars remain attached to each metric.
 | ----------------------------------------------------- | -------------------------------------------- |
 | Project report                                        | `format=json`, `markdown` or `csv`           |
 | Portfolio/project brief                               | `format=json` or `markdown`                  |
+| Portfolio                                             | `view=cards` or omit for complete reports    |
 | Owner review                                          | `format=json` or `markdown`                  |
 | Investigation                                         | `limit=1..100`, `format=json`                |
 | Collection plan                                       | `resource`, `group`; dates                   |
@@ -167,9 +169,22 @@ already-supported CLI selection. Both are optional validated identifiers.
 Unknown or disabled resource selections and unmatched groups return HTTP 400
 rather than expanding to all collection jobs. The selected preview is still
 read-only: it neither authenticates to a provider nor collects missing history.
-The portfolio endpoint continues to accept dates only. In particular,
-`/api/v1/export?resource=...` is rejected: the backup endpoint does not implement
-partial export. A selector or misspelling must not silently return broader data.
+The portable backup endpoint rejects `/api/v1/export?resource=...`. It
+does not support partial export. A selector or misspelling must not silently
+return broader data.
+
+## Portfolio overview
+
+The dashboard requests `view=cards` to show project descriptions, source
+coverage, trend lines, metrics and discussion counts. This private response
+omits individual annotations, links to posts, detailed breakdowns, inspections
+and investigation records. Open a project to inspect its evidence. Other
+portfolio requests keep the full response by default.
+
+**Export latest report** reads the full portfolio for the dates currently
+displayed. A correction since the overview loaded can appear in the export.
+Refresh the screen to see it there too. Changing views while an export is
+loading discards the pending download.
 
 ## Review records and MCP
 

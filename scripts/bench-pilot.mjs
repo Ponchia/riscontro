@@ -15,8 +15,15 @@ import { Store } from '../dist/storage/store.js';
 import { SqliteDriver } from '../dist/storage/sqlite.js';
 import { collected, entry } from '../dist/collectors/context.js';
 import { days } from '../dist/time.js';
+import { mentions } from '../dist/mentions.js';
 
 const count = Number(process.argv[2] ?? 100);
+const comparePortfolio = process.argv[3] !== undefined;
+const posts = Number(process.argv[3] ?? 0);
+assert.ok(
+  Number.isInteger(posts) && posts >= 0 && posts <= 500,
+  'Choose 0–500 synthetic discussions per project',
+);
 assert.ok(
   Number.isInteger(count) && count >= 2 && count <= 1000,
   'Choose 2–1000 synthetic installations',
@@ -30,6 +37,43 @@ const routes = Array.from({ length: count }, (_, i) => ({
 const credentials = [];
 const window = { from: '2025-11-01', to: '2026-01-04' };
 const dbPath = (id) => join(root, id, 'data', 'pulse.db');
+async function seedDiscussions(id, index) {
+  const input = join(root, id, 'fixture.json');
+  for (let offset = 0; offset < posts; offset += 40) {
+    const statuses = Array.from({ length: Math.min(40, posts - offset) }, (_, j) => {
+      const local = String(100000 + offset + j),
+        username = 'owner_' + index;
+      return {
+        id: local,
+        visibility: 'public',
+        reblog: null,
+        url: 'https://mastodon.social/@' + username + '/' + local,
+        account: { username, acct: username },
+        tags: [{ name: 'examplelib' }],
+        created_at: '2025-12-17T10:00:00Z',
+        replies_count: j,
+        favourites_count: index,
+        reblogs_count: 0,
+      };
+    });
+    await writeFile(input, JSON.stringify(statuses), { mode: 0o600 });
+    const result = await mentions(
+      dbPath(id),
+      'project',
+      { resource: 'pkg', source: 'mastodon', tag: 'examplelib', input, apply: true },
+      new Date('2026-01-05T12:00:00Z'),
+    );
+    assert.equal(result.requests, 0);
+    assert.equal(result.posts.length, statuses.length);
+    await rm(input);
+  }
+}
+function checkDiscussions(rows, index) {
+  assert.equal(rows.length, posts);
+  assert.equal(new Set(rows.map((p) => p.url)).size, posts);
+  for (const post of rows)
+    assert.ok(post.url.startsWith('https://mastodon.social/@owner_' + index + '/'));
+}
 let server, proxy;
 try {
   for (const [index, { id }] of routes.entries()) {
@@ -63,6 +107,7 @@ try {
     } finally {
       driver.close();
     }
+    if (posts) await seedDiscussions(id, index);
     credentials.push(
       (await readFile(join(root, id, 'dashboard.env'), 'utf8')).trim().split('=')[1],
     );
@@ -165,6 +210,9 @@ https://*.pilot.example.test:${port} {
     });
   }
   const report = '/api/v1/projects/project/report?from=2025-12-06&to=2026-01-04';
+  const portfolio = '/api/v1/portfolio?from=2025-12-06&to=2026-01-04';
+  let fullBytes = 0,
+    cardBytes = 0;
   const concurrency = Math.min(8, count),
     latency = [];
   // On every tenth journey publish a correction through another connection
@@ -202,6 +250,8 @@ https://*.pilot.example.test:${port} {
       const obs = await restored.observations('pkg', window);
       assert.equal(obs.length, 65);
       assert.equal(obs.at(-1).value, i + 2);
+      if (comparePortfolio)
+        checkDiscussions(await restored.annotations(['pkg'], window, 'project'), i);
       recovered++;
     } finally {
       copy.close();
@@ -232,6 +282,26 @@ https://*.pilot.example.test:${port} {
         assert.equal(ok.status, 200);
         const result = JSON.parse(ok.text);
         assert.equal(result.project.label, routes[i].id);
+        if (comparePortfolio) {
+          const full = await get(i, portfolio, headers);
+          const compact = await get(i, portfolio + '&view=cards', headers);
+          assert.equal(full.status, 200);
+          assert.equal(compact.status, 200);
+          const whole = JSON.parse(full.text).reports[0];
+          const cards = JSON.parse(compact.text);
+          checkDiscussions(whole.annotations, i);
+          assert.equal(cards.view, 'cards');
+          assert.equal(cards.reports[0].project.label, routes[i].id);
+          assert.equal(cards.reports[0].discussions?.tracked ?? 0, posts);
+          assert.deepEqual(cards.reports[0].discussions, whole.discussions);
+          assert.deepEqual(
+            cards.reports[0].cards.map((c) => c.value),
+            whole.cards.map((c) => c.value),
+          );
+          assert.doesNotMatch(compact.text, /mention:|mastodon\.social|annotations/);
+          fullBytes += Buffer.byteLength(full.text);
+          cardBytes += Buffer.byteLength(compact.text);
+        }
         assert.equal(
           result.cards.find((c) => c.metric === 'npm.downloads').value,
           (i + 1) * 30 + (i % 10 === 0 ? 1 : 0),
@@ -248,7 +318,14 @@ https://*.pilot.example.test:${port} {
     JSON.stringify({
       installations: count,
       concurrency,
-      httpsRequests: 3 * count,
+      httpsRequests: (comparePortfolio ? 5 : 3) * count,
+      ...(comparePortfolio
+        ? {
+            postsPerProject: posts,
+            meanPortfolioBytes: Math.round(fullBytes / count),
+            meanCardViewBytes: Math.round(cardBytes / count),
+          }
+        : {}),
       recovered,
       elapsedMs,
       p95JourneyMs: Math.round(latency.sort((a, b) => a - b)[Math.ceil(count * 0.95) - 1]),
