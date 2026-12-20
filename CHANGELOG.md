@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Compare campaign results, GA4 channels and Google Business Profile
+  locations. Review a weekly suggestion in English, Italian, German or
+  French, pin a measure and download a comparison with coverage.
+- Import dated channel, campaign and location CSVs and saved Business
+  Profile daily JSON. The browser sends only normalized readings. Daily
+  import reviews now return smaller responses and check for conflicting
+  changes inside the write transaction.
+
 - Add an owner portfolio, pinned measures and weekly comparisons across
   up to 52 weeks. Show two series around releases, website changes and
   milestones. Export weekly readings with coverage and provisional status.

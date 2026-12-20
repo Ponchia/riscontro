@@ -227,10 +227,88 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(page.locator('#activePanel')).toContainText(
       'utm_campaign=workshop&utm_source=linkedin&utm_medium=social',
     );
+    const dated = Array.from(
+      { length: 14 },
+      (_, i) => new Date(Date.parse(dates[1]!) + 86400000 * i),
+    );
+    await button('Import data').click();
+    await page.getByLabel('Daily or GA4 CSV').setInputFiles({
+      name: 'placement.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Date,Session campaign,Sessions,Key events',
+          ...dated.map(
+            (d, i) => d.toISOString().slice(0, 10) + ',workshop,' + (i < 7 ? '6,1' : '8,1'),
+          ),
+        ].join('\n'),
+      ),
+    });
+    await button('Preview daily totals').click();
+    await expect(tools).toContainText('28 changes');
+    await button('Save reviewed totals').click();
+    await expect(page.getByText(/Totals saved/)).toBeVisible();
+    await tools.getByText('Google Business Profile history', { exact: true }).click();
+    const profile = {
+      privateNote: 'unused-private-field',
+      multiDailyMetricTimeSeries: [
+        {
+          dailyMetricTimeSeries: [
+            {
+              dailyMetric: 'CALL_CLICKS',
+              timeSeries: {
+                datedValues: dated.map((d, i) => ({
+                  date: {
+                    year: d.getUTCFullYear(),
+                    month: d.getUTCMonth() + 1,
+                    day: d.getUTCDate(),
+                  },
+                  ...(i === 7 ? {} : { value: '2' }),
+                })),
+              },
+            },
+          ],
+        },
+      ],
+    };
+    await tools.getByLabel('Location ID').fill('practice');
+    await tools.getByLabel('Business Profile JSON').setInputFiles({
+      name: 'one.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(profile)),
+    });
+    await button('Preview profile totals').click();
+    await expect(tools).toContainText('14 readings for practice');
+    await tools.getByLabel('Location ID').fill('office');
+    await expect(button('Save reviewed totals')).toHaveCount(0);
+    await button('Preview profile totals').click();
+    await button('Save reviewed totals').click();
+    await expect(page.getByText(/Totals saved/)).toBeVisible();
+    expect(bodies.join('')).not.toMatch(/unused-private-field|datedValues|one\.json/);
+    await button('Acquisition').click();
+    await expect(tools).toContainText('linkedin · social · /');
+    await expect(tools).toContainText('42 → 56');
+    await expect(tools).toContainText('12.5 events per 100 sessions');
+    await expect(tools).toContainText('Sessions rose without more events');
+    await tools.getByRole('combobox', { name: 'Compare', exact: true }).selectOption('profile');
+    await expect(tools).toContainText('14 → 12');
+    await expect(tools).toContainText('Call button clicks');
+    await expect(tools).toContainText('listed phone number');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Pin call button clicks · office').click();
+    await expect(button('Unpin call button clicks · office')).toBeFocused();
+    await button('Portfolio').click();
+    await expect(tools).toContainText('Google Business Profile · call clicks · office');
     await button('Preferences').click();
     await page.getByLabel('Weekly website summary language').selectOption('it');
     await button('Save report options').click();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
+    await expect(page.locator('.acquisition-notice')).toContainText(
+      'Campagna · workshop · Sessioni',
+    );
+    await button('Confronta i risultati').click();
+    await expect(tools.locator('.highlight-placement')).toBeFocused();
+    await expect(tools.locator('.highlight-placement')).toContainText('42 → 56');
     await button('Spazi di lavoro').click();
     await page.getByText('Add a website or project', { exact: true }).click();
     await page.getByLabel('New hostname').fill('second.example');

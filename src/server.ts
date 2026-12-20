@@ -80,6 +80,19 @@ export async function startServer(
 }
 
 const files = new Map<string, Buffer<ArrayBuffer>>();
+const hostedFiles = new Set([
+  '/hosted.css',
+  '/hosted.js',
+  '/workspace.js',
+  '/weekly-csv.js',
+  '/netlify.js',
+  '/insights.js',
+  '/acquisition.js',
+  '/favicon.svg',
+]);
+export function isHostedAsset(path: string) {
+  return hostedFiles.has(path);
+}
 // handler passes only exact allowlisted paths. Never serve arbitrary filesystem paths.
 const allowed = new Set([
   '/index.html',
@@ -94,13 +107,7 @@ const allowed = new Set([
   '/watch-draft.js',
   '/growth.js',
   '/hosted.html',
-  '/hosted.css',
-  '/hosted.js',
-  '/workspace.js',
-  '/weekly-csv.js',
-  '/netlify.js',
-  '/insights.js',
-  '/favicon.svg',
+  ...hostedFiles,
 ]);
 export async function asset(path: string) {
   if (!allowed.has(path)) return new Response('Not found', { status: 404 });

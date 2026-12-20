@@ -30,6 +30,11 @@ a release or site change, download a year of weekly readings, or
 [recover package downloads](docs/hosted-sources.md#recover-package-downloads)
 from npm and PyPI files.
 
+[Compare how people find you](docs/hosted-sources.md#compare-how-people-find-you)
+through campaigns, GA4 channels and local business profiles. A weekly
+suggestion points to one change worth investigating. Import Google
+Business Profile history from a saved daily response or a location CSV.
+
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding
 to the source dates behind it, including missing days and sampled measurements.
