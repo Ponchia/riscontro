@@ -593,6 +593,25 @@ export class Store {
         'Collection lease expired or was replaced; staged data was not published.',
       );
   }
+  /** Hosted website workspaces have a single pinned Cloudflare site.
+   * Never sum page rows, sampled days or competing methodologies. */
+  async websiteVisitDays(resourceId: string, from: string, to: string) {
+    range(from, to, 84);
+    const rows = await this.driver.all({
+      sql:
+        RAW_OBS_SELECT.replace('SELECT o.*', 'SELECT o.partition_day AS day, o.value AS visits') +
+        " WHERE o.resource_id=? AND o.group_id='totals' AND o.metric='cloudflare.visits' AND o.methodology='cf-rum-visits-v1' AND o.quality='observed' AND o.from_day=o.partition_day AND o.to_day=o.partition_day AND o.partition_day BETWEEN ? AND ? LIMIT 85",
+      params: [resourceId, from, to],
+    });
+    const counts = new Map<string, number>();
+    for (const row of rows) {
+      const date = String(row.day);
+      if (counts.has(date) || !Number.isSafeInteger(row.visits) || rows.length > 84)
+        throw new RiscontroError('CONFLICT', 'Ambiguous daily visits.');
+      counts.set(date, Number(row.visits));
+    }
+    return counts;
+  }
   async observations(
     resourceId: string,
     window: DateRange,

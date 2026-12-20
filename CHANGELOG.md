@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add an optional hosted pilot with passwordless invitations, separate
+  workspaces, public project collection, Cloudflare Web Analytics and
+  opt-in email reviews. Website owners can compare visits and business
+  results, record a change and download the last twelve weeks in a browser.
+
 - Set up a workspace and public competitor in the dashboard. Use the Impact
   timeline for dated engagement, campaign comparisons, public benchmarks
   and evidence-based alerts. Private portable exports include saved

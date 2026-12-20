@@ -9,6 +9,11 @@
 
 **What changed after you shipped?**
 
+Running a small business website? The [hosted pilot](docs/hosted.md)
+compares weekly visits with bookings, calls, orders, enquiries or signups.
+Record one change and review the following week. Invited owners can start
+in a browser. This pilot requires the current source build.
+
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding
 to the source dates behind it, including missing days and sampled measurements.

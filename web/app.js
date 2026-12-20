@@ -687,7 +687,8 @@ function renderPortfolio(data) {
   });
   next.addEventListener('click', () => selectView('review'));
   content.append(el('div', { class: 'review-entrance' }, [next]));
-  content.append(growthSection('Set up a new workspace'));
+  if (!document.querySelector('[data-hosted]'))
+    content.append(growthSection('Set up a new workspace'));
   content.append(heading('Projects', 'Select a project to inspect its sources'));
   const grid = el('div', { class: 'project-grid' });
   for (const report of data.reports) {

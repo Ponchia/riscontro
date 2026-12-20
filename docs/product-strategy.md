@@ -108,8 +108,9 @@ Progress through these evidence gates:
 | Managed private pilot       | A few isolated, explicitly provisioned installations          | Paid use, reliable collection, recovery and understandable costs |
 | Repeatable small SaaS       | Account lifecycle, billing and shared operations as justified | Retention and support economics support the added platform       |
 
-A hosted pilot still requires credential isolation, controlled access,
-backup/restore, export and deletion. A collection job must never inherit
+The [hosted pilot](hosted.md) now supports invited owners with separate
+databases and opt-in emails. Before a wider rollout, verify operational
+isolation, mail delivery, backup/restore, export and deletion. A collection job must never inherit
 another customer's credentials or data. Isolated installations can keep the
 first platform small; they do not make operating costs disappear.
 
