@@ -73,6 +73,56 @@ async function setup(t: TestContext) {
   return { path, input, config, store };
 }
 
+test('a shared report snapshot preserves mixed timeline order and keeps project discussions separate', async (t) => {
+  const { config, store } = await setup(t);
+  const ids = ['a', 'ab', 'b'];
+  for (const [i, id] of [
+    'release',
+    'mention:a:1',
+    'mention:b:1',
+    'mention:ab:1',
+    'mention:a:2',
+    'other',
+    'mention:incomplete',
+    'mention:b:2',
+  ].entries()) {
+    await store.addAnnotation({
+      id,
+      resourceId: 'source',
+      date: i % 2 ? window.from : window.to,
+      kind: id === 'release' ? 'release' : 'note',
+      title: id,
+    });
+  }
+  const all = await store.annotations(['source'], window);
+  const snapshot = await store.reportingSnapshot(config, window, { required: true });
+  try {
+    await store.addAnnotation({
+      id: 'later',
+      resourceId: 'source',
+      date: window.to,
+      kind: 'note',
+      title: 'New observation',
+    });
+    for (const project of [...ids, 'unknown', 'a', 'b']) {
+      const expected = all.filter(
+        (a) => !a.id.startsWith('mention:') || a.id.startsWith('mention:' + project + ':'),
+      );
+      const found = await snapshot.annotations(['source'], window, project);
+      assert.deepEqual(found, expected);
+      found[0]!.title = 'Modified by caller';
+    }
+    assert.deepEqual(await snapshot.annotations(['source'], window), all);
+    assert.ok((await store.annotations(['source'], window, 'a')).some((a) => a.id === 'later'));
+  } finally {
+    snapshot.driver.close?.();
+  }
+  await assert.rejects(
+    snapshot.annotations(['source'], window, 'b'),
+    /outside this report snapshot/,
+  );
+});
+
 test('discovery requires source evidence and never matches free text, lookalikes or a different account', () => {
   const source = fixture('github').resources[0]!;
   const read = (query: Parameters<typeof discussionSearch>[1], data: unknown) =>

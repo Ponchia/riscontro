@@ -221,7 +221,49 @@ function startRun(
   };
 }
 
+// Captured statements return the same immutable array on every read. Only
+// index a result when a second project actually reuses it. Store positions
+// so ordinary annotations can be interleaved in the original SQL order.
+type TimelineIndexes = WeakMap<Row[], Map<string, number[]> | null>;
+function projectTimeline(rows: Row[], projectId: string, indexes?: TimelineIndexes) {
+  const prefix = 'mention:' + projectId + ':';
+  let groups = indexes?.get(rows);
+  if (!indexes || groups === undefined) {
+    indexes?.set(rows, null);
+    return rows.filter(
+      (x) => !String(x.id).startsWith('mention:') || String(x.id).startsWith(prefix),
+    );
+  }
+  if (!groups) {
+    groups = new Map();
+    for (let i = 0; i < rows.length; i++) {
+      const id = String(rows[i]!.id);
+      let key = '';
+      if (id.startsWith('mention:')) {
+        const end = id.indexOf(':', 'mention:'.length);
+        if (end < 0) continue;
+        key = id.slice(0, end + 1);
+      }
+      const positions = groups.get(key);
+      if (positions) positions.push(i);
+      else groups.set(key, [i]);
+    }
+    indexes.set(rows, groups);
+  }
+  const ordinary = groups.get('') ?? [],
+    own = groups.get(prefix) ?? [];
+  if (ordinary.length === rows.length) return rows;
+  const ordered =
+    ordinary.length && own.length
+      ? [...ordinary, ...own].sort((a, b) => a - b)
+      : ordinary.length
+        ? ordinary
+        : own;
+  return ordered.map((i) => rows[i]!);
+}
+
 export class Store {
+  private timelineIndexes?: TimelineIndexes;
   constructor(readonly driver: SqlDriver) {}
   async migrate(): Promise<void> {
     await this.driver.batch(SCHEMA.map((sql) => ({ sql })));
@@ -759,10 +801,7 @@ export class Store {
     const rows = await this.driver.all(reportStatements.annotations(resourceIds, window));
     // A snapshot can reuse one resource query across many projects. Avoid
     // constructing every other project's private discussion objects.
-    const prefix = 'mention:' + projectId + ':';
-    const selected = projectId
-      ? rows.filter((x) => !String(x.id).startsWith('mention:') || String(x.id).startsWith(prefix))
-      : rows;
+    const selected = projectId ? projectTimeline(rows, projectId, this.timelineIndexes) : rows;
     return selected.map((x) => ({
       id: String(x.id),
       resourceId: String(x.resource_id),
@@ -943,7 +982,7 @@ export class Store {
       if (!rows) throw new PulseError('CONFIG', 'Read is outside this report snapshot.');
       return rows;
     };
-    return new Store({
+    const snapshot = new Store({
       async all<T extends Record<string, unknown>>(statement: Statement): Promise<T[]> {
         return read(statement) as T[];
       },
@@ -957,6 +996,8 @@ export class Store {
         values.clear();
       },
     });
+    snapshot.timelineIndexes = new WeakMap();
+    return snapshot;
   }
   async export(maxRows = 100000): Promise<Archive> {
     invariant(
