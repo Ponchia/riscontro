@@ -73,6 +73,9 @@ qualification. **Bronto Annotations** includes missing repository dates so you
 can see how an unsupported comparison is withheld. The
 [project-review walkthrough](project-reviews.md) develops both examples.
 
+In the source build, [compare activity around a public discussion](discussions.md)
+on **Bronto UI**. Check for nearby releases before interpreting a change.
+
 The same synthetic installation works with the
 [Codex/Claude review plugin](agent-review.md). Developer quality gates are
 documented separately in [releasing](releasing.md); they are not a prerequisite

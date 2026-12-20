@@ -165,3 +165,43 @@ test('a failed project briefing stays scoped and can retry without substituting 
   await expect(page.locator('#download')).toBeEnabled();
   await expect(page.getByRole('alert')).toBeHidden();
 });
+
+test('discussion comparison shows overlapping releases, withheld evidence and safe original links', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Public discussions' });
+  await expect(panel).toContainText('#brontoui');
+  await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Compare activity' }).click();
+  const result = panel.getByRole('region', { name: 'Discussion comparison' });
+  await expect(result).toContainText('4 of 4 daily counts comparable');
+  await expect(result).toContainText('also falls within this comparison');
+  await expect(result).toContainText('Downloads and views both rose');
+  await expect(result).toContainText('UTC post date');
+  const pending = page.waitForEvent('download');
+  await result.getByRole('button', { name: 'Download private summary' }).click();
+  const summary = await readFile(await (await pending).path(), 'utf8');
+  expect(summary).toContain('Private discussion review');
+  expect(summary).not.toContain('#brontoui');
+  await panel.getByLabel('Days before and after the post').selectOption('28');
+  await expect(result).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Compare activity' }).click();
+  await expect(result).toContainText('Withheld');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.route('**/api/v1/projects/bronto-ui/report?**', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.demo = false;
+    const post = data.annotations.find((a: { kind: string }) => a.kind === 'note');
+    post.url = 'https://news.ycombinator.com/item?id=123';
+    data.annotations.push({ ...post, url: 'https://news.ycombinator.com.invalid/item?id=123' });
+    await route.fulfill({ response, json: data });
+  });
+  await page.reload();
+  const link = panel.getByRole('link', { name: /Open original/ });
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveAttribute('href', 'https://news.ycombinator.com/item?id=123');
+  await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+});

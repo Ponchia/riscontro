@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Preview and track Bluesky mentions, hashtags and public project links
+  alongside Hacker News stories with `mentions`. Compare activity around a
+  post in the private dashboard and check for nearby releases.
+
 - Prepare private dated CSV templates and import daily counts for six sources.
   Preview missing date ranges and use `--fail-on-conflict` to block the whole
   file when a published day differs. Stage large publications in smaller

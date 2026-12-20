@@ -539,9 +539,18 @@ export async function projectReport(
     cards,
     breakdowns,
     inspections: [...inspections.values()],
-    annotations: await store.annotations(
-      [...new Set(project.resources.map((x) => x.resource))],
-      window,
+    annotations: (
+      await store.annotations([...new Set(project.resources.map((x) => x.resource))], window)
+    ).filter(
+      (a) =>
+        !a.id.startsWith('mention:') ||
+        (a.id.startsWith('mention:' + project.id + ':') &&
+          project.resources.some(
+            (b) =>
+              b.resource === a.resourceId &&
+              (!b.effectiveFrom || b.effectiveFrom <= a.date) &&
+              (!b.effectiveTo || b.effectiveTo >= a.date),
+          )),
     ),
     warnings: [...new Set(warnings)],
   };

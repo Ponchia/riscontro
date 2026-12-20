@@ -3,6 +3,8 @@ import { retryAfterSeconds } from './retry-after.js';
 import type { PublicReadJob } from './public-reads.js';
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const ORIGINS = new Set([
+  'https://public.api.bsky.app',
+  'https://hn.algolia.com',
   'https://api.github.com',
   'https://api.npmjs.org',
   'https://pypistats.org',
@@ -67,6 +69,38 @@ export class HttpClient {
     const target = new URL(url);
     if (!ORIGINS.has(target.origin) || target.username || target.password)
       throw new PulseError('CONFIG', 'Provider request origin is not permitted.');
+    if (target.hostname === 'public.api.bsky.app' || target.hostname === 'hn.algolia.com') {
+      const params = target.searchParams;
+      const blue = target.hostname === 'public.api.bsky.app';
+      const endpoint = blue ? '/xrpc/app.bsky.feed.searchPosts' : '/api/v1/search_by_date';
+      const query = params.get(blue ? 'q' : 'query');
+      const allowed = blue
+        ? ['q', 'mentions', 'sort', 'limit']
+        : ['query', 'tags', 'restrictSearchableAttributes', 'hitsPerPage'];
+      const fixed = blue
+        ? params.get('sort') === 'latest' &&
+          params.get('limit') === '50' &&
+          (!params.has('mentions') || /^did:plc:[a-z2-7]{24}$/.test(params.get('mentions')!))
+        : params.get('tags') === 'story' &&
+          params.get('restrictSearchableAttributes') === 'url' &&
+          params.get('hitsPerPage') === '50';
+      if (
+        target.pathname !== endpoint ||
+        target.hash ||
+        !fixed ||
+        !query ||
+        !/^[a-zA-Z0-9._@#*/-]{1,300}$/.test(query) ||
+        [...params.keys()].some(
+          (key) => !allowed.includes(key) || params.getAll(key).length !== 1,
+        ) ||
+        Object.keys(init).length
+      )
+        throw new PulseError(
+          'CONFIG',
+          'Only bounded anonymous public discussion searches are permitted.',
+        );
+      init = { method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer' };
+    }
     if (['pypistats.org', 'hub.docker.com', 'artifacthub.io'].includes(target.hostname)) {
       const read =
         target.hostname === 'pypistats.org'

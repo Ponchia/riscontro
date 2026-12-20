@@ -6,8 +6,11 @@ const change = (row) =>
   row.absoluteChange === null
     ? 'Withheld'
     : (row.absoluteChange > 0 ? '+' : '') + number(row.absoluteChange);
-const guidance =
-  'Daily counts only. The release day is excluded. A change alone cannot show what caused it. Keep sources separate.';
+function guidance(review) {
+  return review.discussion
+    ? 'The UTC post date is excluded in each source calendar. A change alone cannot show what caused it. Check nearby releases and other promotion.'
+    : 'Daily counts only. The release day is excluded. A change alone cannot show what caused it. Keep sources separate.';
+}
 
 function basis(row, days) {
   if (row.before.observedDays === null) return 'Multiple report segments';
@@ -33,11 +36,18 @@ function calendarLabel(row) {
 
 function privateSummary(review) {
   const lines = [
-    (review.demo ? 'SYNTHETIC DEMO · ' : '') + 'Private release review · ' + review.projectId,
-    'Release ' + review.releaseDate + ' · Generated ' + review.generatedAt,
+    (review.demo ? 'SYNTHETIC DEMO · ' : '') +
+      (review.discussion ? 'Private discussion review · ' : 'Private release review · ') +
+      review.projectId,
+    (review.discussion ? 'Post date ' : 'Release ') +
+      review.releaseDate +
+      ' · Generated ' +
+      review.generatedAt,
     'Before ' + span(review.before),
     'After ' + span(review.after),
-    guidance,
+    guidance(review),
+    ...(review.context ? [review.context] : []),
+    ...(review.nextCheck ? [review.nextCheck] : []),
   ];
   if (review.followUpDate)
     lines.push('Check again on ' + review.followUpDate + '. Provider data may arrive later.');
@@ -72,7 +82,9 @@ function reminder(review) {
     'UID:' + crypto.randomUUID(),
     'DTSTAMP:' + new Date().toISOString().replaceAll(/[-:]/g, '').slice(0, 15) + 'Z',
     'DTSTART;VALUE=DATE:' + review.followUpDate.replaceAll('-', ''),
-    'SUMMARY:Check release evidence in Riscontro',
+    review.discussion
+      ? 'SUMMARY:Check discussion evidence in Riscontro'
+      : 'SUMMARY:Check release evidence in Riscontro',
     'DESCRIPTION:Compare ' +
       review.daysPerSide +
       ' days on either side of ' +
@@ -89,7 +101,10 @@ function reminder(review) {
 function result(review, { el, download }) {
   const comparable = review.rows.filter((row) => row.absoluteChange !== null);
   const omitted = review.rows.filter((row) => row.absoluteChange === null);
-  const panel = el('section', { class: 'release-result', 'aria-label': 'Release comparison' });
+  const panel = el('section', {
+    class: 'release-result',
+    'aria-label': review.discussion ? 'Discussion comparison' : 'Release comparison',
+  });
   const title = el('h3', {
     text:
       (review.demo ? 'Synthetic demo · ' : '') +
@@ -104,12 +119,24 @@ function result(review, { el, download }) {
     save.addEventListener('click', () =>
       download(
         new Blob([privateSummary(review)], { type: 'text/plain;charset=utf-8' }),
-        'riscontro-' + review.projectId + '-release-' + review.releaseDate + '.txt',
+        'riscontro-' +
+          review.projectId +
+          (review.discussion ? '-discussion-' : '-release-') +
+          review.releaseDate +
+          '.txt',
       ),
     );
     header.append(save);
   }
   panel.append(header);
+  if (review.nextCheck)
+    panel.append(
+      el('div', { class: 'discussion-check' }, [
+        el('strong', { text: 'Next check' }),
+        el('span', { text: review.nextCheck }),
+      ]),
+    );
+  if (review.context) panel.append(el('p', { class: 'notice', text: review.context }));
   const periods = el('div', { class: 'release-periods' });
   for (const side of ['before', 'after']) {
     const window = review[side];
@@ -166,7 +193,7 @@ function result(review, { el, download }) {
     );
     grid.append(card);
   }
-  panel.append(grid, el('p', { class: 'small', text: guidance }));
+  panel.append(grid, el('p', { class: 'small', text: guidance(review) }));
   if (review.warnings.length)
     panel.append(
       el('details', { class: 'release-warnings' }, [
@@ -181,9 +208,26 @@ function result(review, { el, download }) {
   return panel;
 }
 
+async function comparison(api, report, chosen, days) {
+  const project = report.project.id;
+  const params = new URLSearchParams({ date: chosen, days });
+  const review = await api(
+    '/projects/' + encodeURIComponent(project) + '/release-review?' + params,
+  );
+  if (
+    review.projectId !== project ||
+    review.releaseDate !== chosen ||
+    review.daysPerSide !== Number(days) ||
+    review.demo !== report.demo ||
+    !Array.isArray(review.rows) ||
+    (review.followUpDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(review.followUpDate))
+  )
+    throw Error('Mismatched review.');
+  return review;
+}
+
 export function releasePanel(report, helpers) {
   const { el, api } = helpers;
-  const project = report.project.id;
   const releases = report.annotations
     .filter((a) => a.kind === 'release')
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -235,23 +279,11 @@ export function releasePanel(report, helpers) {
     const request = ++generation;
     const chosen = date.value,
       days = duration.value;
-    const params = new URLSearchParams({ date: chosen, days });
     run.disabled = true;
     output.replaceChildren(el('p', { text: 'Checking both periods…' }));
     try {
-      const review = await api(
-        '/projects/' + encodeURIComponent(project) + '/release-review?' + params,
-      );
+      const review = await comparison(api, report, chosen, days);
       if (request !== generation || !panel.isConnected) return;
-      if (
-        review.projectId !== project ||
-        review.releaseDate !== chosen ||
-        review.daysPerSide !== Number(days) ||
-        review.demo !== report.demo ||
-        !Array.isArray(review.rows) ||
-        (review.followUpDate !== null && !/^\d{4}-\d{2}-\d{2}$/.test(review.followUpDate))
-      )
-        throw Error('Mismatched review.');
       output.replaceChildren(result(review, helpers));
     } catch {
       if (request === generation)
@@ -265,5 +297,148 @@ export function releasePanel(report, helpers) {
       if (request === generation) run.disabled = false;
     }
   });
+  return panel;
+}
+
+function publicThread(url) {
+  return (
+    typeof url === 'string' &&
+    (/^https:\/\/bsky\.app\/profile\/did:plc:[a-z2-7]{24}\/post\/[a-z0-9]{1,32}$/.test(url) ||
+      /^https:\/\/news\.ycombinator\.com\/item\?id=[1-9]\d{0,15}$/.test(url))
+  );
+}
+
+function nextCheck(review) {
+  const comparable = review.rows.filter((row) => row.absoluteChange !== null);
+  if (!comparable.length)
+    return review.followUpDate
+      ? 'Wait for both periods to close. Use the reminder below to revisit the post.'
+      : 'Check collection health and missing dates before comparing this discussion.';
+  const rising = comparable.filter((row) => row.absoluteChange > 0);
+  const downloads = rising.some((row) => ['npm.downloads', 'pypi.downloads'].includes(row.metric));
+  const attention = rising.some(
+    (row) => row.metric.endsWith('.pageviews') || row.metric === 'github.views',
+  );
+  if (downloads && attention)
+    return 'Downloads and views both rose. Check release timing and automated installs before treating the increase as adoption.';
+  if (downloads)
+    return 'Downloads rose. Check package releases and automated installs, then look for sustained use in the next period.';
+  if (attention)
+    return 'Views rose. Check landing pages and installation instructions for questions raised in the discussion.';
+  return 'Read the replies for concrete issues or requests. A useful discussion can leave little trace in traffic counts.';
+}
+
+export function discussionPanel(report, helpers, saved) {
+  const posts = report.annotations.filter(
+    (a) => a.kind === 'note' && String(a.id).startsWith('mention:' + report.project.id + ':'),
+  );
+  if (!posts.length) return null;
+  const { el, api } = helpers;
+  const panel = el('section', {
+    class: 'release-panel discussion-panel',
+    'aria-label': 'Public discussions',
+  });
+  const header = el('div', { class: 'release-heading' }, [
+    el('h3', { text: 'Public discussions' }),
+    el('span', { class: 'badge', text: posts.length + ' tracked' }),
+  ]);
+  panel.append(
+    header,
+    el('p', {
+      class: 'small',
+      text: 'Partial coverage for the selected dates. Engagement counts reflect the last saved result.',
+    }),
+  );
+  let generation = 0,
+    shown = 0;
+  const list = el('div');
+  const more = el('button', { class: 'button secondary', text: 'Show more discussions' });
+  const output = el('div', { 'aria-live': 'polite', tabindex: '-1' });
+  const controls = el('div', { class: 'release-controls' });
+  const duration = el(
+    'select',
+    {},
+    [7, 14, 28].map((days) => el('option', { value: days, text: days + ' days' })),
+  );
+  controls.append(el('label', {}, ['Days before and after the post', duration]));
+  duration.addEventListener('change', () => {
+    generation++;
+    output.replaceChildren();
+  });
+  if (!saved) panel.append(controls);
+  async function compare(post) {
+    const current = ++generation;
+    output.replaceChildren(el('p', { text: 'Checking daily counts around ' + post.date + '…' }));
+    try {
+      const review = await comparison(api, report, post.date, duration.value);
+      if (current !== generation || !panel.isConnected) return;
+      const nearby = report.annotations.filter(
+        (a) => a.kind === 'release' && a.date >= review.before.from && a.date <= review.after.to,
+      );
+      const context = nearby.length
+        ? 'A release on ' +
+          nearby[0].date +
+          ' also falls within this comparison. Check the release review before drawing conclusions.'
+        : null;
+      output.replaceChildren(
+        el('h4', { text: 'Activity around ' + post.date + ' · ' + post.title.split(' · ')[0] }),
+        result({ ...review, discussion: true, context, nextCheck: nextCheck(review) }, helpers),
+      );
+    } catch {
+      if (current !== generation) return;
+      output.replaceChildren(
+        el('p', {
+          role: 'alert',
+          text: 'Could not compare these dates. Try again or check collection health.',
+        }),
+      );
+    }
+    output.focus();
+  }
+  function show() {
+    const next = posts.slice(shown, shown + 5);
+    for (const post of next) {
+      const actions = el('div', { class: 'discussion-actions' });
+      if (!report.demo && publicThread(post.url))
+        actions.append(
+          el('a', {
+            href: post.url,
+            rel: 'noopener noreferrer',
+            target: '_blank',
+            referrerpolicy: 'no-referrer',
+            text: 'Open original ↗',
+          }),
+        );
+      if (!saved) {
+        const button = el('button', { class: 'button secondary', text: 'Compare activity' });
+        button.addEventListener('click', () => compare(post));
+        actions.append(button);
+      }
+      const [network, match, ...details] = post.title.split(' · ');
+      const source = details.pop();
+      list.append(
+        el('article', { class: 'discussion-row' }, [
+          el('div', {}, [
+            el('strong', { text: [network, match].filter(Boolean).join(' · ') }),
+            el('div', {
+              class: 'release-meta',
+              text: [post.date + ' UTC', post.resourceId, source].filter(Boolean).join(' · '),
+            }),
+            el(
+              'div',
+              { class: 'discussion-counts' },
+              details.map((text) => el('span', { text })),
+            ),
+          ]),
+          actions,
+        ]),
+      );
+    }
+    shown += next.length;
+    more.hidden = shown >= posts.length;
+  }
+  more.addEventListener('click', show);
+  panel.append(list, more, output);
+  show();
   return panel;
 }

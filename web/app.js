@@ -1,4 +1,4 @@
-import { releasePanel } from './release-review.js';
+import { releasePanel, discussionPanel } from './release-review.js';
 
 const content = document.querySelector('#content');
 const state = {
@@ -1309,6 +1309,8 @@ function renderProject(report, { saved = false } = {}) {
     content.append(el('div', { class: 'report-actions' }, [back, readBriefing, csv, briefing]));
     content.append(releasePanel(report, { el, api, download }));
   }
+  const discussions = discussionPanel(report, { el, api, download }, saved);
+  if (discussions) content.append(discussions);
   if (report.evidence) {
     content.append(
       heading(
@@ -1357,10 +1359,11 @@ function renderProject(report, { saved = false } = {}) {
     for (const w of report.warnings) list.append(el('li', { text: w }));
     content.append(list);
   }
-  if (report.annotations.length) {
+  const timelineItems = report.annotations.filter((a) => !String(a.id).startsWith('mention:'));
+  if (timelineItems.length) {
     content.append(heading('Project timeline', 'Context, not causal attribution'));
     const timeline = el('div', { class: 'timeline' });
-    for (const a of report.annotations)
+    for (const a of timelineItems)
       timeline.append(
         el('article', {}, [
           el('time', { datetime: a.date, text: a.date }),
