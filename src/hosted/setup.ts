@@ -10,10 +10,18 @@ const domain = z
   .string()
   .check(z.maxLength(253), z.regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/));
 const identifier = z.string().check(z.regex(/^[a-f0-9]{32}$/i));
+const credential = z.string().check(z.minLength(1), z.maxLength(4096), z.regex(/^\S+$/));
+const access = {
+  host: domain,
+  clientId: credential,
+  clientSecret: credential,
+  refreshToken: credential,
+};
 const invitations = z
   .array(
     z.strictObject({
       email: z.string().check(z.refine(mailbox)),
+      search: z.optional(z.strictObject(access)),
       cloudflare: z.optional(
         z.strictObject({
           host: domain,
@@ -31,7 +39,12 @@ export function readInvitations(input: unknown): Invitations {
   const invites: Invitations = new Map();
   for (const row of rows.data) {
     invariant(!invites.has(row.email), 'Duplicate invitation.');
-    invites.set(row.email, row.cloudflare);
+    const { email, ...grants } = row;
+    invariant(
+      !grants.search || !grants.cloudflare || grants.search.host === grants.cloudflare.host,
+      'Use one website per invitation.',
+    );
+    invites.set(email, grants);
   }
   return invites;
 }
@@ -143,7 +156,7 @@ export function checkGrant(config: Config, owner: Owner, grant?: Grant) {
 }
 export async function provision(root: string, users: Accounts, owner: Owner, input: unknown) {
   invariant(!owner.kind, 'This account already has a workspace.');
-  const p = plan(input, users.invites.get(owner.email));
+  const p = plan(input, users.invites.get(owner.email)?.cloudflare);
   // The exclusive directory also guards simultaneous first-use requests. Never adopt a leftover directory.
   if (p.config) await prepareInstallation(root, owner.id, p.config, true);
   else await mkdir(join(root, owner.id), { mode: 0o700 });

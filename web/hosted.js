@@ -160,6 +160,138 @@ listen('preferences', async (data) => {
   await load('Preferences saved.');
 });
 $('refresh').onclick = () => run(() => load('Status updated.'));
+listen('landing', async ({ channel, path }) => {
+  await request('landing', { channel, path: path.trim(), remove: false });
+  $('landing').reset();
+  $('addLanding').open = false;
+  await load('Page added.');
+  $('landingTitle').focus();
+});
+function landingPages(pages) {
+  const rows = $('landingRows');
+  rows.replaceChildren();
+  show('addLanding', pages.length < 3);
+  for (const { path, channel, latest, earlier } of pages) {
+    const row = item('article', '');
+    row.className = 'tracked';
+    const title = item('div', '');
+    title.className = 'growthHeading';
+    const remove = item('button', 'Stop tracking page');
+    remove.type = 'button';
+    remove.className = 'link';
+    remove.setAttribute('aria-label', 'Stop tracking page for ' + channel);
+    remove.onclick = () =>
+      run(async () => {
+        await request('landing', { channel, path, remove: true });
+        await load('Page removed from this comparison. Your analytics history is unchanged.');
+        $('landingTitle').focus();
+      }, row);
+    title.append(item('strong', channel), remove);
+    row.append(title, item('code', path));
+    const figures = item('div', '');
+    figures.className = 'pageFigures';
+    for (const [label, week] of [
+      ['Previous week', earlier],
+      ['Last week', latest],
+    ]) {
+      const cell = item('div', '');
+      cell.append(
+        item('span', label),
+        item('strong', week.days ? fmt(week.views) : '—'),
+        item('small', week.days ? week.days + ' of 7 days reported' : 'No usable readings'),
+      );
+      figures.append(cell);
+    }
+    const delta = latest.views - earlier.views;
+    row.append(
+      figures,
+      item(
+        'p',
+        earlier.days !== 7 || latest.days !== 7
+          ? 'Only reported days are shown. We need two complete weeks to compare pageviews.'
+          : delta === 0
+            ? 'Pageviews held steady.'
+            : fmt(Math.abs(delta)) +
+              (delta > 0 ? ' more' : ' fewer') +
+              ' pageview' +
+              (Math.abs(delta) === 1 ? '' : 's') +
+              ' last week.',
+      ),
+    );
+    rows.append(row);
+  }
+}
+$('checkDiscovery').onclick = () => run(() => load('Connection status updated.'));
+function connections() {
+  const rows = $('sourceRows');
+  rows.replaceChildren();
+  show('connections', !!model.discovery?.length);
+  show('manageDiscovery', !!model.discovery?.length);
+  for (const entry of model.discovery ?? []) {
+    const { source, enabled, available, issue, lastWeek, checked, conflicts } = entry;
+    const name = 'Google Search Console';
+    const row = item('article', '');
+    row.className = 'tracked';
+    const title = item('div', '');
+    title.className = 'growthHeading';
+    title.append(item('strong', name));
+    if (available || enabled) {
+      const button = item('button', (enabled ? 'Disconnect ' : 'Connect ') + 'search');
+      button.type = 'button';
+      button.id = 'toggle-' + source;
+      if (enabled) button.className = 'link';
+      button.onclick = () =>
+        run(async () => {
+          await request('discovery', { source, enabled: !enabled });
+          await load(
+            name + (enabled ? ' disconnected. Saved weeks are unchanged.' : ' connected.'),
+          );
+          ($(button.id) ?? $('connectionsTitle')).focus();
+        }, row);
+      title.append(button);
+    }
+    const detail = item(
+      'p',
+      'Web search impressions and clicks for https://' + model.host + '/ by Pacific date.',
+    );
+    detail.className = 'hint';
+    const status = !available
+      ? 'Unavailable. Ask your operator to check the original connection.'
+      : !enabled
+        ? 'Off. You can still add weekly counts yourself.'
+        : model.paused
+          ? 'Paused with your other background checks.'
+          : issue
+            ? 'Couldn’t complete the last check. Saved weeks are unchanged. We’ll retry automatically.'
+            : !checked
+              ? 'Waiting for the first check. Refresh status in a few minutes.'
+              : !lastWeek
+                ? 'No full week yet. We need seven daily readings for each week.'
+                : lastWeek === model.review?.window.from
+                  ? 'Last week has all seven readings.'
+                  : 'Latest complete week started ' +
+                    date(lastWeek) +
+                    '. Newer days may still be missing.';
+    row.append(title, detail, item('p', status));
+    if (checked && enabled && available) {
+      const note = item(
+        'p',
+        'Last checked ' +
+          new Date(checked).toLocaleString() +
+          '.' +
+          (!issue && conflicts
+            ? ' Kept your saved totals for ' +
+              conflicts +
+              (conflicts === 1 ? ' week' : ' weeks') +
+              ' with different readings.'
+            : ''),
+      );
+      note.className = 'hint';
+      row.append(note);
+    }
+    rows.append(row);
+  }
+}
 function item(tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -639,6 +771,9 @@ async function load(message = '') {
       ? date(r.window.from) + ' – ' + date(r.window.to) + ' · UTC'
       : 'Review unavailable. Ask the workspace operator to check the source connection.',
   );
+  connections();
+  show('landingPanel', provider === 'cloudflare' && !!r);
+  landingPages(r?.landings ?? []);
   show('business', site && !!r);
   show('collection', !manual && !!r);
   show('alertLabel', !manual);

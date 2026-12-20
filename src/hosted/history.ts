@@ -149,6 +149,47 @@ export async function saveTarget(dir: string, owner: Owner, input: unknown) {
   });
 }
 
+const landing = z.strictObject({
+  channel: z.enum([
+    'Business listing',
+    'LinkedIn',
+    'Newsletter',
+    'QR code',
+    'Instagram',
+    'Community',
+  ]),
+  path: z.string().check(z.maxLength(160), z.regex(/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/)),
+});
+type Landing = z.infer<typeof landing>;
+function landings(db?: DatabaseSync): Landing[] {
+  if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='landing_pages'").get())
+    return [];
+  return db
+    .prepare('SELECT channel,path FROM landing_pages ORDER BY channel LIMIT 3')
+    .all()
+    .map((row) => landing.parse(row));
+}
+export async function saveLanding(dir: string, input: unknown) {
+  const parsed = z.strictObject({ ...landing.shape, remove: z.boolean() }).safeParse(input);
+  invariant(parsed.success, 'Choose a channel and a plain path.');
+  const { channel, path, remove } = parsed.data;
+  return transaction(dir, true, (db) => {
+    db!.exec(
+      'CREATE TABLE IF NOT EXISTS landing_pages(channel TEXT PRIMARY KEY,path TEXT UNIQUE NOT NULL) STRICT',
+    );
+    if (remove)
+      return (
+        db!.prepare('DELETE FROM landing_pages WHERE channel=? AND path=?').run(channel, path)
+          .changes === 1
+      );
+    if (landings(db).length >= 3) return false;
+    return (
+      db!.prepare('INSERT OR IGNORE INTO landing_pages VALUES(?,?)').run(channel, path).changes ===
+      1
+    );
+  });
+}
+
 export async function history(dir: string, latest: string) {
   return transaction(dir, false, (db) => {
     const rows = stored(db, latest);
@@ -166,6 +207,7 @@ export async function history(dir: string, latest: string) {
       target: typeof target === 'number' ? target : null,
       active: readChange(db),
       results: readResults(db),
+      landingPages: landings(db),
     };
   });
 }
@@ -179,47 +221,74 @@ export async function importWeeks(dir: string, owner: Owner, input: unknown, now
   const latest = lastWeek(now).from;
   for (const row of weeks) validate(owner, row, latest);
   invariant(new Set(weeks.map((w) => w.from)).size === weeks.length, 'Duplicate week.');
-  return transaction(dir, !!confirm, (db) => {
-    const saved = stored(db, latest);
-    const changes = weeks.map((incoming) => {
-      const prior = saved.get(incoming.from);
-      const fields = ['visits', 'outcomes', 'action'] as const;
-      const conflict =
-        [0, 1, 2].some(
-          (i) =>
-            incoming.discovery?.[i] != null &&
-            prior?.discovery?.[i] != null &&
-            incoming.discovery[i] !== prior.discovery[i],
-        ) ||
-        fields.some((k) => incoming[k] != null && prior?.[k] != null && incoming[k] !== prior[k]);
-      const adds =
-        [0, 1, 2].some((i) => incoming.discovery?.[i] != null && prior?.discovery?.[i] == null) ||
-        fields.some((k) => incoming[k] != null && prior?.[k] == null);
-      const status = conflict ? 'conflict' : !adds ? 'unchanged' : prior ? 'fill' : 'add';
-      const merged: Checkin = {
-        from: incoming.from,
-        visits: prior?.visits ?? incoming.visits,
-        outcomes: prior?.outcomes ?? incoming.outcomes,
-        action: prior?.action ?? incoming.action ?? null,
-        discovery:
-          incoming.discovery || prior?.discovery
-            ? discovery.parse(
-                [0, 1, 2].map((i) => prior?.discovery?.[i] ?? incoming.discovery?.[i] ?? null),
-              )
-            : undefined,
-      };
-      return { incoming, prior, status, merged };
-    });
-    const fingerprint = createHash('sha256')
-      .update(JSON.stringify([owner.id, latest, changes]))
-      .digest('hex');
-    const pending = changes.filter((c) => c.status === 'add' || c.status === 'fill');
-    if (confirm) {
-      if (confirm !== fingerprint) throw new RiscontroError('CONFLICT', 'Preview the file again.');
-      for (const c of pending) storeRow(db!, c.merged);
-    }
-    return { changes, fingerprint, count: pending.length, applied: !!confirm };
+  return transaction(dir, !!confirm, (db) => mergeWeeks(db, owner, latest, weeks, confirm));
+}
+
+// Automatic imports follow exactly the same conflict policy as reviewed files.
+export async function fillDiscovery(
+  dir: string,
+  owner: Owner,
+  now: Date,
+  input: Checkin[],
+  allowed: () => boolean,
+) {
+  const latest = lastWeek(now).from;
+  const weeks = input.map((row) => checkin.parse(row));
+  for (const row of weeks) validate(owner, row, latest);
+  return transaction(dir, true, (db) => {
+    invariant(allowed(), 'Discovery collection stopped.');
+    const result = mergeWeeks(db, owner, latest, weeks, true);
+    return result.changes.filter((c) => c.status === 'conflict').length;
   });
+}
+
+function mergeWeeks(
+  db: DatabaseSync | undefined,
+  owner: Owner,
+  latest: string,
+  weeks: Checkin[],
+  confirm?: string | true,
+) {
+  const saved = stored(db, latest);
+  const changes = weeks.map((incoming) => {
+    const prior = saved.get(incoming.from);
+    const fields = ['visits', 'outcomes', 'action'] as const;
+    const conflict =
+      [0, 1, 2].some(
+        (i) =>
+          incoming.discovery?.[i] != null &&
+          prior?.discovery?.[i] != null &&
+          incoming.discovery[i] !== prior.discovery[i],
+      ) ||
+      fields.some((k) => incoming[k] != null && prior?.[k] != null && incoming[k] !== prior[k]);
+    const adds =
+      [0, 1, 2].some((i) => incoming.discovery?.[i] != null && prior?.discovery?.[i] == null) ||
+      fields.some((k) => incoming[k] != null && prior?.[k] == null);
+    const status = conflict ? 'conflict' : !adds ? 'unchanged' : prior ? 'fill' : 'add';
+    const merged: Checkin = {
+      from: incoming.from,
+      visits: prior?.visits ?? incoming.visits,
+      outcomes: prior?.outcomes ?? incoming.outcomes,
+      action: prior?.action ?? incoming.action ?? null,
+      discovery:
+        incoming.discovery || prior?.discovery
+          ? discovery.parse(
+              [0, 1, 2].map((i) => prior?.discovery?.[i] ?? incoming.discovery?.[i] ?? null),
+            )
+          : undefined,
+    };
+    return { incoming, prior, status, merged };
+  });
+  const fingerprint = createHash('sha256')
+    .update(JSON.stringify([owner.id, latest, changes]))
+    .digest('hex');
+  const pending = changes.filter((c) => c.status === 'add' || c.status === 'fill');
+  if (confirm) {
+    if (confirm !== true && confirm !== fingerprint)
+      throw new RiscontroError('CONFLICT', 'Preview the file again.');
+    for (const c of pending) storeRow(db!, c.merged);
+  }
+  return { changes, fingerprint, count: pending.length, applied: !!confirm };
 }
 
 export function progress(weeks: Checkin[], target: number | null, goal: string) {

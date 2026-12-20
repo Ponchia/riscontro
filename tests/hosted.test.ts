@@ -219,6 +219,161 @@ test('a preview fills only missing fields, rejects stale or foreign confirmation
     assert.equal((await a.request('/account/weeks', { weeks: rows })).status, 400);
   }
 });
+const google = {
+  host: grant.host,
+  clientId: 'fixture-client',
+  clientSecret: 'fixture-secret',
+  refreshToken: 'fixture-refresh',
+};
+test('discovery requires owner consent, protects saved totals and limits each pinned source to two daily requests', async (t) => {
+  const { root, users, invites, login } = await fixture(t);
+  invites.set(first, readInvitations([{ email: first, search: google }]).get(first));
+  const a = await login(first),
+    b = await login(second);
+  for (const user of [a, b])
+    await user.save('setup', {
+      kind: 'website',
+      host: grant.host,
+      goal: 'calls',
+      automatic: false,
+    });
+  const select = { source: 'search', enabled: true };
+  assert.equal(
+    (await a.request('/account/landing', { channel: 'LinkedIn', path: '/post', remove: false }))
+      .status,
+    404,
+  );
+  assert.equal((await b.request('/account/discovery', select)).status, 409);
+  assert.equal(
+    (await a.request('/account/discovery', { ...select, host: 'other.example' })).status,
+    409,
+  );
+  const { window, weeks } = (await a.me()).review;
+  await a.save('checkin', {
+    from: weeks[2].from,
+    visits: 55,
+    outcomes: 0,
+    action: 'Shared a page',
+    discovery: [0, null, null],
+  });
+  const dates = days({ from: weeks[11].from, to: window.to });
+  const requests: string[] = [];
+  const jobs = new HostedJobs(root, users, origin, async (input, init) => {
+    const url = new URL(String(input));
+    requests.push(url.hostname);
+    assert.equal(init?.redirect, 'manual');
+    if (url.hostname === 'oauth2.googleapis.com') {
+      assert.equal(String(input), 'https://oauth2.googleapis.com/token');
+      assert.equal((init!.body as URLSearchParams).get('refresh_token'), google.refreshToken);
+      return Response.json({ access_token: 'fixture-access' });
+    }
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-access');
+    if (url.hostname === 'www.googleapis.com') {
+      assert.equal(
+        url.pathname,
+        '/webmasters/v3/sites/https%3A%2F%2Fpractice.example%2F/searchAnalytics/query',
+      );
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        startDate: dates[0],
+        endDate: window.to,
+        dimensions: ['date'],
+        type: 'web',
+        aggregationType: 'byProperty',
+        dataState: 'final',
+        rowLimit: 85,
+      });
+      return Response.json({
+        responseAggregationType: 'byProperty',
+        rows: dates
+          .slice(1)
+          .reverse()
+          .map((d) => ({ keys: [d], impressions: d >= window.from ? 10 : 30, clicks: 2 })),
+      });
+    }
+    throw Error('unexpected origin');
+  });
+  await jobs.tick(now);
+  assert.equal(requests.length, 0);
+  await a.save('discovery', select);
+  await jobs.tick(now);
+  assert.deepEqual(requests, ['oauth2.googleapis.com', 'www.googleapis.com']);
+  const profile = await a.me();
+  assert.doesNotMatch(JSON.stringify(profile), /fixture-|123456789/);
+  assert.equal(profile.discovery[0].conflicts, 1);
+  assert.deepEqual(profile.review.weeks[0].discovery, [70, 14, null]);
+  assert.deepEqual(profile.review.weeks[1].discovery, [210, 14, null]);
+  assert.deepEqual(profile.review.weeks[2], {
+    from: weeks[2].from,
+    visits: 55,
+    outcomes: 0,
+    action: 'Shared a page',
+    discovery: [0, null, null],
+  });
+  assert.equal(profile.review.weeks[11].discovery, undefined);
+  assert.deepEqual(
+    profile.review.choices.map((s: { measure: string }) => s.measure),
+    ['impressions'],
+  );
+  assert.deepEqual((await b.me()).discovery, []);
+  assert.equal((await b.me()).review.weeks[0].discovery, undefined);
+  await a.save('discovery', { ...select, enabled: false });
+  await a.save('discovery', select);
+  await jobs.tick(later(61));
+  assert.equal(requests.length, 2);
+  invites.set(first, {
+    search: { ...google, host: 'other.example' },
+  });
+  assert.equal((await a.me()).discovery[0].available, false);
+  await jobs.tick(later(1441));
+  assert.equal(requests.length, 2);
+  assert.deepEqual((await a.me()).review.weeks[0].discovery, [70, 14, null]);
+});
+
+test('malformed dates, retries and disconnecting during a request cannot publish partial results', async (t) => {
+  const { root, users, invites, login } = await fixture(t);
+  invites.set(first, { search: google });
+  const a = await login(first);
+  await a.save('setup', { kind: 'website', host: grant.host, goal: 'calls', automatic: false });
+  await a.save('discovery', { source: 'search', enabled: true });
+  const { window } = (await a.me()).review;
+  const dates = days(window);
+  let requests = 0;
+  const jobs = new HostedJobs(root, users, origin, async (input) => {
+    requests++;
+    const host = new URL(String(input)).hostname;
+    if (host === 'oauth2.googleapis.com') return Response.json({ access_token: 'fixture-access' });
+    if (host === 'www.googleapis.com') {
+      const rows = dates.map((d) => ({ keys: [d], impressions: 100, clicks: 1 }));
+      if (requests === 2) rows.push(rows[0]!);
+      else if (requests === 4)
+        return new Response('untrusted upstream', {
+          status: 429,
+          headers: { 'retry-after': '172800' },
+        });
+      else users.db.prepare('UPDATE search_sync SET enabled=0').run();
+      return Response.json({ responseAggregationType: 'byProperty', rows });
+    }
+    throw Error('unexpected origin');
+  });
+  await jobs.tick(now);
+  const profile = await a.me();
+  assert.deepEqual(
+    profile.discovery.map((s: { issue: string }) => s.issue),
+    ['retry'],
+  );
+  assert.equal(profile.review.weeks[0].discovery, undefined);
+  await jobs.tick(later(1441));
+  await jobs.tick(later(2882));
+  assert.equal(requests, 4);
+  await jobs.tick(later(4323));
+  assert.equal(requests, 6);
+  assert.equal((await a.me()).review.weeks[0].discovery, undefined);
+  assert.throws(() =>
+    readInvitations([
+      { email: first, cloudflare: grant, search: { ...google, host: 'other.example' } },
+    ]),
+  );
+});
 test('discovery inputs respect saved values and tracking compares only the next full week', async (t) => {
   const { root, users, login } = await fixture(t);
   const a = await login(first),
@@ -412,7 +567,7 @@ test('a pinned website imports daily Cloudflare data for its owner only and refu
       .status,
     400,
   );
-  invites.set(first, { ...grant, siteTag: 'c'.repeat(32) });
+  invites.set(first, { cloudflare: { ...grant, siteTag: 'c'.repeat(32) } });
   await jobs.tick(later(1441));
   assert.equal(calls, 3);
   assert.equal((await a.request('/api/v1/portfolio')).status, 503);
@@ -458,6 +613,39 @@ test('page declines require complete unsampled weeks and page names stay out of 
     });
   });
   await jobs.tick(at);
+  const track = { channel: 'Business listing', path: '/hours', remove: false };
+  for (const path of [
+    '//host',
+    '/a?email=example',
+    '/a#test',
+    '/../admin',
+    'https://other.example/',
+  ]) {
+    assert.equal((await a.request('/account/landing', { ...track, path })).status, 400);
+  }
+  await a.save('landing', track);
+  assert.equal(
+    (await a.request('/account/landing', { ...track, channel: 'LinkedIn' })).status,
+    409,
+  );
+  await a.save('landing', { ...track, channel: 'LinkedIn', path: '/gap' });
+  await a.save('landing', { ...track, channel: 'Newsletter', path: '/sampled' });
+  assert.equal(
+    (await a.request('/account/landing', { ...track, channel: 'Instagram', path: '/social' }))
+      .status,
+    409,
+  );
+  const tracked = (await a.me()).review.landings;
+  assert.deepEqual(tracked[0], {
+    channel: 'Business listing',
+    path: '/hours',
+    earlier: { days: 7, views: 140 },
+    latest: { days: 7, views: 70 },
+  });
+  assert.deepEqual(tracked[1].latest, { days: 6, views: 30 });
+  assert.deepEqual(tracked[2].earlier, { days: 6, views: 300 });
+  await a.save('landing', { ...track, remove: true });
+  assert.equal((await a.me()).review.landings.length, 2);
   const change = (await a.me()).review.choices[0];
   assert.equal(change.path, '/hours');
   assert.equal(change.before, 70);

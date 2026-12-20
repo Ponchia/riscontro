@@ -52,8 +52,8 @@ Use **Add search or listing counts** to enter totals for a completed
 week. To add the preceding week, select its Monday in **Weekly check-in**.
 You can also use the CSV templates below. Compare the same search report,
 filters and business listing each week. The hosted pilot reads page views
-from an approved Cloudflare connection. Search and listing counts come
-from the owner. It does not sign in to a search or listings account.
+from an approved Cloudflare connection. Listing clicks come from the
+owner. Search totals can also come from a connected Search Console property.
 
 These are rules for deciding what to check. They cannot establish why
 something changed. The first matching check appears first in this order.
@@ -81,6 +81,48 @@ not rewrite the snapshot. **Stop tracking** closes an unfinished review
 without saving it. Neither option changes weekly totals. The opt-in weekly
 email includes the first suggested check or the tracked result. It leaves
 page paths and referring hosts out.
+
+## Connect Search Console
+
+If your operator has enabled this option, open **Manage automatic search
+counts** under **Growth actions**. Check your website address and choose
+**Connect search**. Select **Refresh status** to see how far the first
+check has progressed. Refreshing this page does not call Google.
+This works with or without a Cloudflare connection.
+
+Once a day Riscontro checks the preceding 12 full Monday–Sunday weeks.
+It requests [final web search totals by date](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
+for the exact HTTPS URL-prefix property, including the final slash.
+Search days follow Pacific time. The rest of the review uses UTC.
+We keep each source's original calendar dates. Search data may arrive
+later than your weekly email. Open the dashboard again when it does.
+
+A week needs seven distinct days. Missing dates stay unknown. If either
+search count disagrees with a saved value, both saved fields stay as
+they were for that week. Otherwise the check fills blanks, including
+blanks in weeks you entered yourself. To retain an empty field, choose
+**Disconnect search** before clearing it. A failed check keeps your
+history and reports a retry. **Pause background checks** pauses search
+too. Disconnecting stops future imports and keeps saved figures.
+The operator can remove the grant separately.
+
+## Follow pages you share
+
+With automatic Cloudflare visits, open **Where you share your pages**.
+Choose **Track a dedicated page**, pick a channel and enter the exact
+path of a page already on your site. For example, use `/local` for a
+business listing and `/workshop` for LinkedIn. Each channel and each
+path can appear once, up to three at a time. Use letters, digits,
+hyphens, underscores and slashes. Leave out personal information,
+query strings and fragments. The final slash matters.
+
+Riscontro reads existing page history for both completed weeks. It does
+not create pages, visit the links or ask a social platform for data.
+Anyone may open a page. These are pageviews from all sources. Keep them
+separate from clicks reported by the listing or platform. Only complete,
+unsampled daily readings count. A partial week shows the observed sum and
+its day count. Only two full weeks get a comparison. **Stop tracking page**
+removes the comparison and leaves the original analytics intact.
 
 ## Bring in previous weeks
 
@@ -180,6 +222,26 @@ appropriate invitation before setup. Its fields are `host`, `accountId`,
 RUM site identifiers and a dedicated read credential from the operator's
 secret store. The public beacon token cannot authorize collection.
 Treat this file and backups as sensitive. Never commit or distribute them.
+
+To offer optional search imports, add a `search` object to the invitation
+with `host`, `clientId`, `clientSecret` and `refreshToken`. Use a separate
+owner-authorized [offline OAuth grant](https://developers.google.com/identity/protocols/oauth2/web-server#offline)
+with the `https://www.googleapis.com/auth/webmasters.readonly` scope and
+permission on the exact `https://HOST/` property. The operator obtains
+the grant outside Riscontro. Use the same hostname as Cloudflare if
+configured. Restart the service after updating the private file.
+Owners must turn on collection in their workspace. The browser never
+receives Google credentials. Never reassign an invitation across sites.
+
+Each enabled site reserves one daily check before contacting Google,
+with at most two HTTP attempts including the token exchange, an eight
+second timeout per attempt and a 128 KiB response limit. Longer provider
+waits take precedence. Only weekly totals enter the check-in history.
+No query text or page details are requested. The pilot uses synthetic
+tests. Validate your own grant and data handling before inviting clients.
+There is no scheduled Google Business Profile integration. Its
+[API policies](https://developers.google.com/my-business/content/policies)
+restrict third-party access and storage of aggregated data.
 
 ```sh
 node dist/hosted.js /srv/riscontro-private https://analytics.example.org reports@example.org 4180

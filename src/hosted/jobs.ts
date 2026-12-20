@@ -8,6 +8,7 @@ import { openInstallation } from '../installation.js';
 import { collectBatch } from '../collect-batch.js';
 import type { Fetcher } from '../http.js';
 import { budgetDatabase } from '../collection-budget.js';
+import { collectDiscovery } from './discovery.js';
 
 const minute = 60000;
 type State = 'current' | 'collecting' | 'waiting' | 'retry' | 'manual' | 'mail';
@@ -69,6 +70,8 @@ export class HostedJobs {
     for (const owner of owners) {
       let state: State = 'retry';
       try {
+        if (owner.kind === 'website')
+          await collectDiscovery(join(this.root, owner.id), this.users, owner, now, this.fetcher);
         if (owner.source === 'public') state = results.get(owner.id) ?? 'waiting';
         else if (owner.source === 'manual') state = 'manual';
         else state = await this.site(owner, now);
@@ -91,7 +94,7 @@ export class HostedJobs {
       .run(state, at, at + delay * minute, owner.id);
   }
   private async site(owner: Owner, now: Date): Promise<State> {
-    const grant = this.users.invites.get(owner.email);
+    const grant = this.users.invites.get(owner.email)?.cloudflare;
     const { config, store } = await openInstallation(join(this.root, owner.id), 'collect');
     try {
       checkGrant(config, owner, grant);
@@ -129,7 +132,7 @@ export class HostedJobs {
     const report = await summary(
       join(this.root, owner.id),
       owner,
-      this.users.invites.get(owner.email),
+      this.users.invites.get(owner.email)?.cloudflare,
       now,
     );
     const send = async (

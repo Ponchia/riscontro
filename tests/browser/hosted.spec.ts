@@ -3,8 +3,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { accounts, Accounts } from '../../src/hosted/accounts.js';
+import { accounts, Accounts, type Invitation } from '../../src/hosted/accounts.js';
 import { HostedService } from '../../src/hosted/service.js';
+import { HostedJobs } from '../../src/hosted/jobs.js';
 import { listenForReports } from '../../src/server.js';
 
 test('invited business and project owners onboard from a phone without a CLI or a provider key', async ({
@@ -13,12 +14,34 @@ test('invited business and project owners onboard from a phone without a CLI or 
   const root = await mkdtemp(join(tmpdir(), 'hosted-browser-'));
   const db = await accounts(root);
   const site = 'practice@example.org',
+    connected = 'connected@example.org',
     project = 'library@example.org';
   let code = '';
   const users = new Accounts(
     db,
-    new Map([
-      [site, undefined],
+    new Map<string, Invitation | undefined>([
+      [
+        connected,
+        {
+          cloudflare: {
+            host: 'office.example',
+            accountId: 'a'.repeat(32),
+            siteTag: 'b'.repeat(32),
+            token: 'synthetic',
+          },
+        },
+      ],
+      [
+        site,
+        {
+          search: {
+            host: 'practice.example',
+            clientId: 'synthetic',
+            clientSecret: 'synthetic',
+            refreshToken: 'synthetic',
+          },
+        },
+      ],
       [project, undefined],
     ]),
     async (_to, _subject, body) => {
@@ -46,6 +69,20 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('Website address').fill('https://practice.example/');
     await button('Create website workspace').click();
     await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
+    await page.getByRole('link', { name: 'Manage automatic search counts' }).click();
+    await button('Connect search').click();
+    await expect(page.locator('#sourceRows')).toContainText('Waiting for the first check');
+    await new HostedJobs(
+      root,
+      users,
+      origin,
+      async () => new Response(null, { status: 403 }),
+    ).tick();
+    await button('Refresh status').click();
+    await expect(page.locator('#sourceRows')).toContainText('Saved weeks are unchanged');
+    await button('Disconnect search').click();
+    await expect(button('Connect search')).toBeFocused();
+    await expect(page.locator('#sourceRows')).toContainText('Off.');
     await page.getByLabel('Website visits').fill('67');
     await page.getByLabel('Bookings', { exact: true }).fill('0');
     await button('Save week').click();
@@ -104,11 +141,25 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Sign out').click();
+    await login(connected);
+    await button('Create website workspace').click();
+    await page.getByText('Track a dedicated page', { exact: true }).click();
+    await page.getByLabel('Page path', { exact: true }).fill('/local');
+    await button('Track page').click();
+    await expect(page.locator('#landingRows')).toContainText('Business listing');
+    await expect(page.locator('#landingRows')).toContainText('No usable readings');
+    await page.reload();
+    await expect(page.locator('#landingRows code')).toHaveText('/local');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Stop tracking page for Business listing').click();
+    await expect(page.locator('#landingRows')).toBeEmpty();
+    await button('Sign out').click();
     await login(project);
     await button('Open-source project').click();
     await page.getByLabel('Project name').fill('Sample library');
     await page.getByLabel('npm package').fill('sample-library');
     await button('Create project workspace').click();
+    await expect(page.locator('#connections')).toBeHidden();
     await page.getByRole('link', { name: /Open dashboard/ }).click();
     await expect(page.getByRole('button', { name: 'Sample library', exact: true })).toBeVisible();
     await expect(page.getByText('practice.example')).toHaveCount(0);

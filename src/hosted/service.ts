@@ -8,8 +8,9 @@ import { RiscontroError } from '../errors.js';
 import { type Accounts, type Owner } from './accounts.js';
 import { checkGrant, provision } from './setup.js';
 import { summary } from './week.js';
-import { saveCheckin, importWeeks, saveTarget, transaction } from './history.js';
+import { saveCheckin, importWeeks, saveTarget, transaction, saveLanding } from './history.js';
 import { changeChoice, finishReview } from './actions.js';
+import { discoveryStatus, setDiscovery } from './discovery.js';
 
 const prefs = z.strictObject({ weekly: z.boolean(), alerts: z.boolean(), paused: z.boolean() });
 const csrf = (session: string) =>
@@ -119,7 +120,29 @@ export class HostedService {
       if (req.headers.get('x-riscontro-session') !== csrf(session))
         return error(403, 'Workspace changed. Reload this page.');
       if (path === '/account/setup') await provision(this.root, this.users, owner, input);
-      else if (path === '/account/checkin')
+      else if (path === '/account/discovery' && owner.kind === 'website') {
+        if (!setDiscovery(this.users, owner, input))
+          return error(409, 'This connection changed. Reload your workspace.');
+      } else if (
+        path === '/account/landing' &&
+        owner.kind === 'website' &&
+        owner.source === 'cloudflare'
+      ) {
+        try {
+          if (!(await saveLanding(join(this.root, owner.id), input)))
+            return error(
+              409,
+              'Use a different channel and page for each link. You can follow up to three.',
+            );
+        } catch (e) {
+          if (e instanceof RiscontroError && e.code === 'SCHEMA')
+            return error(
+              400,
+              'Use just a page path such as /local. Leave out links, query strings and personal details.',
+            );
+          throw e;
+        }
+      } else if (path === '/account/checkin')
         await saveCheckin(join(this.root, owner.id), owner, input, now);
       else if (path === '/account/target')
         await saveTarget(join(this.root, owner.id), owner, input);
@@ -140,7 +163,12 @@ export class HostedService {
         try {
           if ('clear' in choice) await transaction(dir, true, (db) => changeChoice(db!, choice));
           else {
-            const review = await summary(dir, owner, this.users.invites.get(owner.email), now);
+            const review = await summary(
+              dir,
+              owner,
+              this.users.invites.get(owner.email)?.cloudflare,
+              now,
+            );
             if ('finish' in choice) {
               const { check } = review;
               if (
@@ -207,7 +235,7 @@ export class HostedService {
         now: () => now,
         loadData: async () => {
           installation = await openInstallation(join(this.root, owner.id));
-          checkGrant(installation.config, owner, this.users.invites.get(owner.email));
+          checkGrant(installation.config, owner, this.users.invites.get(owner.email)?.cloudflare);
           return installation;
         },
       });
@@ -217,7 +245,7 @@ export class HostedService {
   }
   private async profile(owner: Owner, now: Date, session: string) {
     const { email, kind, goal, host, source, state, checked, weekly, paused, alerts } = owner;
-    const grant = this.users.invites.get(email);
+    const grant = this.users.invites.get(email)?.cloudflare;
     // Keep pause and email controls available even if a source grant is withdrawn.
     const review = kind
       ? await summary(join(this.root, owner.id), owner, grant, now).catch(() => null)
@@ -236,6 +264,7 @@ export class HostedService {
       paused: !!paused,
       alerts: !!alerts,
       availableSite: grant?.host,
+      discovery: kind === 'website' ? discoveryStatus(this.users, owner) : undefined,
       review,
     });
   }

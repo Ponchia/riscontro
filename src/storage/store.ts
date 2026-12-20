@@ -621,6 +621,39 @@ export class Store {
     }
     return counts;
   }
+  /** One bounded read for all of a website owner's dedicated landing pages. */
+  async landingPages(resourceId: string, hostname: string, window: DateRange, paths: string[]) {
+    range(window.from, window.to, 14);
+    invariant(
+      paths.length > 0 && paths.length <= 3 && daysBetween(window.from, window.to) === 14,
+      'Choose up to three paths and two weeks.',
+    );
+    const split = addDays(window.to, -6);
+    const rows = await this.driver.all({
+      sql:
+        RAW_OBS_SELECT.replace(
+          'SELECT o.*',
+          "SELECT json_extract(o.dimensions_json,'$.path') AS path, o.partition_day AS day, MAX(o.value) AS views",
+        ) +
+        " WHERE o.resource_id=? AND o.group_id='pages' AND o.metric='cloudflare.pageviews' AND o.partition_day BETWEEN ? AND ? AND json_extract(o.dimensions_json,'$.hostname')=?" +
+        " AND json_extract(o.dimensions_json,'$.path') IN (" +
+        paths.map(() => '?').join(',') +
+        ')' +
+        " GROUP BY json_extract(o.dimensions_json,'$.path'),o.partition_day HAVING COUNT(*)=1 AND MIN(o.quality='observed' AND o.methodology='cf-rum-pageload-count-v1' AND o.from_day=o.partition_day AND o.to_day=o.partition_day AND r.completeness IS 'complete')=1 LIMIT 42",
+      params: [resourceId, window.from, window.to, hostname, ...paths],
+    });
+    return paths.map((path) => {
+      const earlier = { days: 0, views: 0 },
+        latest = { days: 0, views: 0 };
+      for (const row of rows) {
+        if (row.path !== path || !Number.isSafeInteger(row.views)) continue;
+        const bucket = String(row.day) < split ? earlier : latest;
+        bucket.days++;
+        bucket.views += Number(row.views);
+      }
+      return { path, earlier, latest };
+    });
+  }
   /** One result per path with every daily bucket present and unsampled.
    * A follow-up can read just its selected path, even after it leaves the top pages. */
   async websitePages(resourceId: string, hostname: string, window: DateRange, path?: string) {

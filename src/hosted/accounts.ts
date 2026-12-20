@@ -7,7 +7,17 @@ import { invariant } from '../errors.js';
 
 export type Mail = (to: string, subject: string, text: string) => Promise<void>;
 export type Grant = { host: string; accountId: string; siteTag: string; token: string };
-export type Invitations = Map<string, Grant | undefined>;
+export type GoogleAccess = {
+  host: string;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+};
+export type Invitation = {
+  cloudflare?: Grant;
+  search?: GoogleAccess;
+};
+export type Invitations = Map<string, Invitation | undefined>;
 export interface Owner {
   email: string;
   id: string;
@@ -42,6 +52,7 @@ export async function accounts(root: string) {
         'CREATE TABLE IF NOT EXISTS codes(email TEXT PRIMARY KEY,digest TEXT,issued INTEGER,attempts INTEGER,day INTEGER,sends INTEGER) STRICT;' +
         "CREATE TABLE IF NOT EXISTS owners(email TEXT PRIMARY KEY,id TEXT UNIQUE NOT NULL,session TEXT UNIQUE,expires INTEGER,kind TEXT,host TEXT,source TEXT,goal TEXT,weekly INTEGER DEFAULT 0,alerts INTEGER DEFAULT 0,paused INTEGER DEFAULT 0,state TEXT DEFAULT 'queued',checked INTEGER,due INTEGER DEFAULT 0) STRICT;" +
         'CREATE INDEX IF NOT EXISTS pending ON owners(paused,due);' +
+        'CREATE TABLE IF NOT EXISTS search_sync(owner TEXT PRIMARY KEY REFERENCES owners(id), enabled INTEGER NOT NULL,due INTEGER NOT NULL DEFAULT 0,checked INTEGER,lastWeek TEXT,conflicts INTEGER DEFAULT 0,issue TEXT) STRICT;' +
         'CREATE TABLE IF NOT EXISTS notices(owner TEXT,kind TEXT,fingerprint TEXT,sent INTEGER,PRIMARY KEY(owner,kind)) STRICT;',
     );
     return db;
