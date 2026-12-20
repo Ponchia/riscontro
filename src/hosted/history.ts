@@ -13,6 +13,16 @@ export function lastWeek(now: Date) {
   return { from: addDays(monday, -7), to: addDays(monday, -1) };
 }
 const historyLength = 52;
+export function firstReviewDay(now: Date) {
+  return addDays(lastWeek(now).from, -7 * (historyLength - 1));
+}
+// On Sunday the first of 52 completed Mondays is 370 days ago.
+// Keep the existing 365-day promise even on Monday.
+export function dailyStart(now: Date) {
+  const first = firstReviewDay(now);
+  const year = addDays(dateInZone(now), -365);
+  return first < year ? first : year;
+}
 const count = z.nullable(z.int().check(z.gte(0), z.lte(1_000_000_000)));
 export const actions = [
   'Clearer contact button',

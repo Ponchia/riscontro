@@ -1635,6 +1635,139 @@ test('hosted npm archives bind exact dates and session, block conflicts and keep
   assert.equal(track('npm/downloads/'), null);
   assert.doesNotMatch(JSON.stringify(await read(b)), /archive/);
 });
+test('a whole Sunday report survives cleanup and scheduled mapping, including the oldest Monday', async (t) => {
+  const { root, users, login } = await fixture(t);
+  const sunday = new Date('2026-12-20T14:00:00Z');
+  const u = await login(first, sunday);
+  await u.save('setup', site44);
+  const { review, portal } = await u.me();
+  assert.equal(portal.earliestDaily, '2025-12-15');
+  assert.equal(review.weeks.at(-1).from, portal.earliestDaily);
+  const range = days({ from: portal.earliestDaily, to: review.window.to });
+  assert.equal(range.length, 364);
+  const rows = range
+    .filter((_, i) => i !== 10)
+    .map((day, i) => ({ day, source: 'forms', metric: 'enquiries', count: i < 7 ? 0 : 1 }));
+  const send = (value: unknown) => u.request('/account/totals', { action: 'import', value });
+  assert.equal((await send({ rows: [{ ...rows[0], day: '2025-12-14' }] })).status, 400);
+  const plan = await (await send({ rows })).json();
+  assert.equal((await send({ rows, confirm: plan.fingerprint })).status, 200);
+  await u.save('tools', {
+    action: 'map',
+    value: { source: 'forms', metric: 'enquiries', tag: '', starts: range[0] },
+  });
+  await supplement(users, sunday, undefined, origin, root);
+  const weeks = (await u.me()).review.weeks;
+  assert.equal(weeks[51].outcomes, 0);
+  assert.equal(weeks[50].outcomes, null);
+  assert.equal(weeks[49].outcomes, 7);
+  assert.equal(weeks[0].outcomes, 7);
+  const monthly = await (await u.request('/account/tools', { action: 'months' })).json();
+  assert.equal(monthly.rows.find((m: { month: string }) => m.month === '2025-12').days, 16);
+  const report = await (await u.request('/account/tools', { action: 'trends' })).json();
+  const row = report.rows.find((r: { source: string }) => r.source === 'forms');
+  assert.equal(row.points[0].value, 0);
+  assert.equal(row.points[1].mask, 119);
+  assert.equal(row.points[51].days, 7);
+  const monday = new Date('2026-12-21T14:00Z');
+  await supplement(users, monday, undefined, origin, root);
+  assert.equal(users.db.prepare('SELECT MIN(day) start FROM daily').get()?.start, '2025-12-21');
+});
+test('reviewing missing dates protects zeros, closed weeks, separate workspaces and intervening syncs', async (t) => {
+  const { users, login } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  for (const u of [a, b]) await u.save('setup', site44);
+  const { window, baseline } = (await a.me()).review;
+  const rows = days(window).map((day, i) => ({
+    day,
+    source: 'channel',
+    metric: 'sessions',
+    tag: 'email',
+    count: i,
+  }));
+  const send = (action: string, value: unknown, u = a) =>
+    u.request('/account/totals', { action, value });
+  async function add(rows: unknown[]) {
+    const preview = await (await send('import', { rows })).json();
+    assert.equal((await send('import', { rows, confirm: preview.fingerprint })).status, 200);
+  }
+  await add([rows[0], rows[6]]);
+  const report = async () =>
+    (await (await a.request('/account/tools', { action: 'acquisition' })).json()).rows[0].points.at(
+      -1,
+    );
+  assert.deepEqual(await report(), { value: 6, days: 2, mask: 65 });
+  const candidates = rows.slice(1, 6);
+  const plan = await (await send('repair', { rows: candidates })).json();
+  assert.ok(plan.fingerprint);
+  assert.equal((await send('repair', { rows: [rows[0]] })).status, 409);
+  assert.equal(
+    (await send('repair', { rows: candidates, confirm: plan.fingerprint }, b)).status,
+    409,
+  );
+  assert.equal(
+    (await send('repair', { rows: [{ ...rows[1], day: addDays(window.to, 1) }] })).status,
+    409,
+  );
+  assert.equal((await send('import', { rows: candidates, confirm: plan.fingerprint })).status, 409);
+  await add([rows[3]]);
+  assert.equal((await send('repair', { rows: candidates, confirm: plan.fingerprint })).status, 409);
+  assert.deepEqual(await report(), { value: 9, days: 3, mask: 73 });
+  assert.equal(users.db.isTransaction, false);
+  const saved = rows.slice(1, 6).filter((r) => r !== rows[3]);
+  saved[0] = { ...saved[0]!, count: 0 };
+  const repair = await (await send('repair', { rows: saved })).json();
+  assert.deepEqual(
+    await (await send('repair', { rows: saved, confirm: repair.fingerprint })).json(),
+    { saved: 4 },
+  );
+  assert.deepEqual(await report(), { value: 20, days: 7 });
+  const old = [{ ...rows[0], day: baseline.from }];
+  const before = await (await send('repair', { rows: old })).json();
+  await a.save('tools', {
+    action: 'options',
+    value: {
+      language: 'en',
+      reviewWeeks: 4,
+      threshold: 5,
+      quiet: 9,
+      notify: false,
+      closed: [baseline.from],
+    },
+  });
+  assert.equal((await send('repair', { rows: old, confirm: before.fingerprint })).status, 409);
+  assert.equal(users.db.prepare('SELECT count(*) n FROM daily').get()?.n, 7);
+});
+test('workspace downloads never silently truncate a busy account', async (t) => {
+  const { users, login } = await fixture(t);
+  const a = await login(first);
+  await a.save('setup', site44);
+  const { portal } = await a.me();
+  const db = users.db;
+  // 64 ordinary series and five event series across a year.
+  db.prepare(
+    `WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<364),
+ k(j) AS (VALUES(0) UNION ALL SELECT j+1 FROM k WHERE j<63)
+ INSERT INTO daily SELECT ?,'forms','enquiries','form'||j,date(?, '-'||i||' days'),1,1 FROM n CROSS JOIN k`,
+  ).run(portal.id, '2026-10-13');
+  db.prepare(
+    `WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<364),
+ k(metric) AS (VALUES('bookings'),('rescheduled'),('cancelled'),('appointment_day_bookings'),('appointment_day_cancelled'))
+ INSERT INTO daily SELECT ?,'cal',metric,'events',date(?, '-'||i||' days'),1,1 FROM n CROSS JOIN k`,
+  ).run(portal.id, '2026-10-13');
+  const result = await (await a.request('/account/tools', { action: 'export' })).json();
+  assert.equal(result.entries.length, 69 * 365);
+  assert.equal(result.entries.at(-1).day, '2026-10-13');
+  // Simulate a legacy installation that has not run retention yet.
+  db.prepare(
+    `INSERT INTO daily SELECT workspace,source,metric,tag,date(day,'-400 days'),count,revision
+     FROM daily WHERE workspace=? LIMIT 5000`,
+  ).run(portal.id);
+  const tooLarge = await a.request('/account/tools', { action: 'export' });
+  assert.equal(tooLarge.status, 413);
+  assert.deepEqual(Object.keys(await tooLarge.json()), ['error']);
+});
 test('compact reviews protect corrections and isolate weekly acquisition totals by workspace and placement', async (t) => {
   const { login, users } = await fixture(t);
   const a = await login(first),

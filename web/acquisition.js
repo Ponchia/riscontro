@@ -294,6 +294,7 @@ export function breakdown(data, links, source, end, span, order) {
     const current = reading(recent.values, recent.total);
     group(row.tag).measures[row.metric] = {
       key: row.key,
+      history: { row, prior, recent },
       previous,
       current,
       change:
@@ -419,7 +420,7 @@ export function weeklyOpportunity(signals, settings, review) {
 export function acquisition(
   root,
   data,
-  { el, hint, field, button, download, model, open, api },
+  { el, hint, field, button, download, model, open, api, repair },
   focus,
 ) {
   const links = model.portal.campaigns;
@@ -551,11 +552,21 @@ export function acquisition(
           v?.closed
             ? 'Closed'
             : v?.total == null
-              ? (v?.days ?? 0) + '/' + days + ' days'
+              ? (v?.days ?? 0) + '/' + days + ' days reported'
               : format(v.total);
-        line.append(el('strong', render(m?.previous) + ' → ' + render(m?.current)));
-        if (m?.change != null) line.append(el('small', delta(m.change)));
+        if (m?.change != null) {
+          line.append(
+            el('strong', render(m.previous) + ' → ' + render(m.current)),
+            el('small', delta(m.change)),
+          );
+        } else {
+          line.append(
+            el('span', 'Previous · ' + render(m?.previous)),
+            el('span', 'Selected · ' + render(m?.current)),
+          );
+        }
         card.append(line);
+        if (m) repair(card, m.history, names[metric] + ' · ' + c.tag);
       }
       if (c.per100 != null)
         card.append(

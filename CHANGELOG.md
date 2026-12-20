@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Keep all 52 completed reporting weeks available throughout the week.
+  Show missing dates in Trends and Acquisition. Preview manual or CSV
+  additions without replacing any saved reading.
+- Read all mapped weeks with one query per measure. Extend workspace
+  downloads beyond 25,000 readings and reject oversized archives before
+  returning partial data.
+
 - Compare campaign results, GA4 channels and Google Business Profile
   locations. Review a weekly suggestion in English, Italian, German or
   French, pin a measure and download a comparison with coverage.

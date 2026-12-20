@@ -37,7 +37,7 @@ import {
   readSnapshot,
   snapshot,
   signals,
-  sourceWeek,
+  sourceWeeks,
   mappings,
   months,
   eligibleField,
@@ -49,7 +49,7 @@ import { parseConfig } from '../config.js';
 import { setDiscovery } from './discovery.js';
 import { paymentLink } from './hooks.js';
 import { gaReport } from './providers.js';
-import { importWeeks } from './history.js';
+import { dailyStart, firstReviewDay, importWeeks } from './history.js';
 
 export async function portal(root: string, users: Accounts, owner: Owner, now: Date) {
   const id = owner.id,
@@ -64,6 +64,7 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
     id,
     settings,
     feeds,
+    earliestDaily: dailyStart(now),
     project: projectInfo(users, owner),
     viewers,
     spaces: spaces(users, owner),
@@ -147,7 +148,7 @@ export async function command(
         owner.kind === 'website' &&
           field &&
           new Date(starts + 'T00:00Z').getUTCDay() === 1 &&
-          starts >= addDays(dateInZone(now), -364) &&
+          starts >= firstReviewDay(now) &&
           starts <= dateInZone(now) &&
           db
             .prepare('SELECT 1 FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=?')
@@ -205,6 +206,12 @@ export async function command(
     case 'audit':
       acceptAudit(users, owner, value, now);
       break;
+    case 'repair': {
+      const result = batch(users, owner, value, now, 'repair');
+      return result.applied
+        ? { saved: result.changes.length }
+        : { fingerprint: result.fingerprint };
+    }
     case 'import': {
       const review = batch(users, owner, value, now);
       // The browser already holds every normalized reading. Preserve order
@@ -242,7 +249,7 @@ export async function command(
           owner.host &&
           from <= to &&
           to < today &&
-          from >= addDays(today, -365) &&
+          from >= dailyStart(now) &&
           to <= addDays(from, source === 'matomo' ? 1 : 27) &&
           users.spend(id, 'history', +now, 16) &&
           !prefs(users, id).stop,
@@ -274,7 +281,7 @@ export async function command(
           owner.host &&
           from <= to &&
           to < today &&
-          from >= addDays(today, -365) &&
+          from >= dailyStart(now) &&
           to <= addDays(from, 27) &&
           users.spend(id, 'gaHistory', +now, 30) &&
           !prefs(users, id).stop,
@@ -294,7 +301,8 @@ export async function command(
       invariant(field, 'Choose a comparable weekly measure.');
       const outcome = field === 'outcomes',
         visits = field === 'visits';
-      const count = sourceWeek(users, id, from, source, metric, tag);
+      const count =
+        sourceWeeks(users, id, from, addDays(from, 6), source, metric, tag)[0]?.total ?? null;
       invariant(count !== null, 'This measure needs seven complete dates.');
       return importWeeks(
         join(root, id),

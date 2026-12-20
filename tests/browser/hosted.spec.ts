@@ -239,13 +239,16 @@ test('invited business and project owners onboard from a phone without a CLI or 
         [
           'Date,Session campaign,Sessions,Key events',
           ...dated.map(
-            (d, i) => d.toISOString().slice(0, 10) + ',workshop,' + (i < 7 ? '6,1' : '8,1'),
+            (d, i) =>
+              d.toISOString().slice(0, 10) +
+              ',workshop,' +
+              (i < 7 ? '6,1' : i === 10 ? ',1' : '8,1'),
           ),
         ].join('\n'),
       ),
     });
     await button('Preview daily totals').click();
-    await expect(tools).toContainText('28 changes');
+    await expect(tools).toContainText('27 changes');
     await button('Save reviewed totals').click();
     await expect(page.getByText(/Totals saved/)).toBeVisible();
     await tools.getByText('Google Business Profile history', { exact: true }).click();
@@ -287,6 +290,27 @@ test('invited business and project owners onboard from a phone without a CLI or 
     expect(bodies.join('')).not.toMatch(/unused-private-field|datedValues|one\.json/);
     await button('Acquisition').click();
     await expect(tools).toContainText('linkedin · social · /');
+    const gapDay = dated[10]!.toISOString().slice(0, 10);
+    await expect(tools).toContainText('Previous · 42');
+    await expect(tools).toContainText('Selected · 6/7 days reported');
+    await tools.getByText('1 missing date · Sessions · workshop', { exact: true }).click();
+    await tools.getByText('Use a CSV instead', { exact: true }).click();
+    const gapDownload = page.waitForEvent('download');
+    await button('Download missing dates').click();
+    const gapStream = await (await gapDownload).createReadStream();
+    const gapBytes: Buffer[] = [];
+    for await (const part of gapStream) gapBytes.push(part);
+    expect(Buffer.concat(gapBytes).toString()).toBe(
+      'date,source,metric,count,tag\r\n' + gapDay + ',campaign,sessions,,workshop\r\n',
+    );
+    await tools.getByLabel(gapDay, { exact: true }).fill('0');
+    await button('Review missing readings').click();
+    await expect(tools).toContainText('1 to add · 0 still missing');
+    await tools.getByLabel(gapDay, { exact: true }).fill('8');
+    await expect(button('Save missing readings')).toHaveCount(0);
+    await button('Review missing readings').click();
+    await button('Save missing readings').click();
+    await expect(tools).toContainText('1 reading saved');
     await expect(tools).toContainText('42 → 56');
     await expect(tools).toContainText('12.5 events per 100 sessions');
     await expect(tools).toContainText('Sessions rose without more events');

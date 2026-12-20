@@ -734,7 +734,7 @@ $('applyWeeks').onclick = () =>
     await load(count + (count === 1 ? ' week imported.' : ' weeks imported.'));
     $('status').scrollIntoView({ block: 'nearest' });
   });
-async function load(message = '') {
+async function load(message = '', resume) {
   model = await request('me');
   const {
     signedIn,
@@ -780,7 +780,7 @@ async function load(message = '') {
       );
     }
   }
-  workspace(model, request, load, run);
+  workspace(model, request, load, run, resume);
   if (!kind) {
     show('automaticLabel', !!availableSite);
     field('website', 'automatic').checked = !!availableSite;

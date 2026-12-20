@@ -25,9 +25,12 @@ totals and the last 50 corrections. Five taps do not establish five calls.
 A dash means no reading. Keep names, message content, appointment details,
 customer identifiers and private URLs out of uploads and campaign names.
 
-- Accept up to 730 daily readings per file, 128 KiB before conversion,
-  today and the previous 365 dates, 64 imported or synchronized series
-  per workspace. Use the template or a GA4 export reduced to
+- Accept up to 730 daily readings per file, 128 KiB before conversion
+  and 64 imported or synchronized series per workspace. **Import data**
+  shows the earliest accepted date. Daily totals cover today, the previous
+  365 dates and any earlier days needed for 52 complete Monday–Sunday
+  weeks. On Sunday the oldest Monday falls 370 days back. Use the
+  template or a GA4 export reduced to
   `Date,Sessions,Key events`. Use whole counts without thousands separators.
   Each GA4 date produces two readings. Split larger files by date.
 - With all seven dates present, review a value for a weekly check-in or
@@ -159,6 +162,38 @@ enquiry or download.
   a separate export for a second measure. The board and charts read
   stored data on demand and never trigger a provider refresh.
 
+## Fill missing dates
+
+Open **Acquisition** or **Trends** and choose a measure and period.
+An email channel might show 49 sessions in the previous week but only
+six reported days in the selected week. Open **1 missing date** to
+see which date needs a count. If your analytics report shows 14 sessions
+for that date, enter 14. If it confirms zero, enter 0. Otherwise leave
+the field blank.
+
+1. For a longer gap, use **Use a CSV instead** and **Download missing dates**.
+   The template includes the source, measure and tag. Edit only the
+   count column. Keep one row per date and save a comma-separated UTF-8
+   file up to 128 KiB. Choose the file and load the counts.
+2. Select **Review missing readings**. Check the dates and counts. Editing
+   any value clears the preview. Changing reports discards the draft.
+3. Use **Save missing readings**. The report refreshes with the same
+   comparison when those dates are still available. If another import
+   or sync filled a date in the meantime, the entire submission stops.
+   Reopen the report to see the remaining dates.
+
+Only the selected comparison weeks are eligible. Planned closures and
+the excluded week around a milestone stay out of the editor. Missing
+days outside this period stay untouched. An incomplete week still
+blocks a comparison. Existing readings, including zero, are protected.
+To correct a recorded count, use the regular **Import data** preview.
+
+This editor works on existing daily series. Use the original source
+for snapshots, event deliveries, health checks and lifetime email
+reports. Edit weekly check-ins separately. Package history has its
+own import below. Widening the supported range cannot restore records
+already removed by an earlier release.
+
 ## Recover package downloads
 
 Open a project that tracks npm or PyPI. Under **Import data**, choose
@@ -168,8 +203,8 @@ npm range or PyPI Stats overall report without mirrors. Use the exact
 package and only daily download counts. Follow the
 [history file formats](history-and-capacity.md#import-daily-files).
 
-Preview a single file up to 96 KiB covering completed UTC dates from
-the past 365 days. The file is sent to your private installation. Never
+Preview a single file up to 96 KiB covering completed UTC dates on or
+after the start date shown in **Import data**. The file is sent to your private installation. Never
 include credentials or personal data. An explicit zero is a measurement.
 A blank CSV count leaves a gap. Review missing dates and overlaps before
 saving. One conflicting count blocks the file. If another check fills a
@@ -353,7 +388,11 @@ up to five existing accounts. Revoke in **Workspaces**. Access is checked
 again on the next request. Changing the sign-in address requires codes
 at both addresses. The original invitation still identifies operator grants.
 
-Export each workspace separately. Revoke provider access and cancel any
+Export each workspace separately. A workspace archive supports up to
+30,000 daily readings. Larger exports stop with an error so that a
+partial file cannot be mistaken for a complete one.
+
+Revoke provider access and cancel any
 subscription before requesting removal. Email confirmation blocks sign-in
 and stops jobs for all workspaces. The operator then removes invitation
 grants, stops the service and inspects the exact deletion request.

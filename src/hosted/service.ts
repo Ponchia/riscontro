@@ -142,7 +142,7 @@ export class HostedService {
       if (
         path === '/account/tools' ||
         (path === '/account/totals' &&
-          ['audit', 'import', 'package-history'].includes(
+          ['audit', 'import', 'package-history', 'repair'].includes(
             String((input as { action?: unknown })?.action),
           ))
       ) {
@@ -173,7 +173,17 @@ export class HostedService {
           )
             return error(
               400,
-              'Check the package name, daily counts, file format and completed dates within the past year.',
+              'Check the package name, daily counts, file format and completed dates in the available range.',
+            );
+          if (e instanceof RiscontroError && e.message === 'Too many daily readings to export.')
+            return error(
+              413,
+              'This workspace exceeds the 30,000 reading export limit. No partial archive was created.',
+            );
+          if (e instanceof RiscontroError && e.message === 'Gap changed.')
+            return error(
+              409,
+              'This date is no longer missing or available. Reopen the report before trying again.',
             );
           if (e instanceof RiscontroError && e.code === 'SCHEMA')
             return error(400, 'Check the selection, account permissions and data format.');

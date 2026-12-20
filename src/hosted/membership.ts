@@ -157,11 +157,14 @@ export async function archive(root: string, users: Accounts, owner: Owner, now: 
       store.driver.close?.();
     }
   }
+  // 64 ordinary series, eight event series and future appointment
+  // dates can exceed 25,000 readings. Never return a partial archive.
   const entries = users.db
     .prepare(
-      'SELECT source,metric,tag,day,count,revision FROM daily WHERE workspace=? ORDER BY day,source,metric,tag LIMIT 25000',
+      'SELECT source,metric,tag,day,count,revision FROM daily WHERE workspace=? ORDER BY day,source,metric,tag LIMIT 30001',
     )
     .all(id);
+  invariant(entries.length <= 30000, 'Too many daily readings to export.');
   return {
     version: 1,
     site: owner.host,

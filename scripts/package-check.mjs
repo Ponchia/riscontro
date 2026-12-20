@@ -45,6 +45,7 @@ try {
     'web/netlify.js',
     'web/insights.js',
     'web/acquisition.js',
+    'web/repair.js',
     'web/weekly-csv.js',
     'web/hosted.css',
     'dist/index.js',

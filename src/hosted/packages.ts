@@ -6,7 +6,7 @@ import { archiveTemplate, importHistory } from '../import-history.js';
 import { addDays, dateInZone } from '../time.js';
 import { invariant } from '../errors.js';
 import { checkGrant } from './setup.js';
-import { lastWeek } from './history.js';
+import { dailyStart, lastWeek } from './history.js';
 import type { Accounts, Owner } from './accounts.js';
 
 const request = z.strictObject({
@@ -75,8 +75,8 @@ export async function packageHistory(
     review(window, ordered, existing, differing) {
       const today = dateInZone(now);
       invariant(
-        window.from >= addDays(today, -365) && window.to < today,
-        'Use the last 365 completed dates.',
+        window.from >= dailyStart(now) && window.to < today,
+        'Choose dates within the available history.',
       );
       const current = users.db
         .prepare(

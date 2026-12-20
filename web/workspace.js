@@ -1,3 +1,4 @@
+import { repairTools } from './repair.js';
 import { weeklyOpportunity, acquisition, dailyCSV, profileRows } from './acquisition.js';
 import { tools } from './insights.js';
 import { netlifyTotals } from './netlify.js';
@@ -111,17 +112,20 @@ function download(name, data, type = 'application/json') {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1500);
 }
-export function workspace(model, request, load, run) {
+export function workspace(model, request, load, run, resume) {
   const root = document.getElementById(model.kind ? 'workspaceTools' : 'sharedArea');
   root.replaceChildren();
   const p = model.portal,
     r = model.review;
   const api = (action, value) =>
-    request(['audit', 'import', 'package-history'].includes(action) ? 'totals' : 'tools', {
-      action,
-      value,
-      ...(action === 'import' ? { compact: true } : {}),
-    });
+    request(
+      ['audit', 'import', 'repair', 'package-history'].includes(action) ? 'totals' : 'tools',
+      {
+        action,
+        value,
+        ...(action === 'import' ? { compact: true } : {}),
+      },
+    );
   const save = async (action, value, message) => {
     await api(action, value);
     await load(message);
@@ -178,7 +182,18 @@ export function workspace(model, request, load, run) {
   panel.id = 'activePanel';
   panel.hidden = true;
   const words = labels[set.language] ?? labels.en;
-  const views = tools({ api, save, button, field, form, download, model, open });
+  const repair = repairTools({
+    el,
+    hint,
+    field,
+    button,
+    form,
+    download,
+    api,
+    refresh: (state, saved, label) =>
+      load('', { state, saved, label, workspace: p.id, tool: selected }),
+  });
+  const views = tools({ api, save, button, field, form, download, model, open, repair });
   function display(key, draw) {
     const area = el('div');
     area.append(hint('Reading saved data…'));
@@ -189,6 +204,43 @@ export function workspace(model, request, load, run) {
         if (!area.isConnected) return;
         area.replaceChildren();
         draw(area, data);
+        if (resume?.workspace === p.id && resume.tool === key) {
+          // Restore the exact report if the dates and milestone still exist.
+          const { state, saved, label } = resume;
+          resume = undefined;
+          let restored = true;
+          for (const [name, value, caption] of state) {
+            const field = [...area.querySelectorAll('.trend-controls select')].find(
+              (s) => s.name === name,
+            );
+            const option =
+              field &&
+              [...field.options].find(
+                (o) => o.value === value && o.textContent === caption && !o.disabled,
+              );
+            if (!option) {
+              restored = false;
+              break;
+            }
+            if (field.value !== value) {
+              field.value = value;
+              field.dispatchEvent(new Event('change'));
+            }
+          }
+          const outcome = el(
+            'p',
+            saved +
+              (saved === 1 ? ' reading saved' : ' readings saved') +
+              ' · ' +
+              label +
+              (restored ? '' : '. Check the date range. The selection has changed.'),
+            'info',
+          );
+          outcome.tabIndex = -1;
+          outcome.setAttribute('role', 'status');
+          area.prepend(outcome);
+          outcome.focus();
+        }
       } catch (error) {
         area.replaceChildren(hint('Could not read the saved report. Reopen this panel to retry.'));
         throw error;
@@ -203,7 +255,12 @@ export function workspace(model, request, load, run) {
     imports,
     acquisition: (focus) =>
       display('acquisition', (area, data) =>
-        acquisition(area, data, { el, hint, field, button, download, model, open, api }, focus),
+        acquisition(
+          area,
+          data,
+          { el, hint, field, button, download, model, open, api, repair },
+          focus,
+        ),
       ),
     campaigns,
     spaces,
@@ -618,6 +675,13 @@ export function workspace(model, request, load, run) {
         r.window.from + ',forms,enquiries,3,',
         r.window.from + ',forms,phone_taps,5,',
       ].join('\n');
+    panel.append(
+      hint(
+        'Daily history starts on ' +
+          p.earliestDaily +
+          '. Use the reporting calendar for your source. For missing dates in a comparison, open Trends or Acquisition to fill only the gaps.',
+      ),
+    );
     if (r) button(panel, 'Daily CSV template', () => download('daily.csv', template(), 'text/csv'));
     const templates = box(panel, 'Channel, campaign and location templates');
     templates.append(
@@ -745,7 +809,7 @@ export function workspace(model, request, load, run) {
     profileFile.removeAttribute('name');
     profileFile.accept = '.json';
     field(profile.f, 'Location ID', 'place').placeholder = 'studio';
-    field(profile.f, 'Profile from', 'start', 'date', '', true);
+    field(profile.f, 'Profile from', 'start', 'date', '', true).min = p.earliestDaily;
     field(profile.f, 'Profile through', 'end', 'date', '', true);
     profile.f.addEventListener('input', clearReview);
     profile.end();
@@ -770,7 +834,10 @@ export function workspace(model, request, load, run) {
         } catch {
           throw Error('Use a UTF-8 CSV export.');
         }
-        const { rows, total, duplicates, outside, hasIds } = netlifyTotals(csv, v);
+        const { rows, total, duplicates, outside, hasIds } = netlifyTotals(csv, {
+          ...v,
+          earliest: p.earliestDaily,
+        });
         if (!n.f.isConnected || picker.files[0] !== file) return;
         local.append(
           el('strong', total + ' enquiries · ' + rows.length + ' reported days'),
@@ -833,7 +900,7 @@ export function workspace(model, request, load, run) {
     }
     if (p.reports.some((e) => e.source === 'ga4' && e.available)) {
       const ga = form(panel, 'Preview GA4 dates', (v) => show('ga-history', v));
-      field(ga.f, 'First day', 'from', 'date');
+      field(ga.f, 'First day', 'from', 'date').min = p.earliestDaily;
       field(ga.f, 'Last day (up to 28 days per batch)', 'to', 'date');
       ga.end();
     }
@@ -850,7 +917,7 @@ export function workspace(model, request, load, run) {
         'source',
         history.map((e) => [e.source, title(e.source)]),
       );
-      field(check.f, 'From', 'from', 'date');
+      field(check.f, 'From', 'from', 'date').min = p.earliestDaily;
       field(check.f, 'Through', 'to', 'date');
       check.f.append(hint('Use completed dates. Up to 28 days per batch, or two days for Matomo.'));
       check.end();
