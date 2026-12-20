@@ -247,6 +247,49 @@ test('lazy authenticated data access retains the normal project response and doe
   }
 });
 
+test('portfolio cards keep overview counts without sending annotation details and require an explicit view', async () => {
+  const c = await setup();
+  const path = '/api/v1/portfolio?days=2';
+  try {
+    const cards = path + '&view=cards';
+    assert.equal((await handle(request(cards, false), c)).status, 401);
+    for (const selector of [
+      '&view=',
+      '&view=summary',
+      '&view=cards&view=cards',
+      '&view=cards&format=json',
+    ])
+      assert.equal((await handle(request(path + selector), c)).status, 400);
+    for (let i = 0; i < 100; i++)
+      await c.store.addAnnotation({
+        id: 'mention:project:' + String(i).padStart(64, '0'),
+        resourceId: 'source',
+        date: '2026-10-12',
+        kind: 'note',
+        title: 'Private discussion',
+        url: 'https://example.invalid/' + i,
+      });
+    const full = await (await handle(request(path), c)).text();
+    const response = await handle(request(cards), c);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    const text = await response.text();
+    assert.doesNotMatch(
+      text,
+      /mention:|Private discussion|example\.invalid|annotations|breakdowns|inspections|investigation/,
+    );
+    const complete = JSON.parse(full).reports[0],
+      data = JSON.parse(text);
+    assert.equal(data.view, 'cards');
+    assert.equal(data.reports[0].discussions.tracked, 100);
+    assert.deepEqual(data.reports[0].discussions, complete.discussions);
+    assert.equal(complete.annotations.length, 100);
+    assert.ok(text.length < full.length / 2);
+  } finally {
+    c.store.driver.close?.();
+  }
+});
+
 test('portfolio owner review is authenticated, source-bound and exportable as private Markdown', async () => {
   const c = await setup();
   try {

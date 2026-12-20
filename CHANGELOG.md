@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Load portfolio cards without transferring individual discussions or
+  detailed evidence. Export a full report for the displayed dates on demand.
+
 - Find public posts tagged on mastodon.social, compare replies, favourites
   and boosts on refresh, and include local hashtags in watchlists.
 

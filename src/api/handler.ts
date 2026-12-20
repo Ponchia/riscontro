@@ -9,7 +9,7 @@ import type { Secrets } from '../auth.js';
 import { PulseError, safeError } from '../errors.js';
 import { METRICS } from '../model.js';
 import { connectorCatalog } from '../collectors/registry.js';
-import { projectReport, portfolio } from '../report.js';
+import { projectReport, portfolio, portfolioCards } from '../report.js';
 import { compareRelease, readReleaseReports, releaseWindows } from '../release-review.js';
 import { compareWebsiteSources } from '../source-comparison.js';
 import { Store } from '../storage/store.js';
@@ -98,7 +98,12 @@ function validateQuery(url: URL, now: Date) {
     allowed = [...dateKeys, 'resource', 'group'];
     dated = true;
   } else if (tail === 'portfolio') {
-    allowed = dateKeys;
+    allowed = [...dateKeys, 'view'];
+    if (url.searchParams.has('view') && url.searchParams.get('view') !== 'cards')
+      throw new PulseError(
+        'CONFIG',
+        'Use view=cards for a compact portfolio or omit view for full reports.',
+      );
     dated = true;
   } else if (tail === 'review') {
     allowed = [...dateKeys, 'format'];
@@ -461,8 +466,10 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
         }),
       );
     }
-    if (url.pathname === root + '/portfolio')
-      return secure(json(await portfolio(data.config, data.store, windowFor(url, now), now)));
+    if (url.pathname === root + '/portfolio') {
+      const read = url.searchParams.get('view') === 'cards' ? portfolioCards : portfolio;
+      return secure(json(await read(data.config, data.store, windowFor(url, now), now)));
+    }
     if (url.pathname === root + '/health')
       return secure(json(await doctor(data.config, data.store, ctx.secrets, now, ctx.bindings)));
     if (url.pathname === root + '/runs')

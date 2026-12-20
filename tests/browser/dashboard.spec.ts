@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 import type { ProjectReport } from '../../src/report.js';
 const token = 'synthetic-browser-test-token-not-a-real-secret';
 test.beforeEach(async ({ page }) => {
@@ -165,6 +166,69 @@ test('project CSV and Markdown downloads preserve private authenticated access',
   await page.getByRole('link', { name: 'Download briefing', exact: true }).click();
   expect((await markdown).suggestedFilename()).toBe('riscontro-bronto-ui-brief.md');
 });
+test('portfolio loads cards and exports full private reports only on request for the displayed window', async ({
+  page,
+}) => {
+  const from = await page.locator('#from').inputValue(),
+    to = await page.locator('#to').inputValue();
+  const requests: URL[] = [];
+  let fail = true;
+  const downloads: string[] = [];
+  page.on('download', (d) => downloads.push(d.suggestedFilename()));
+  await page.route('**/api/v1/portfolio?**', async (route) => {
+    const url = new URL(route.request().url());
+    requests.push(url);
+    if (url.searchParams.get('view') === 'cards') return route.continue();
+    if (fail) return route.fulfill({ json: { window: { from, to }, reports: [] } });
+    return route.continue();
+  });
+  const compact = page.waitForResponse((r) => r.url().includes('/portfolio?'));
+  await page.locator('#refresh').click();
+  const data = await (await compact).json();
+  expect(data.view).toBe('cards');
+  expect(data.reports.every((r: ProjectReport) => !r.annotations)).toBe(true);
+  await expect(page.locator('.project-card')).toHaveCount(data.reports.length);
+  expect(requests).toHaveLength(1);
+  const button = page.getByRole('button', { name: /Export latest report/ });
+  await page.locator('#from').fill('2020-01-01');
+  await button.click();
+  await expect(page.getByRole('alert')).toContainText('could not be exported');
+  await expect(button).toBeEnabled();
+  fail = false;
+  const pending = page.waitForEvent('download');
+  await button.click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe('riscontro-private-report.json');
+  const full = JSON.parse(await readFile(await file.path(), 'utf8'));
+  expect(full.window).toEqual({ from, to });
+  expect(
+    full.reports.some((r: ProjectReport) => r.annotations.some((a) => a.id.startsWith('mention:'))),
+  ).toBe(true);
+  expect(requests).toHaveLength(3);
+  await expect(page.getByRole('alert')).toBeHidden();
+  await page.locator('#from').fill(from);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = page.waitForRequest((req) => req.url().includes('/portfolio?'));
+  await page.route('**/api/v1/portfolio?**', async (route) => {
+    await gate;
+    await route.fulfill({ json: full });
+  });
+  const cancelled = page.waitForEvent('requestfailed', (req) => req.url().includes('/portfolio?'));
+  await button.click();
+  await started;
+  try {
+    await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
+    await cancelled;
+  } finally {
+    release();
+  }
+  await expect(page.getByRole('heading', { name: 'Bronto UI', exact: true })).toBeVisible();
+  expect(downloads).toEqual(['riscontro-private-report.json']);
+});
+
 test('failed refresh prevents exporting stale data and can recover', async ({ page }) => {
   await expect(page.locator('#download')).toBeEnabled();
   await page.route('**/api/v1/portfolio?**', (route) =>
