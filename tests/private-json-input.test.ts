@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { privateJson } from '../src/visibility-cli.js';
+import { privateJson } from '../src/private-input.js';
 
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), 'pulse-private-json-'));

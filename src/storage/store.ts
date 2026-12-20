@@ -439,7 +439,7 @@ export class Store {
         );
     }
     // Stage immutable rows under the run ID. They are invisible until partition pointers switch.
-    const rows = data.observations.map((o) => ({
+    const stagedRow = (o: Observation) => ({
       run_id: id,
       item_key: observationKey(o),
       resource_id: resource.id,
@@ -456,12 +456,13 @@ export class Store {
       denominator: o.denominator ?? null,
       quality: o.quality,
       methodology: o.methodology,
-    }));
+    });
     // Keep small local writes in one commit. Bound lock duration and serialized
-    // memory for larger publications by staging the earlier chunks as before.
+    // memory for larger publications. Materialize only the current chunk.
     const pending: Statement[] = [];
+    const rows = data.observations;
     for (let i = 0; i < rows.length; i += 100) {
-      const values = rows.slice(i, i + 100);
+      const values = rows.slice(i, i + 100).map(stagedRow);
       const insert: Statement = {
         sql: `INSERT INTO observations(${OBS_FIELDS.join(',')}) SELECT ${OBS_FIELDS.map((f) => `json_extract(value,'$.${f}')`).join(',')} FROM json_each(?)`,
         params: [json(values)],

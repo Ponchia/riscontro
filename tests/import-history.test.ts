@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { importHistory, historyTemplate } from '../src/import-history.js';
+import { importHistory, historyTemplate, archiveTemplate } from '../src/import-history.js';
 import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
 import { projectReport } from '../src/report.js';
@@ -47,6 +47,12 @@ test('sparse imports preserve prior publications, retries, provider failures, sc
   assert.equal(preview.skippedPublishedDays, 1);
   assert.equal(preview.missingDays, 1);
   assert.equal(preview.differingDays, 1);
+  const blocked = await importHistory(config, 'source', npm, db, true, now, {
+    failOnConflict: true,
+  });
+  assert.equal(blocked.blocked, true);
+  assert.equal(blocked.newDays, 2);
+  assert.equal(blocked.publishedDays, 0);
   assert.deepEqual(preview.firstDifferences, ['2026-10-12']);
   assert.deepEqual({ ...(await store.export()), exportedAt: before.exportedAt }, before);
   await load(npm);
@@ -364,4 +370,158 @@ test('Matomo imports bind the configured instance and retain absent daily visito
   assert.equal(visitors.value, null);
   assert.deepEqual(visitors.coverage.missingDays, [window.from]);
   assert.equal((await db.runs())[0]?.requests, 0);
+});
+
+test('spreadsheet templates publish source-specific daily metrics and preserve unknown days', async (t) => {
+  const matomo = website('matomo');
+  const scoped = parseConfig({
+    ...matomo,
+    resources: [{ ...matomo.resources[0], pathPrefix: '/news,"daily"' }],
+  });
+  const py = parseConfig({
+    ...fixture('npm'),
+    resources: [{ id: 'source', provider: 'pypi', package: 'test-lib' }],
+  });
+  const cases = [
+    [py, undefined, 'downloads_without_mirrors', '7', [['pypi.downloads', 7]]],
+    [
+      fixture('github', { groups: ['clones'], repositoryId: 12 }),
+      'clones',
+      'clones,unique_cloners',
+      '8,4',
+      [
+        ['github.clones', 8],
+        ['github.unique_cloners', 4],
+      ],
+    ],
+    [
+      fixture('github', { groups: ['views'] }),
+      'views',
+      'views,unique_viewers',
+      '9,2',
+      [
+        ['github.unique_viewers', 2],
+        ['github.views', 9],
+      ],
+    ],
+    [
+      website('plausible'),
+      undefined,
+      'native_pageviews,native_visitors',
+      '13,7',
+      [
+        ['plausible.pageviews', 13],
+        ['plausible.visitors_daily', 7],
+      ],
+    ],
+    [
+      website('umami'),
+      undefined,
+      'pageviews,sessions',
+      '9,0',
+      [
+        ['umami.pageviews', 9],
+        ['umami.sessions_daily', 0],
+      ],
+    ],
+    [
+      scoped,
+      undefined,
+      'pageviews,visits,unique_visitors',
+      '10,3,',
+      [
+        ['matomo.pageviews', 10],
+        ['matomo.visits', 3],
+      ],
+    ],
+  ] as const;
+  for (const [config, group, metrics, counts, expected] of cases) {
+    const id = config.resources[0]!.id,
+      path = directory(t);
+    const template = archiveTemplate(config, id, group, now, {
+      format: 'csv',
+      from: '2026-10-10',
+      to: '2026-10-13',
+    });
+    assert.ok(template.split('\r\n')[0]!.endsWith('date,' + metrics));
+    assert.doesNotMatch(template, /STATS_TOKEN|STATS_ADDRESS|TEST_TOKEN/);
+    const csv = template.replace(/2026-10-12,+/, '2026-10-12,' + counts);
+    const load = (input: string) =>
+      importHistory(config, id, input, path, true, now, { format: 'csv' });
+    await assert.rejects(load(template), /at least one/);
+    const result = await load(csv);
+    assert.deepEqual(result.firstMissingRanges, [
+      { from: '2026-10-10', to: '2026-10-11' },
+      { from: '2026-10-13', to: '2026-10-13' },
+    ]);
+    assert.equal(result.publishedDays, 1);
+    assert.equal((await load(csv)).matchingDays, 1);
+    const store = new Store(new SqliteDriver(path, { readOnly: true }));
+    try {
+      assert.deepEqual(
+        (await store.observations(id, window)).map((o) => [o.metric, o.value]),
+        expected,
+      );
+      const runs = await store.runs();
+      assert.equal(runs.length, 1);
+      assert.equal(runs[0]?.requests, 0);
+      assert.match(runs[0]!.notes.join(' '), /CSV/);
+    } finally {
+      store.driver.close?.();
+    }
+  }
+});
+
+test('bad spreadsheet rows fail before opening storage and identify a line without echoing cells', async (t) => {
+  const config = fixture('github', { repositoryId: 12, groups: ['views'] });
+  const path = directory(t);
+  const generate = (from: string, to?: string) =>
+    archiveTemplate(config, 'source', 'views', now, { format: 'csv', from, to });
+  assert.throws(() => generate(window.from));
+  assert.throws(() => generate(window.from, '2026-10-14'));
+  assert.throws(() => generate('2025-01-01', window.to));
+  const header = 'source,calendar,repository_id,date,views,unique_viewers';
+  const base = 'github:example/project,day:UTC,12,';
+  const prefix = header + '\n' + base + window.from + ',10,4\n';
+  const row = base + window.to + ',11,5';
+  const load = (input: string) =>
+    importHistory(config, 'source', input, path, true, now, { format: 'csv' });
+  for (const bad of [
+    row.replace('12,', '15,'),
+    row.replace('project', 'private-value'),
+    row.replace('UTC', 'Europe/Zurich'),
+    row.replace(window.to, window.from),
+    row.replace(window.to, '2026-02-29'),
+    row.replace(window.to, '2026-10-14'),
+    row + ',private-value',
+    '"' + row,
+    ...[
+      '1,2',
+      '12,',
+      ',3',
+      '1',
+      '-3,1',
+      '2.1,1',
+      '1e2,0',
+      '9007199254740992,1',
+      '=private-value,1',
+      '"1,000",1',
+    ].map((counts) => base + window.to + ',' + counts),
+  ])
+    await assert.rejects(load(prefix + bad), (error: Error) => {
+      assert.match(error.message, /CSV line 3/);
+      assert.doesNotMatch(error.message, /private-value/);
+      return true;
+    });
+  await assert.rejects(
+    load(prefix.replace('views,unique_viewers', 'clones,unique_cloners')),
+    /Enable/,
+  );
+  await assert.rejects(
+    load(prefix.replace('views,unique_viewers', 'unique_viewers,views')),
+    /columns/,
+  );
+  await assert.rejects(load(prefix.replace('12,', '34,')), /pinned/);
+  await assert.rejects(load(prefix + '\n'.repeat(5000)), { code: 'ROW_LIMIT' });
+  assert.equal(existsSync(path), false);
 });

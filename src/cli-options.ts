@@ -141,13 +141,21 @@ const contracts: Readonly<Record<string, Contract>> = {
     maximum: 0,
   },
   'history-template': {
-    options: ['config', 'resource', 'group'],
+    options: ['config', 'resource', 'group', 'out', 'format', 'from', 'to'],
     minimum: 0,
     maximum: 0,
     required: ['resource'],
   },
   'import-history': {
-    options: [...installation, 'input', 'resource', 'apply', 'json'],
+    options: [
+      ...installation,
+      'input',
+      'resource',
+      'apply',
+      'json',
+      'input-format',
+      'fail-on-conflict',
+    ],
     minimum: 0,
     maximum: 0,
     required: ['input', 'resource'],
@@ -206,6 +214,12 @@ export function validateCliInput(
   if (new Set(optionNames).size !== optionNames.length)
     throw new PulseError('CONFIG', 'Each option may be supplied only once.');
   const unsupported = Object.keys(values).find((key) => !contract.options.includes(key));
+  if (unsupported === 'out' || unsupported === 'format') {
+    const commands = Object.keys(contracts).filter((name) =>
+      contracts[name]!.options.includes(unsupported),
+    );
+    throw new PulseError('CONFIG', `--${unsupported} applies to ${commands.join(', ')}.`);
+  }
   if (unsupported)
     throw new PulseError(
       'CONFIG',

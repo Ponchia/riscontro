@@ -16,7 +16,7 @@ test(
       const path = join(dir, 'not-json.pipe');
       const created = spawnSync('mkfifo', ['-m', '600', path], { encoding: 'utf8' });
       assert.equal(created.status, 0, created.stderr);
-      const module = new URL('../src/visibility-cli.ts', import.meta.url).href;
+      const module = new URL('../src/private-input.ts', import.meta.url).href;
       const script = `import { privateJson } from ${JSON.stringify(module)};
       await privateJson(process.argv[1], 1024).then(
         () => { process.exitCode = 2; },

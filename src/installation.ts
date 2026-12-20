@@ -14,7 +14,7 @@ import { parseConfig, type Config } from './config.js';
 import { PulseError } from './errors.js';
 import { Store } from './storage/store.js';
 import { SqliteDriver } from './storage/sqlite.js';
-import { privateJson } from './visibility-cli.js';
+import { privateJson } from './private-input.js';
 
 export function installationId(id: unknown): id is string {
   return typeof id === 'string' && id.length <= 63 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);

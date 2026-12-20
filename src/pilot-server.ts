@@ -4,7 +4,7 @@ import { handle, type ApiData } from './api/handler.js';
 import { PulseError } from './errors.js';
 import { dashboardKey, installationId, openInstallation } from './installation.js';
 import { asset, listenForReports } from './server.js';
-import { privateJson } from './visibility-cli.js';
+import { privateJson } from './private-input.js';
 
 type Route = { dir: string; origin: string; token: string };
 

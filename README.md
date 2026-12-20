@@ -104,6 +104,10 @@ You can add `--repository owner/repo` at initialization. See the
 [quickstart](docs/quickstart.md) for permission choices, existing projects,
 and how to connect an assistant after collection.
 
+Already have daily counts? The [source checkout](docs/history-and-capacity.md#move-daily-counts-from-a-spreadsheet)
+can prepare a private spreadsheet template and preview missing or conflicting
+dates for GitHub, npm, PyPI Stats, Plausible, Umami and Matomo.
+
 ## Run the complete demo
 
 To install from a verified archive, download the archive and checksum from the

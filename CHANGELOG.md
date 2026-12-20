@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Prepare private dated CSV templates and import daily counts for six sources.
+  Preview missing date ranges and use `--fail-on-conflict` to block the whole
+  file when a published day differs. Stage large publications in smaller
+  memory allocations.
+
 - Preview and fill gaps from daily Plausible, Umami and Matomo aggregate
   files. Generate a private `history-template` and review matching and
   differing dates before import.
