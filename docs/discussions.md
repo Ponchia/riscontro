@@ -324,6 +324,18 @@ spends a new request and remains subject to provider waits.
 
 ### Find discussions in the portfolio
 
+Open a project briefing to see how many tracked posts came from each
+source. Riscontro suggests checking unanswered questions first, then any
+overlapping release dates, then the replies. Choose the discussion shortcut
+to visit the original project timeline for the same dates.
+
+Project briefs in JSON, Markdown and MCP group discussion entries under
+`discussions`. This keeps individual links, tags and counters out of the
+summary and leaves room for releases in the annotation list. Read a full
+project report for individual entries. A post counted today can have an
+earlier publication date. Only the original publication date determines
+which reporting period includes it.
+
 Choose **Public discussions** on a project card or in the expanded owner
 review. The shortcut keeps the current dates and moves keyboard focus to
 the discussion panel. The latest post date refers to publication in UTC.

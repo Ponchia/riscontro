@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Group tracked posts by source in project briefings and MCP. Highlight
+  questions that need an answer. Individual matches now appear in the
+  project report instead of the brief’s annotation list.
+
 - Load portfolio cards without transferring individual discussions or
   detailed evidence. Export a full report for the displayed dates on demand.
 

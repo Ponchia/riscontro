@@ -35,6 +35,15 @@ paths, URLs and SQL are not accepted as selectors.
 | `get_project_map`       | `projectId`                                                                     | Declared relationships; does not verify ownership or identity.                              |
 | `get_review_history`    | `projectId`, `limit`                                                            | Most recent saved review summaries and frozen evidence references.                          |
 
+Both views of `get_project_brief` summarize tracked discussions for the
+selected dates. The compact result uses `discussions` and the full result
+uses `brief.discussions`. This optional section gives source counts, the
+latest publication date in UTC, any unanswered question count and one
+suggested check. A missing section means there were no tracked matches
+in the window. Coverage can be incomplete. Individual discussion links,
+tags and engagement counts stay in the private project report. Ordinary
+annotations still appear in the full brief.
+
 For a release, supply the calendar date as `YYYY-MM-DD` and 1–90 days
 per side (default seven). A release on 10 May with three days compares
 7–9 May with 11–13 May in each source's reporting calendar. Choose a separate

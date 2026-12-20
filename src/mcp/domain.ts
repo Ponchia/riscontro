@@ -1,7 +1,7 @@
 import type { Secrets } from '../auth.js';
 import type { AggregateBindings } from '../collectors/bindings.js';
 import type { Config } from '../config.js';
-import { projectBrief } from '../brief.js';
+import { projectBrief, discussionBrief } from '../brief.js';
 import { investigateProject } from '../investigations.js';
 import { readReviewHistory, readReviewRecord } from '../journal.js';
 import { projectGraph } from '../project-graph.js';
@@ -214,6 +214,7 @@ export async function projectSummary(
     return envelope(context, {
       view: 'compact',
       project: report.project,
+      ...(report.discussions ? { discussions: discussionBrief(report) } : {}),
       window: report.window,
       leads,
       omittedLeads: investigation.omittedFindings,
