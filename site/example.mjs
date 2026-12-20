@@ -5,7 +5,7 @@ import { addDays } from '../dist/time.js';
 import { releaseReview, projectEvidence } from '../dist/mcp/domain.js';
 
 // Build only from a new, in-memory fixture. No configuration, network or user database.
-export async function examples() {
+export async function withDemo(read) {
   const now = new Date('2026-06-05T12:00:00Z');
   const driver = new SqliteDriver(':memory:');
   try {
@@ -14,7 +14,15 @@ export async function examples() {
     const config = await seedDemo(store, now, 'evidence');
     if (!config.demo) throw Error('Expected demo fixtures');
     driver.database.exec('PRAGMA query_only=ON');
-    const context = { config, store, now };
+    return await read({ config, store, now });
+  } finally {
+    driver.close();
+  }
+}
+
+export async function examples() {
+  return withDemo(async (context) => {
+    const { now } = context;
     const releaseDate = demoReleaseDate(now);
     const cases = [
       ['GitHub views', 'bronto-ui', 'github.views', releaseDate],
@@ -65,7 +73,5 @@ export async function examples() {
         };
       }),
     );
-  } finally {
-    driver.close();
-  }
+  });
 }

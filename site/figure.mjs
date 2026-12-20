@@ -1,11 +1,11 @@
-const number = (value) => (value === null ? '—' : value.toLocaleString('en-US'));
-const date = (iso) =>
+export const number = (value) => (value === null ? '—' : value.toLocaleString('en-US'));
+export const date = (iso) =>
   new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', {
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',
   });
-const range = (week) => date(week.from) + ' – ' + date(week.to);
+export const range = (week) => date(week.from) + ' – ' + date(week.to);
 const rows = (report) =>
   report.before.points
     .map((point, i) => {

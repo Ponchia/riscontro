@@ -1,6 +1,7 @@
 import { readFile, mkdir, writeFile, copyFile, rm } from 'node:fs/promises';
 import { examples } from './example.mjs';
 import { chart } from './figure.mjs';
+import { explorer } from './discussions.mjs';
 
 const read = (file) => readFile(new URL(file, import.meta.url), 'utf8');
 const pkg = JSON.parse(await read('../package.json'));
@@ -63,6 +64,7 @@ const home = `<section class="hero">
 <a href="${base}mcp/"><small>02 / MCP</small><span><strong>Can my assistant check a finding?</strong>Connect a read-only server and follow the evidence.</span><span>↗</span></a>
 <a href="${base}release-review/"><small>03 / Method</small><span><strong>Are these weeks comparable?</strong>Check dates, missing days and source calendars.</span><span>↗</span></a>
 <a href="${base}sources/"><small>04 / Sources</small><span><strong>Where did people find the project?</strong>Compare search results, listing views, package downloads and registry pulls.</span><span>↗</span></a>
+<a href="${base}discussions/"><small>05 / Preview</small><span><strong>What happened after a social post?</strong>Compare a Bluesky post with a release and find a question that needs an answer.</span><span>↗</span></a>
 </section>
 <section class="faq"><p class="eyebrow">Questions</p>
 <details open><summary>Where does the data live?</summary><p>The local CLI stores your history in SQLite. You choose which providers to connect and when to collect. The demo uses synthetic data. This public site runs without a visitor tracker.</p></details>
@@ -192,10 +194,31 @@ const sources = guide(
 <h2>Did search visibility change?</h2>
 <p>Review clicks and impressions separately for Google Search Console and Bing Webmaster Tools. Google’s AI slice overlaps overall search. Bing crawl counts can help explain missing pages. A crawl, an impression and a click describe different events.</p>
 <p>For website activity, connect Cloudflare, Matomo, Plausible or Umami. Match scope, timezone and quality before comparing providers. A separate Sense6 adapter reads project-specific events.</p>
+<h2>Who needs a reply?</h2>
+<p>Preview public discussions from Bluesky, Hacker News, DEV Community and Stack Overflow in the source checkout. <a href="${base}discussions/">Explore a synthetic example</a>.</p>
 <h2>Try a read-only review</h2>
 <p>Use Node.js 24.15 or newer. The first run downloads the CLI. The example runs in memory with synthetic data.</p>
 ${code(bin + ' channels bronto-ui --demo')}
 <p><a href="${repo}/blob/main/docs/connectors.md">Choose your sources and permissions ${arrow}</a></p>`,
+);
+const discussions = guide(
+  'Source preview · Synthetic data',
+  'What happened <em>after the post?</em>',
+  'Switch between a Bluesky post and a release three days earlier. Then try a second project with an article and an unanswered question.',
+  `${await explorer(esc)}
+<h2>What can you conclude?</h2>
+<p>Each row compares the same source before and after the event. The bars scale separately for each row. A dash means the total is unavailable. The demo clock stops on 5 June 2026.</p>
+<p>A rise in downloads can include automated installs. Pageviews and replies measure different activity. These counts cannot tell you which readers installed the package.</p>
+<p><a href="${base}release-review/">Check the individual days around the release →</a></p>
+<h2>Try it on your machine</h2>
+<p>Discussions require a source checkout and Node.js 24.15 or newer. The published npm demo at v${published.version} does not include them. Install the dependencies, then run the local demo with synthetic data.</p>
+${code(`git clone https://github.com/Ponchia/riscontro.git
+cd riscontro
+npm ci
+npm run build
+node dist/cli.js demo --serve`)}
+<p>Open <strong>Bronto UI → Public discussions → Compare activity</strong>. Try 28 days to see what happens when the history runs out. In <strong>Bronto Annotations</strong>, choose <strong>Show unanswered only</strong>.</p>
+<p><a href="${repo}/blob/main/docs/discussions.md">Set up a private watchlist ${arrow}</a> for public tags, account mentions and links. Review the search terms first. Live searches send them to the provider.</p>`,
 );
 const pages = [
   [
@@ -227,6 +250,12 @@ const pages = [
     'How to compare GitHub views and npm downloads after a release — Riscontro',
     'Follow a seven-day release comparison, check the daily figures and see when missing data makes a percentage change unreliable.',
     method,
+  ],
+  [
+    'discussions/',
+    'Compare social posts and releases with project activity — Riscontro',
+    'Explore synthetic GitHub, npm and website activity around a Bluesky post and a release. Find missing evidence and an unanswered Stack Overflow question.',
+    discussions,
   ],
 ];
 const software = {
@@ -316,4 +345,4 @@ ${links}
 The public examples use synthetic data. No visitor counts or deployment credentials are published here.
 `,
 );
-console.log('Built five static Riscontro pages from synthetic SQLite evidence.');
+console.log(`Built ${pages.length} static Riscontro pages from synthetic SQLite evidence.`);
