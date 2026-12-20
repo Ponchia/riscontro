@@ -1,0 +1,90 @@
+// These labels are emitted by our discussion collectors. A missing field is
+// unknown. In particular a closed question has no comparable answer count.
+const fields = new Map([
+  ['Bluesky', ['Replies', 'Likes', 'Reposts']],
+  ['Hacker News', ['Comments', 'Points']],
+  ['DEV', ['Comments', 'Reactions']],
+  ['Stack Overflow', ['Answers', 'Views']],
+]);
+
+function snapshot(title: string) {
+  const [network, target, ...parts] = title.split(' · ');
+  if (!network) return;
+  const allowed = fields.get(network);
+  const stamp = parts.pop();
+  if (!allowed || !target || !stamp || !/^(?:Checked \d{4}-\d\d-\d\d|Saved file)$/.test(stamp))
+    return;
+  const counts = new Map<string, number>();
+  let question: 'unanswered' | 'has answers' | 'restricted' | undefined;
+  for (const part of parts) {
+    if (
+      network === 'Stack Overflow' &&
+      (part === 'Closed or restricted' || part === 'No answers')
+    ) {
+      if (question) return;
+      question = part === 'No answers' ? 'unanswered' : 'restricted';
+      if (question === 'unanswered') counts.set('Answers', 0);
+      continue;
+    }
+    const match = /^([A-Za-z]+) (0|[1-9]\d{0,15})$/.exec(part);
+    if (!match) return;
+    const field = match[1]!,
+      value = Number(match[2]);
+    if (!allowed.includes(field) || counts.has(field) || !Number.isSafeInteger(value)) return;
+    if (field === 'Answers') {
+      if (question || !value) return;
+      question = 'has answers';
+    }
+    counts.set(field, value);
+  }
+  if (network === 'Stack Overflow' && !question) return;
+  return { network, stamp, counts, question };
+}
+
+export function discussionChange(previous: string, current: string) {
+  const before = snapshot(previous),
+    after = snapshot(current);
+  if (!before || !after || before.network !== after.network || after.stamp === 'Saved file') return;
+  if (before.stamp !== 'Saved file' && before.stamp > after.stamp) return;
+  const counters = [];
+  for (const [name, value] of after.counts) {
+    const from = before.counts.get(name);
+    if (from !== undefined && value !== from)
+      counters.push({ name, from, to: value, delta: value - from });
+  }
+  const status =
+    before.question && after.question && before.question !== after.question
+      ? { from: before.question, to: after.question }
+      : undefined;
+  if (!counters.length && !status) return;
+  return { baseline: before.stamp, counters, ...(status ? { status } : {}) };
+}
+
+export type DiscussionChange = NonNullable<ReturnType<typeof discussionChange>>;
+
+export function describeChange(change: DiscussionChange) {
+  const details = change.counters.map(
+    ({ name, from, to, delta }) =>
+      name + ' ' + from + ' → ' + to + ' (' + (delta > 0 ? '+' : '') + delta + ')',
+  );
+  if (change.status) details.push('Question ' + change.status.from + ' → ' + change.status.to);
+  return 'Compared with ' + change.baseline + ' · ' + details.join(' · ');
+}
+
+export function summarizeChanges(posts: readonly { change?: DiscussionChange }[]) {
+  let changed = 0,
+    moreResponses = 0,
+    firstAnswers = 0;
+  for (const { change } of posts) {
+    if (!change) continue;
+    changed++;
+    if (
+      change.counters.some(
+        (c) => ['Replies', 'Comments', 'Answers'].includes(c.name) && c.delta > 0,
+      )
+    )
+      moreResponses++;
+    if (change.status?.from === 'unanswered' && change.status.to === 'has answers') firstAnswers++;
+  }
+  return { changed, moreResponses, firstAnswers };
+}

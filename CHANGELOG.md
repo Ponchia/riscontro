@@ -9,6 +9,10 @@
   from saved responses or public searches. Filter questions with no
   answers in the dashboard and see their count in private reviews.
 
+- Compare public discussion counts on refresh. See which posts gained
+  replies and which questions went from zero answers to at least one.
+  Watchlist summaries report counts without exposing links.
+
 - Check a saved discussion watchlist within a fixed request limit. Share
   identical public searches inside one installation. Find active discussions
   from project cards, the owner review and weekly or monthly digests.

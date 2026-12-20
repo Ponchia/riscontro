@@ -9,6 +9,7 @@ import { SqliteDriver } from './storage/sqlite.js';
 import { Store } from './storage/store.js';
 import { dateInZone } from './time.js';
 import { stackRead } from './stack-quota.js';
+import { discussionChange, describeChange, type DiscussionChange } from './discussion-changes.js';
 
 interface Options {
   source?: string;
@@ -206,6 +207,11 @@ export async function mentions(
   return discussionTimeline(path, config, project, options, discovery);
 }
 
+type TimelinePost = Omit<Annotation, 'kind'> & {
+  action: 'refresh' | 'add' | 'unchanged' | 'tracked' | 'remove';
+  change?: DiscussionChange;
+};
+
 export async function discussionTimeline(
   path: string,
   config: Config,
@@ -253,12 +259,13 @@ export async function discussionTimeline(
       if (options.apply)
         db.prepare("DELETE FROM annotations WHERE id=? AND kind='note'").run(old.id);
       db.exec('COMMIT');
-      return { ...base, posts: [{ ...old, action: 'remove' }] };
+      const posts: TimelinePost[] = [{ ...old, action: 'remove' }];
+      return { ...base, posts };
     }
     if (!discovery) {
       const posts = [...previous.values()]
         .filter((p) => belongs(project, p.resourceId, p.date))
-        .map((p) => ({ ...p, action: 'tracked' }));
+        .map<TimelinePost>((p) => ({ ...p, action: 'tracked' }));
       return { ...base, posts };
     }
     const selected = options.only
@@ -269,7 +276,7 @@ export async function discussionTimeline(
         'NOT_FOUND',
         'The selected discussion is absent from these results. Preview again.',
       );
-    const posts = selected.map((post) => {
+    const posts = selected.map<TimelinePost>((post) => {
       const old = previous.get(post.id);
       if (old && (old.date !== post.date || old.url !== post.url))
         throw new PulseError(
@@ -278,7 +285,9 @@ export async function discussionTimeline(
         );
       if (old && (!options.fetch || old.resourceId !== post.resourceId || old.title === post.title))
         return { ...old, action: 'unchanged' };
-      return { ...post, action: old ? 'refresh' : 'add' };
+      if (!old) return { ...post, action: 'add' };
+      const change = discussionChange(old.title, post.title);
+      return { ...post, action: 'refresh', ...(change ? { change } : {}) };
     });
     if (previous.size + posts.filter((p) => p.action === 'add').length > maximum)
       throw new PulseError(
@@ -313,7 +322,12 @@ export function formatMentions(result: Awaited<ReturnType<typeof mentions>>) {
       ' · Provider requests ' +
       result.requests,
     ...result.posts.map((post) =>
-      [post.date + ' UTC · ' + post.action + ' · ' + post.title, post.url, post.id].join('\n'),
+      [
+        post.date + ' UTC · ' + post.action + ' · ' + post.title,
+        ...(post.change ? [describeChange(post.change)] : []),
+        post.url,
+        post.id,
+      ].join('\n'),
     ),
     result.guidance,
     ...(result.mode === 'preview'
