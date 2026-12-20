@@ -13,6 +13,7 @@ import { projectReport, portfolio, portfolioCards } from '../report.js';
 import { compareRelease, readReleaseReports, releaseWindows } from '../release-review.js';
 import { compareWebsiteSources } from '../source-comparison.js';
 import { Store } from '../storage/store.js';
+import { impact } from '../impact.js';
 import { discussionTargets } from '../discussion-targets.js';
 import { discussionInbox, inboxSelection } from '../storage/discussion-inbox.js';
 import { doctor } from '../sync.js';
@@ -109,6 +110,9 @@ function validateQuery(url: URL, now: Date) {
   else if (tail === 'plan') {
     allowed = [...dateKeys, 'resource', 'group'];
     dated = true;
+  } else if (/^projects\/[a-z][a-z0-9_-]{0,63}\/impact$/.test(tail)) {
+    allowed = [...dateKeys, 'peer'];
+    dated = true;
   } else if (tail === 'discussions') {
     allowed = [...dateKeys, 'project', 'source', 'filter', 'page'];
     inboxSelection(url.searchParams);
@@ -189,6 +193,7 @@ const ASSETS = new Set([
   '/post-draft.js',
   '/watch-rules.js',
   '/watch-draft.js',
+  '/growth.js',
   '/style.css',
   '/login',
   '/login.html',
@@ -550,6 +555,20 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
         }),
       );
     }
+    const impactView = /^\/api\/v1\/projects\/([a-z][a-z0-9_-]{0,63})\/impact$/.exec(url.pathname);
+    if (impactView)
+      return secure(
+        json(
+          await impact(
+            data.config,
+            data.store,
+            impactView[1]!,
+            windowFor(url, now),
+            now,
+            url.searchParams.get('peer') ?? undefined,
+          ),
+        ),
+      );
     const evidenceView =
       /^\/api\/v1\/projects\/([a-z][a-z0-9_-]{0,63})\/(graph|investigation)$/.exec(url.pathname);
     if (evidenceView) {

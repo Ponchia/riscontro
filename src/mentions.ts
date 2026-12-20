@@ -10,6 +10,7 @@ import { SqliteDriver } from './storage/sqlite.js';
 import { Store } from './storage/store.js';
 import { dateInZone, day } from './time.js';
 import { stackRead } from './stack-quota.js';
+import { historyPrefix, updateReadings } from './growth-records.js';
 import {
   canReviewPost,
   discussionChange,
@@ -312,8 +313,10 @@ export async function discussionTimeline(
     if (options.forget) {
       const old = previous.get(options.forget);
       if (!old) throw new RiscontroError('NOT_FOUND', 'Discussion was not found.');
-      if (options.apply)
+      if (options.apply) {
         db.prepare("DELETE FROM annotations WHERE id=? AND kind='note'").run(old.id);
+        db.prepare('DELETE FROM metadata WHERE key=?').run(historyPrefix + old.id);
+      }
       db.exec('COMMIT');
       const posts: TimelinePost[] = [{ ...old, action: 'remove' }];
       return { ...base, posts };
@@ -368,10 +371,22 @@ export async function discussionTimeline(
       const insert = db.prepare(
         "INSERT INTO annotations(id,resource_id,date,title,url,kind) VALUES(?,?,?,?,?,'note') ON CONFLICT(id) DO UPDATE SET title=excluded.title WHERE annotations.kind='note' AND annotations.url=excluded.url AND annotations.resource_id=excluded.resource_id AND annotations.date=excluded.date",
       );
+      const read = db.prepare('SELECT value FROM metadata WHERE key=?');
+      const save = db.prepare(
+        'INSERT INTO metadata(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+      );
       for (const post of posts)
         if (post.action !== 'unchanged') {
           if (insert.run(post.id, post.resourceId, post.date, post.title, post.url!).changes !== 1)
             throw new RiscontroError('CONFLICT', 'The discussion key is already in use.');
+          const key = historyPrefix + post.id;
+          const series = updateReadings(
+            read.get(key)?.value as string | undefined,
+            post.date,
+            previous.get(post.id)?.title,
+            post.title,
+          );
+          if (series) save.run(key, series);
         }
     }
     db.exec('COMMIT');

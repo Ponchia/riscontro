@@ -46,6 +46,7 @@ try {
     'web/post-draft.js',
     'web/watch-rules.js',
     'web/watch-draft.js',
+    'web/growth.js',
     'examples/quickstart.json',
     'migrations/0001_initial.sql',
     'migrations/0003_review_records.sql',

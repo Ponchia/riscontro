@@ -1934,3 +1934,139 @@ code {
     gap: 0.3rem;
   }
 }
+
+.growth-entry {
+  border: 1px solid #cddfd4;
+  border-radius: 14px;
+  background: white;
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.growth-entry > summary {
+  color: var(--accent);
+  font-size: 1rem;
+  font-weight: 650;
+  padding: 1rem 1.25rem;
+  cursor: pointer;
+}
+.growth-entry[open] > summary {
+  background: var(--wash);
+  border-radius: 14px 14px 0 0;
+}
+.growth-entry[open] > div {
+  padding: 0.6rem clamp(0.9rem, 3vw, 1.8rem) 1.3rem;
+}
+.growth h3,
+.growth h4 {
+  margin: 1rem 0;
+}
+.growth details {
+  margin-bottom: 1.25rem;
+}
+.growth .inbox-filters {
+  margin-top: 0.9rem;
+}
+.growth code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.growth .inbox-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.growth .inbox-choices button {
+  flex: 1 1 105px;
+  justify-content: center;
+}
+.growth-record,
+.impact-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  border-top: 1px solid var(--line);
+  padding: 0.9rem 0;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+.growth-record b,
+.impact-reading b {
+  color: var(--accent);
+}
+.growth-record p {
+  margin: 0.3rem 0 0;
+}
+.growth-record b {
+  max-width: 15rem;
+}
+.growth > button {
+  margin-top: 1rem;
+}
+.impact-chart {
+  max-height: 30rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.impact-day {
+  grid-template-columns: 8rem minmax(9rem, 1fr) minmax(0, 2fr);
+  min-height: 3rem;
+  padding: 0.5rem 0;
+}
+.impact-reading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+.impact-reading meter {
+  flex: 1;
+  min-width: 0;
+  height: 1.3rem;
+  accent-color: var(--accent);
+}
+.impact-reading meter::-webkit-meter-optimum-value {
+  background: #347554;
+}
+.impact-reading b {
+  min-width: 3rem;
+  text-align: right;
+}
+.impact-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.impact-event {
+  background: #e8f1eb;
+  border-radius: 6px;
+  color: #24563f;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.82rem;
+}
+.impact-signal {
+  background: #fff0d6;
+  color: #80500c;
+}
+@media (max-width: 700px) {
+  .impact-day {
+    grid-template-columns: 1fr 1.1fr;
+    font-size: 0.83rem;
+  }
+  .impact-events {
+    grid-column: 1/-1;
+  }
+  .impact-events:empty {
+    display: none;
+  }
+  .growth .inbox-filters label {
+    flex-basis: 100%;
+  }
+  .growth-record {
+    grid-template-columns: 1fr;
+  }
+  .growth .inbox-choices button {
+    font-size: 0.84rem;
+    padding: 0.55rem;
+  }
+}

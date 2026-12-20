@@ -14,6 +14,23 @@ const installation = ['config', 'db'];
 const operator = [...installation, 'remote-d1'];
 const reports = [...operator, ...dates, 'json'];
 const contracts: Readonly<Record<string, Contract>> = {
+  impact: { options: [...installation, ...dates, 'peer', 'demo'], minimum: 1, maximum: 1 },
+  campaign: { options: [...installation, 'input', 'forget', 'apply'], minimum: 1, maximum: 1 },
+  monitor: {
+    options: [
+      ...installation,
+      'archive',
+      'input',
+      'fetch',
+      'apply',
+      'sync',
+      'interval-hours',
+      'quota-root',
+    ],
+    minimum: 0,
+    maximum: 0,
+    required: ['archive'],
+  },
   init: {
     options: [
       'config',
@@ -318,6 +335,8 @@ export function validateCliInput(
       'review-history',
       'release-review',
       'channels',
+      'impact',
+      'campaign',
       'mentions',
     ].includes(command) &&
     args.some((id) => !/^[a-z][a-z0-9_-]{0,63}$/.test(id))

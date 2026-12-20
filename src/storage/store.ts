@@ -22,6 +22,7 @@ import { RETRY_HOLD_INSTANT, type RetryGuidance } from '../retry-after.js';
 import { isRegularRun, sourceZone, type Dataset } from '../due-schedule.js';
 import type { SqlDriver, Statement } from './driver.js';
 import { SCHEMA } from './schema.js';
+import { checkGrowthArchive } from '../growth-records.js';
 import { validateInspection, type Inspection } from '../inspection.js';
 import {
   REVIEW_ID,
@@ -43,6 +44,7 @@ export interface Archive {
   partitions: Row[];
   observations: Row[];
   annotations: Row[];
+  growth?: Row[];
   inspections?: Row[];
   /** Frozen review evidence and conclusions; absent in older archives. */
   reviews?: Row[];
@@ -296,6 +298,20 @@ export class Store {
     const commands: Statement[] = [];
     const previous = persisted ? parseConfig(JSON.parse(persisted)) : undefined;
     if (previous) {
+      const removed = previous.projects.filter(
+        (p) => !config.projects.some((next) => next.id === p.id),
+      );
+      if (removed.length) {
+        const linked = await this.driver.all({
+          sql: "SELECT 1 FROM json_each(?) p WHERE EXISTS (SELECT 1 FROM metadata m WHERE m.key GLOB 'growth:campaign:'||p.value||':*' OR m.key GLOB 'growth:history:mention:'||p.value||':*') LIMIT 1",
+          params: [json(removed.map((p) => p.id))],
+        });
+        if (linked.length)
+          throw new RiscontroError(
+            'CONFLICT',
+            'Project removal would orphan campaign or engagement history. Keep its project ID.',
+          );
+      }
       const reviewed = await this.driver.all({
         sql: 'SELECT DISTINCT project_id FROM review_records',
       });
@@ -1020,6 +1036,8 @@ export class Store {
       newer = [],
       reviewBudget = [],
       reviews = [],
+      growthBudget = [],
+      growth = [],
     ] = await this.driver.readBatch([
       { sql: 'SELECT key FROM leases WHERE expires_at>unixepoch()*1000' },
       { sql: "SELECT value FROM metadata WHERE key='config'" },
@@ -1061,6 +1079,12 @@ export class Store {
       {
         sql: 'SELECT * FROM review_records WHERE (SELECT coalesce(sum(length(CAST(record_json AS BLOB))),0) FROM review_records)<=16777216 ORDER BY created_at,id LIMIT 1001',
       },
+      {
+        sql: "SELECT coalesce(sum(length(CAST(value AS BLOB))),0) AS bytes FROM metadata WHERE key GLOB 'growth:*'",
+      },
+      {
+        sql: "SELECT key,value FROM metadata WHERE key GLOB 'growth:*' AND (SELECT coalesce(sum(length(CAST(value AS BLOB))),0) FROM metadata WHERE key GLOB 'growth:*')<=16777216 ORDER BY key",
+      },
     ]);
     if (locks.length)
       throw new RiscontroError('CONFLICT', 'Wait for active collection jobs before exporting.');
@@ -1068,6 +1092,7 @@ export class Store {
     const config = parseConfig(JSON.parse(String(configRows[0].value)));
     if (
       observations.length > maxRows ||
+      Number(growthBudget[0]?.bytes ?? 0) > 16777216 ||
       inspections.length > maxRows ||
       Number(reviewBudget[0]?.count ?? 0) > Math.min(maxRows, 1000) ||
       Number(reviewBudget[0]?.bytes ?? 0) > 16777216
@@ -1117,6 +1142,7 @@ export class Store {
       observations,
       annotations,
       inspections,
+      ...(growth.length ? { growth } : {}),
       ...(reviews.length ? { reviews } : {}),
       ...(retryGuidance.length ? { retryGuidance } : {}),
     };
@@ -1290,6 +1316,8 @@ export class Store {
         'Archive observation key mismatch.',
       );
     }
+    const growth = a.growth === undefined ? [] : a.growth;
+    checkGrowthArchive(growth, a.annotations, new Set(config.projects.map((p) => p.id)));
     const waits = a.retryGuidance === undefined ? [] : a.retryGuidance;
     invariant(
       Array.isArray(waits) && waits.length <= a.runs.length,
@@ -1339,6 +1367,7 @@ export class Store {
       ['observations', a.observations, OBS_FIELDS],
       ['partitions', a.partitions, ['resource_id', 'group_id', 'day', 'run_id']],
       ['annotations', a.annotations, ['id', 'resource_id', 'date', 'title', 'url', 'kind']],
+      ['metadata', growth, ['key', 'value']],
       ['url_inspections', inspections, ['id', 'resource_id', 'url', 'inspected_at', 'result_json']],
       ['review_records', reviews, ['id', 'project_id', 'created_at', 'record_json']],
     ];

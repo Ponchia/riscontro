@@ -121,6 +121,19 @@ In Discussions, [build a search watchlist](docs/discussions.md#check-several-pro
 and see how many requests a check needs across projects before fetching. Weekly and monthly
 reviews highlight tracked posts without including their permalinks.
 
+### Understand a launch
+
+The [source build](docs/growth.md) includes a private Impact timeline.
+Open **Bronto UI → Impact timeline** in the demo to compare campaigns,
+review engagement history and benchmark public metrics. From the
+portfolio, **Set up a new workspace** creates a configuration for your
+own sources. The opt-in local monitor checks discussions and writes
+alerts and weekly reviews.
+
+```sh
+node dist/cli.js impact bronto-ui --peer bronto-annotations --demo
+```
+
 ## Run the complete demo
 
 To install from a verified archive, download the archive and checksum from the

@@ -12,7 +12,7 @@ const fields = new Map<string, string[]>([
   ['Stack Overflow', ['Answers', 'Views']],
 ]);
 
-function snapshot(title: string) {
+export function discussionSnapshot(title: string) {
   const [network, target, ...parts] = title.split(' · ');
   if (!network) return;
   const allowed = fields.get(network);
@@ -65,7 +65,7 @@ export function reviewBaseline(
     !/^mention:[a-z][a-z0-9_-]{0,63}:[a-f0-9]{64}$/.test(post.id)
   )
     return;
-  const previous = snapshot(post.title);
+  const previous = discussionSnapshot(post.title);
   if (!previous || previous.network !== link.label) return;
   let earliest = post.date;
   if (previous.stamp !== 'Saved file') {
@@ -83,8 +83,8 @@ export function reviewBaseline(
 /** Recheck under the same SQLite transaction as the write. A saved file
  * has no known observation day. A dated review may replace it explicitly. */
 export function canReviewPost(previous: string, current: string) {
-  const before = snapshot(previous),
-    after = snapshot(current);
+  const before = discussionSnapshot(previous),
+    after = discussionSnapshot(current);
   if (
     !before ||
     !after ||
@@ -102,8 +102,8 @@ export function canReviewPost(previous: string, current: string) {
 }
 
 export function discussionChange(previous: string, current: string) {
-  const before = snapshot(previous),
-    after = snapshot(current);
+  const before = discussionSnapshot(previous),
+    after = discussionSnapshot(current);
   if (!before || !after || before.network !== after.network || after.stamp === 'Saved file') return;
   if (before.stamp !== 'Saved file' && before.stamp > after.stamp) return;
   const counters = [];
