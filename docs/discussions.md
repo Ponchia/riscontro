@@ -63,6 +63,71 @@ ranked, delayed, denied or incomplete. Bluesky post links currently require
 a PLC author DID and a lowercase alphanumeric post key. No result is proof
 of zero mentions. Keep using the source directly when search access is limited.
 
+## Track LinkedIn posts
+
+Use the source checkout. Start with a post you can verify is public. Save
+a private JSON array like this synthetic example as `linkedin.json`. Use
+the original publication date in UTC. Mark your own campaign or another
+promotional post as `promotion`. For other relevant posts use `mention`.
+Comments and reactions are optional. Omit unknown counts.
+
+```json
+[
+  {
+    "visibility": "PUBLIC",
+    "url": "https://www.linkedin.com/feed/update/urn:li:activity:7123456789123456789/",
+    "date": "2026-03-05",
+    "kind": "promotion",
+    "comments": 3,
+    "reactions": 18
+  }
+]
+```
+
+```sh
+node dist/cli.js mentions sample --resource repository --source linkedin --input linkedin.json
+```
+
+Preview first. To keep one match, repeat with `--only DISCUSSION_ID --apply`.
+Open **Public discussions** for dates that include the post and choose
+**Compare activity**. Check nearby releases and first-party campaigns before
+interpreting changes in downloads. A tagged promotion can be useful context
+even if nobody replies.
+
+Feed links can identify an activity, share or ugcPost. Public
+`/posts/…-activity-ID-…` links are reduced to the activity ID. Tracking
+parameters, slugs and fragments are discarded. Keep a consistent identifier
+type across files. The same post may have a share ID and a different
+activity ID. Riscontro cannot join them reliably.
+
+### Match an organization or hashtag
+
+If you already have authorized [LinkedIn Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api)
+data, save a post object, an `elements` response or a batch `results` response.
+Choose one selector. These examples use synthetic identifiers.
+
+```sh
+node dist/cli.js mentions sample --resource repository --source linkedin --account urn:li:organization:1234 --input posts.json
+node dist/cli.js mentions sample --resource repository --source linkedin --tag ExampleLib --input posts.json
+```
+
+Only public, published posts qualify. The account selector includes
+posts authored by that Page and explicit organization mentions in other
+posts. Review individually when one Page represents several products.
+The tag selector matches the structured hashtag in the commentary. It
+does not determine who owns the account. Plain words do not match.
+The date comes from `publishedAt` in milliseconds. Post text, author
+fields and organization identifiers are discarded. The stored link can
+still identify an author. Original links may require a sign-in.
+
+Briefs count Page posts and marked promotions as a subset of tracked
+posts. This count does not classify spam or establish independent adoption.
+Files are limited to 2 MiB and 100 records or the lower configured limit.
+Reimporting a file leaves a tracked entry unchanged. An offline import
+cannot verify the contents or later visibility changes. Keep inputs private.
+LinkedIn uses saved input only. It cannot run in a watchlist or with
+`--fetch`. Riscontro never signs in, scrapes a feed or posts a reply.
+
 ## Find a hashtag on mastodon.social
 
 Use the [hashtag timeline](https://docs.joinmastodon.org/methods/timelines/#tag)

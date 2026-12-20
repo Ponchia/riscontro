@@ -1626,6 +1626,16 @@ function renderBrief(data) {
           class: 'small muted',
           text: brief.discussions.sources.map((s) => s.name + ' ' + s.tracked).join(' · '),
         }),
+        ...(brief.discussions.linkedinPageOrPromotion
+          ? [
+              el('p', {
+                class: 'small',
+                text:
+                  'Includes LinkedIn Page posts or promotions · ' +
+                  brief.discussions.linkedinPageOrPromotion,
+              }),
+            ]
+          : []),
         el('p', { class: 'small', text: brief.discussions.nextCheck }),
       );
     }

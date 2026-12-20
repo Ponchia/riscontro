@@ -10,6 +10,7 @@ import { watchMentions } from '../src/mentions-watch.js';
 import { readOwnerReview, markdownReview } from '../src/review.js';
 import { discussionSearch, discussionPosts } from '../src/collectors/discussions.js';
 import { projectReport } from '../src/report.js';
+import { projectBrief, markdownBrief } from '../src/brief.js';
 import { parseConfig } from '../src/config.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
 import { Store } from '../src/storage/store.js';
@@ -699,4 +700,130 @@ test('Mastodon matches local public originals by tag and canonical post, refresh
     code: 'CONFIG',
   });
   assert.equal(client.requests, 0);
+});
+
+test('reviewed public LinkedIn posts use stable links and separate promotion from mentions', async (t) => {
+  const { path, input, store, config } = await setup(t);
+  const options = { resource: 'source', source: 'linkedin', input };
+  const item = {
+    url: 'https://www.linkedin.com/posts/private-author_private-slug-activity-7123456789123456789-abc?tracking=private-data',
+    date: window.from,
+    kind: 'promotion',
+    visibility: 'PUBLIC',
+    comments: 3,
+    reactions: 4,
+  };
+  const url = 'https://www.linkedin.com/feed/update/urn:li:activity:7123456789123456789/';
+  const save = (data: unknown) => writeFileSync(input, JSON.stringify(data));
+  save([item, { ...item, url }]);
+  const preview = await mentions(path, 'a', options, now);
+  assert.equal(preview.scanned, 2);
+  assert.equal(preview.requests, 0);
+  assert.equal(preview.posts.length, 1);
+  assert.equal(preview.posts[0]?.url, url);
+  assert.equal((await store.annotations(['source'], window)).length, 0);
+  const apply = { ...options, apply: true };
+  const imported = await mentions(path, 'a', { ...apply, only: preview.posts[0]!.id }, now);
+  assert.match(imported.posts[0]!.title, /LinkedIn · Promotion · Comments 3 · Reactions 4/);
+  assert.equal((await mentions(path, 'a', apply, now)).posts[0]?.action, 'unchanged');
+  assert.equal((await mentions(path, 'b', {}, now)).posts.length, 0);
+  const brief = projectBrief(await projectReport(config, store, 'a', window, now));
+  assert.equal(brief.discussions?.linkedinPageOrPromotion, 1);
+  assert.match(markdownBrief(brief), /LinkedIn Page posts or promotions · 1/);
+  assert.doesNotMatch(JSON.stringify(brief), /linkedin\.com|Reactions 4/);
+  assert.doesNotMatch(JSON.stringify(await store.export()), /private-(author|slug|data)/);
+  for (const bad of [
+    { url: url.replace('.com/', '.com.invalid/') },
+    { url: url + 'extra' },
+    { visibility: 'CONNECTIONS' },
+    { kind: 'other' },
+    { date: '2099-01-01' },
+    { comments: -1 },
+    { date: window.to },
+  ]) {
+    save([item, { ...item, ...bad }]);
+    await assert.rejects(mentions(path, 'a', apply, now));
+  }
+  save(Array(101).fill(item));
+  await assert.rejects(mentions(path, 'a', apply, now), { code: 'ROW_LIMIT' });
+  assert.equal((await store.annotations(['source'], window)).length, 1);
+  let requests = 0;
+  const fetcher = async () => {
+    requests++;
+    return Response.json([]);
+  };
+  await assert.rejects(
+    mentions(
+      path,
+      'a',
+      { source: 'linkedin', resource: 'source', fetch: true },
+      now,
+      config,
+      fetcher,
+    ),
+    { code: 'CONFIG' },
+  );
+  await assert.rejects(
+    watchMentions(
+      path,
+      { maxRequests: 1, searches: [{ project: 'a', source: 'linkedin', resource: 'source' }] },
+      { fetch: true },
+      now,
+      config,
+      fetcher,
+    ),
+  );
+  assert.equal(requests, 0);
+});
+
+test('saved LinkedIn API records match structured mentions and hashtags and use publication dates', async (t) => {
+  const { path, input, store } = await setup(t);
+  const account = 'urn:li:organization:1234';
+  const base = { source: 'linkedin', resource: 'source', input };
+  const match = { ...base, account };
+  const post = {
+    author: 'urn:li:person:private-author',
+    id: 'urn:li:share:100',
+    publishedAt: Date.parse(window.from + 'T14:00:00Z'),
+    lastModifiedAt: Date.parse(window.to + 'T14:00:00Z'),
+    lifecycleState: 'PUBLISHED',
+    visibility: 'PUBLIC',
+    commentary: 'private-body @[Name](urn:li:organization:1234)\n{hashtag|\\#|ExampleLib}',
+  };
+  const save = (data: unknown) => writeFileSync(input, JSON.stringify(data));
+  save({
+    elements: [
+      post,
+      { ...post, author: account, id: 'urn:li:ugcPost:101', commentary: '' },
+      { ...post, id: 'urn:li:share:102', commentary: 'Name #ExampleLib' },
+      { ...post, id: 'urn:li:share:103', commentary: '@[Name](urn:li:organization:12345)' },
+      { ...post, id: 'urn:li:share:104', commentary: '\\@[Name](urn:li:organization:1234)' },
+      { ...post, id: 'urn:li:share:105', visibility: 'CONNECTIONS' },
+      { ...post, id: 'urn:li:share:106', lifecycleState: 'DRAFT' },
+    ],
+  });
+  const result = await mentions(path, 'a', { ...match, apply: true }, now);
+  assert.deepEqual(
+    result.posts.map((p) => p.title),
+    ['LinkedIn · Organization mention · Saved file', 'LinkedIn · Page post · Saved file'],
+  );
+  assert.ok(result.posts.every((p) => p.date === window.from));
+  assert.equal((await mentions(path, 'a', { ...base, tag: 'examplelib' }, now)).posts.length, 1);
+  assert.doesNotMatch(
+    JSON.stringify(await store.export()),
+    /private-author|private-body|urn:li:organization/,
+  );
+  save({ results: { [post.id]: post } });
+  assert.equal((await mentions(path, 'a', match, now)).posts.length, 1);
+  for (const invalid of [
+    { ...post, id: 'urn:li:comment:1' },
+    { ...post, publishedAt: 1742345678 },
+    { results: { other: post } },
+  ]) {
+    save(invalid);
+    await assert.rejects(mentions(path, 'a', match, now));
+  }
+  save(post);
+  await assert.rejects(mentions(path, 'a', { ...match, tag: 'Example' }, now));
+  await assert.rejects(mentions(path, 'a', { ...base, account: 'urn:li:person:1234' }, now));
 });

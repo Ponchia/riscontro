@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Config, Project } from './config.js';
 import { discussionPosts, discussionSearch } from './collectors/discussions.js';
+import { linkedinPosts } from './collectors/linkedin.js';
 import { PulseError, invariant } from './errors.js';
 import { HttpClient, type Fetcher } from './http.js';
 import type { Annotation } from './model.js';
@@ -35,10 +36,14 @@ function belongs(project: Project, resource: string, date: string) {
       (!b.effectiveTo || b.effectiveTo >= date),
   );
 }
-export function prepareSearch(config: Config, project: Project, options: Options) {
+function mappedResource(config: Config, project: Project, options: Options) {
   const resource = config.resources.find((r) => r.id === options.resource);
   if (!resource || !project.resources.some((b) => b.resource === resource.id))
     throw new PulseError('CONFIG', 'Choose a resource mapped to this project.');
+  return resource;
+}
+export function prepareSearch(config: Config, project: Project, options: Options) {
+  const resource = mappedResource(config, project, options);
   if (
     !options.account &&
     !options.tag &&
@@ -82,18 +87,20 @@ export async function readDiscussionPage(
 }
 
 export function discussionEntries(
-  { project, resource, search }: Plan,
-  result: ReturnType<typeof discussionPosts>,
+  { project, resource, search }: Pick<Plan, 'project' | 'resource'> & Partial<Pick<Plan, 'search'>>,
+  result: ReturnType<typeof discussionPosts> | ReturnType<typeof linkedinPosts>,
   now: Date,
   live: boolean,
 ) {
   const posts: Annotation[] = [];
   for (const post of result.posts) {
     if (!belongs(project, resource.id, post.date)) continue;
+    const target = 'target' in post ? post.target : search?.target;
+    invariant(target, 'Missing discussion match label.');
     const fingerprint = createHash('sha256').update(post.url).digest('hex');
     const title = [
       post.label,
-      search.target,
+      target,
       ...post.counts,
       live ? 'Checked ' + dateInZone(now) : 'Saved file',
     ].join(' · ');
@@ -187,7 +194,25 @@ export async function mentions(
   const project = config.projects.find((p) => p.id === projectId);
   if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
   let discovery: { posts: Annotation[]; requests: number; scanned: number } | undefined;
-  if (searching) {
+  if (options.source === 'linkedin') {
+    if (options.fetch || !options.input)
+      throw new PulseError(
+        'CONFIG',
+        'LinkedIn requires a reviewed local file with --input. Live search is unavailable.',
+      );
+    const resource = mappedResource(config, project, options);
+    const page = linkedinPosts(
+      await privateJson(options.input, bytes),
+      options,
+      now,
+      config.settings.maxRows,
+    );
+    discovery = {
+      posts: discussionEntries({ project, resource }, page, now, false),
+      scanned: page.scanned,
+      requests: 0,
+    };
+  } else if (searching) {
     const plan = prepareSearch(config, project, options);
     const page = await readDiscussionPage(
       config,

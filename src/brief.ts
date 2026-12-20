@@ -32,17 +32,20 @@ export interface Brief {
   /** Present only when the caller supplies the project's declared resource map. */
   resources?: ProjectGraph;
 }
-const networks = ['Bluesky', 'Mastodon', 'Hacker News', 'DEV', 'Stack Overflow'];
+const networks = ['Bluesky', 'Mastodon', 'LinkedIn', 'Hacker News', 'DEV', 'Stack Overflow'];
 /** Only return known names and aggregate counts. Never promote free text from
  * a saved annotation to a source label or a suggested action. */
 export function discussionBrief(report: ProjectReport) {
   if (!report.discussions) return;
   const counts = new Map<string, number>();
+  let promotions = 0;
   const prefix = 'mention:' + report.project.id + ':';
   for (const entry of report.annotations) {
     if (entry.kind !== 'note' || !entry.id.startsWith(prefix)) continue;
     const network = entry.title.split(' · ', 1)[0]!;
     const name = networks.includes(network) ? network : 'Other';
+    if (name === 'LinkedIn' && /^LinkedIn · (Promotion|Page post) · /.test(entry.title))
+      promotions++;
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
   const sources = [...networks, 'Other']
@@ -56,6 +59,7 @@ export function discussionBrief(report: ProjectReport) {
   return {
     ...report.discussions,
     sources,
+    ...(promotions ? { linkedinPageOrPromotion: promotions } : {}),
     nextCheck,
     limitation:
       'Partial coverage. Counts reflect tracked posts in this period. Activity does not establish cause.',
@@ -236,6 +240,13 @@ export function markdownBrief(brief: Brief): string {
           'Tracked ' + brief.discussions.tracked + ' · Latest ' + brief.discussions.latest + ' UTC',
           '',
           brief.discussions.sources.map((s) => s.name + ' ' + s.tracked).join(' · '),
+          ...(brief.discussions.linkedinPageOrPromotion
+            ? [
+                '',
+                'Includes LinkedIn Page posts or promotions · ' +
+                  brief.discussions.linkedinPageOrPromotion,
+              ]
+            : []),
           ...(brief.discussions.unanswered
             ? ['', 'Questions with no answers at last check · ' + brief.discussions.unanswered]
             : []),

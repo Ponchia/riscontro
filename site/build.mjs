@@ -196,6 +196,7 @@ const sources = guide(
 <p>For website activity, connect Cloudflare, Matomo, Plausible or Umami. Match scope, timezone and quality before comparing providers. A separate Sense6 adapter reads project-specific events.</p>
 <h2>Who needs a reply?</h2>
 <p>Preview public discussions from Bluesky, mastodon.social, Hacker News, DEV Community and Stack Overflow in the source checkout. <a href="${base}discussions/">Explore a synthetic example</a>.</p>
+<p>Import <a href="${repo}/blob/main/docs/discussions.md#track-linkedin-posts">reviewed LinkedIn posts</a> from a saved file. Project briefs flag Page posts and promotions separately.</p>
 <h2>Try a read-only review</h2>
 <p>Use Node.js 24.15 or newer. The first run downloads the CLI. The example runs in memory with synthetic data.</p>
 ${code(bin + ' channels bronto-ui --demo')}
