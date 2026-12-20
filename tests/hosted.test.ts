@@ -1684,6 +1684,18 @@ test('compact reviews protect corrections and isolate weekly acquisition totals 
   assert.equal((await send({ rows: change, confirm: correction.fingerprint })).status, 409);
   assert.equal(users.db.isTransaction, false);
   assert.equal((await view(a)).rows[2].points.at(-1).value, 0);
+  const mixed = [...change, { ...rows[0], tag: 'south', count: 8 }];
+  const fresh = await (await send({ rows: mixed })).json();
+  assert.deepEqual(fresh.previous, [0, 5, null]);
+  assert.equal((await send({ rows: mixed, confirm: fresh.fingerprint })).status, 200);
+  const history = await (await a.request('/account/tools', { action: 'months' })).json();
+  assert.deepEqual(
+    history.edits.map((e: { tag: string; prior: number }) => [e.tag, e.prior]).sort(),
+    [
+      ['email', 5],
+      ['north', 0],
+    ],
+  );
   assert.equal((await send({ rows: [{ ...rows[0], tag: '' }] })).status, 400);
 });
 test('portfolio includes only owned workspaces and refuses comparisons for incomplete or closed periods', async (t) => {

@@ -69,7 +69,7 @@ export function batch(
   if (writing) db.exec('BEGIN IMMEDIATE');
   try {
     const keys = new Set<string>();
-    const series = new Set(
+    const recorded = new Set(
       db
         .prepare(
           "SELECT DISTINCT source,metric,tag FROM daily WHERE workspace=? AND tag<>'events' AND day>=?",
@@ -77,6 +77,9 @@ export function batch(
         .all(owner.id, start)
         .map((r) => [r.source, r.metric, r.tag].join('/')),
     );
+    // The series limit already requires a complete inventory for the
+    // accepted dates. A new series cannot have an overlapping reading.
+    const series = new Set(recorded);
     const existing = db.prepare(
       'SELECT count,revision FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=? AND day=?',
     );
@@ -99,7 +102,9 @@ export function batch(
       const id = seriesId + '/' + row.day;
       invariant(!keys.has(id), 'Duplicate day.');
       keys.add(id);
-      const prior = existing.get(owner.id, source, metric, tag, row.day);
+      const prior = recorded.has(seriesId)
+        ? existing.get(owner.id, source, metric, tag, row.day)
+        : undefined;
       const status = !prior
         ? 'new'
         : prior.count === count
@@ -118,12 +123,15 @@ export function batch(
       'INSERT INTO daily VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,source,metric,tag,day) DO UPDATE SET count=excluded.count,revision=excluded.revision',
     );
     db.prepare('DELETE FROM daily WHERE workspace=? AND day<?').run(owner.id, start);
-    for (const { row, status, revision: old } of changes) {
+    // Keep the previous value read under this transaction. Prepare the
+    // history write once even when the file corrects a whole year.
+    const remember = changes.some((c) => c.status === 'correct')
+      ? db.prepare('INSERT OR REPLACE INTO edits VALUES(?,?,?,?,?,?,?)')
+      : undefined;
+    for (const { row, status, previous, revision: old } of changes) {
       if (status === 'same' && (mode !== 'delivery' || Number(old) >= revision)) continue;
       if (status === 'correct')
-        db.prepare(
-          'INSERT OR REPLACE INTO edits SELECT workspace,source,metric,tag,day,count,? FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=? AND day=?',
-        ).run(revision, owner.id, row.source, row.metric, row.tag ?? '', row.day);
+        remember!.run(owner.id, row.source, row.metric, row.tag ?? '', row.day, previous, revision);
       insert.run(owner.id, row.source, row.metric, row.tag ?? '', row.day, row.count, revision);
     }
     db.exec('COMMIT');
