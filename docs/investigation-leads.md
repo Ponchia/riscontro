@@ -171,8 +171,8 @@ credential or network access, and it proves nothing about a real site.
    ```sh
    npm run demo -- --scenario evidence
    npm run riscontro -- brief sense6 --days 28 --format markdown \
-     --config .pulse/demo-evidence.config.json \
-     --db .pulse/demo-evidence.db
+     --config .riscontro/demo-evidence.config.json \
+     --db .riscontro/demo-evidence.db
    ```
 
 2. Under **What to verify next**, confirm these two leads:

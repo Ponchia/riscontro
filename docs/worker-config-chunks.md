@@ -22,10 +22,10 @@ any data. Errors never echo configuration contents or tokens.
 Validate the independently reviewed full configuration and build Riscontro:
 
 ```sh
-riscontro validate --config /private/pulse.config.json --json
+riscontro validate --config /private/riscontro.config.json --json
 npm run build
 node scripts/stage-worker-config.mjs \
-  /private/pulse.config.json \
+  /private/riscontro.config.json \
   /private/unique-new-staging-directory
 ```
 

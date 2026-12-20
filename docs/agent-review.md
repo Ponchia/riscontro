@@ -79,8 +79,8 @@ npm run demo
 For an existing checkout, run the last two commands from its repository root
 after selecting a revision containing the `mcp` command and plugin.
 `npm ci` runs `prepare`, which invokes `npm run build` and produces
-`dist/cli.js`. The demo initializes and registers `.pulse/demo.db` and
-writes its matching `.pulse/demo.config.json`. No provider requests are made.
+`dist/cli.js`. The demo initializes and registers `.riscontro/demo.db` and
+writes its matching `.riscontro/demo.config.json`. No provider requests are made.
 This source workflow does not assume a new `@ponchia/riscontro` npm release.
 
 From the repository root, set absolute paths in the same terminal that will
@@ -88,8 +88,8 @@ launch the client:
 
 ```sh
 export PULSE_CLI_PATH="$(pwd)/dist/cli.js"
-export PULSE_CONFIG_PATH="$(pwd)/.pulse/demo.config.json"
-export PULSE_DB_PATH="$(pwd)/.pulse/demo.db"
+export PULSE_CONFIG_PATH="$(pwd)/.riscontro/demo.config.json"
+export PULSE_DB_PATH="$(pwd)/.riscontro/demo.db"
 ```
 
 For a Codex client with the `codex plugin` commands, register the local
@@ -127,8 +127,8 @@ the [private setup workflow](quickstart.md#configure-a-real-installation) or
 an explicit archive restore, then replace the two data paths:
 
 ```sh
-export PULSE_CONFIG_PATH="/private/pulse/pulse.config.json"
-export PULSE_DB_PATH="/private/pulse/pulse.db"
+export PULSE_CONFIG_PATH="/private/riscontro/riscontro.config.json"
+export PULSE_DB_PATH="/private/riscontro/riscontro.db"
 ```
 
 Keep demo and real databases separate. The MCP process requires an already
@@ -157,9 +157,9 @@ with `node` as its command and these arguments, using absolute paths:
         "/absolute/path/riscontro/dist/cli.js",
         "mcp",
         "--config",
-        "/private/pulse.config.json",
+        "/private/riscontro.config.json",
         "--db",
-        "/private/pulse.db"
+        "/private/riscontro.db"
       ]
     }
   }
@@ -175,7 +175,7 @@ and is not a report-printing command.
 ## Connect to a private hosted installation
 
 A reviewed deployment of this source exposes Streamable HTTP at
-`https://YOUR-PULSE-HOST/mcp`, using the installation's existing owner reporting
+`https://YOUR-RISCONTRO-HOST/mcp`, using the installation's existing owner reporting
 authentication. Its evidence comes from the hosted database; no local copy or
 provider credentials are required in the client.
 
@@ -189,7 +189,7 @@ environment variable:
 
 ```sh
 codex mcp add riscontro \
-  --url https://YOUR-PULSE-HOST/mcp \
+  --url https://YOUR-RISCONTRO-HOST/mcp \
   --bearer-token-env-var PULSE_REPORT_TOKEN
 ```
 
@@ -202,7 +202,7 @@ configuration outside Git, then pass it with `--mcp-config`:
   "mcpServers": {
     "riscontro": {
       "type": "http",
-      "url": "https://YOUR-PULSE-HOST/mcp",
+      "url": "https://YOUR-RISCONTRO-HOST/mcp",
       "headers": {
         "Authorization": "Bearer ${PULSE_REPORT_TOKEN}"
       }
@@ -212,7 +212,7 @@ configuration outside Git, then pass it with `--mcp-config`:
 ```
 
 ```sh
-claude --mcp-config /private/pulse-mcp.json
+claude --mcp-config /private/riscontro-mcp.json
 ```
 
 Claude expands the environment reference in the header. Use a private

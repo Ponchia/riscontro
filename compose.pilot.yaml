@@ -12,8 +12,8 @@ x-pilot: &pilot
 
 x-config: &config
   type: bind
-  source: ${RISCONTRO_PILOTS:?Set an absolute parent directory}/${RISCONTRO_PILOT_ID}/pulse.config.json
-  target: /run/pulse/config.json
+  source: ${RISCONTRO_PILOTS:?Set an absolute parent directory}/${RISCONTRO_PILOT_ID}/${RISCONTRO_PILOT_LAYOUT:-riscontro}.config.json
+  target: /run/riscontro/config.json
   read_only: true
   bind:
     create_host_path: false
@@ -21,7 +21,7 @@ x-config: &config
 x-data: &data
   type: bind
   source: ${RISCONTRO_PILOTS}/${RISCONTRO_PILOT_ID}/data
-  target: /app/.pulse
+  target: /app/.riscontro
   bind:
     create_host_path: false
 
@@ -40,9 +40,9 @@ services:
       - --public-origin
       - ${RISCONTRO_ORIGIN:?Set the exact external HTTPS origin}
       - --config
-      - /run/pulse/config.json
+      - /run/riscontro/config.json
       - --db
-      - /app/.pulse/pulse.db
+      - /app/.riscontro/${RISCONTRO_PILOT_LAYOUT:-riscontro}.db
     restart: unless-stopped
   collector:
     <<: *pilot
@@ -51,7 +51,7 @@ services:
       - ${RISCONTRO_PILOTS}/${RISCONTRO_PILOT_ID}/collector.env
     volumes: [*config, *data]
     entrypoint: ['/bin/sh', '/app/deploy/collect-loop.sh']
-    command: []
+    command: ['${RISCONTRO_PILOT_LAYOUT:-riscontro}']
     restart: unless-stopped
   digest:
     <<: *pilot
@@ -70,8 +70,8 @@ services:
       - digest
       - ${RISCONTRO_CADENCE:-weekly}
       - --config
-      - /run/pulse/config.json
+      - /run/riscontro/config.json
       - --db
-      - /app/.pulse/pulse.db
+      - /app/.riscontro/${RISCONTRO_PILOT_LAYOUT:-riscontro}.db
       - --archive
       - /archive

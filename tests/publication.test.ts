@@ -48,6 +48,9 @@ test('a credential-free public checkout passes publication boundaries', () => {
 });
 for (const path of [
   '.pulse/pilot.db',
+  '.riscontro/linkedin.json',
+  'private/riscontro.config.json',
+  'riscontro.private.json',
   '.env',
   'reports/history.json',
   'pulse.config.json',

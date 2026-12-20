@@ -41,18 +41,25 @@ RISCONTRO_ORIGIN=https://studio-a.example.invalid
 RISCONTRO_CADENCE=weekly
 ```
 
+New pilots use `riscontro.config.json` and `data/riscontro.db`.
+When upgrading a pilot with `pulse.config.json` and `data/pulse.db`,
+set `RISCONTRO_PILOT_LAYOUT=pulse` in the Compose settings file before
+rendering this template. Use the dashboard and collector image built
+from the same checkout as the template. The shared dashboard and batch
+collector detect an existing pair automatically. Do not mix the layouts.
+
 Use an image built from this checkout that includes `digest`. Record the
 image digest and source revision. The previously released beta.6 predates
 these commands. Keep the installation tree outside Git and any build context.
 For the example above, provision these entries under `/srv/riscontro/studio-a`.
 
-| Path                | Purpose                                                      |
-| ------------------- | ------------------------------------------------------------ |
-| `pulse.config.json` | Reviewed resource IDs, credential references and mappings    |
-| `dashboard.env`     | Only a fresh strong `PULSE_API_TOKEN` for this installation  |
-| `collector.env`     | Only the intended provider credentials and collection limits |
-| `data/`             | Private SQLite volume on a local filesystem                  |
-| `digests/`          | Private Markdown output on a filesystem with hard links      |
+| Path                    | Purpose                                                      |
+| ----------------------- | ------------------------------------------------------------ |
+| `riscontro.config.json` | Reviewed resource IDs, credential references and mappings    |
+| `dashboard.env`         | Only a fresh strong `PULSE_API_TOKEN` for this installation  |
+| `collector.env`         | Only the intended provider credentials and collection limits |
+| `data/`                 | Private SQLite volume on a local filesystem                  |
+| `digests/`              | Private Markdown output on a filesystem with hard links      |
 
 Restrict directories to their owner and files to owner read/write. The
 container uses UID/GID 1000. Check host namespace mapping before mounting.

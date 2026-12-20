@@ -8,7 +8,7 @@ Lifecycle: current
 ## Local CLI and dashboard
 
 Install locked dependencies with Node 24.15+ and run `npm run build`. Copy an
-example configuration to ignored `pulse.config.json`. Use Node's explicit
+example configuration to ignored `riscontro.config.json`. Use Node's explicit
 `--env-file=.env` flag or a secret manager to supply named environment values.
 The CLI does not search or scrape other applications for credentials.
 

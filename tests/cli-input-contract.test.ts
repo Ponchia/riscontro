@@ -68,6 +68,7 @@ for (const args of [
       assert.equal(result.status, 1, result.stdout + result.stderr);
       assert.match(result.stderr, /CONFIG:/);
       assert.equal(existsSync(join(dir, '.pulse')), false, 'invalid input must not open a DB');
+      assert.equal(existsSync(join(dir, '.riscontro')), false, 'invalid input must not open a DB');
       assert.equal(existsSync(join(dir, 'partial.json')), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });

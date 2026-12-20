@@ -47,7 +47,7 @@ secret channel. Avoid shell arguments, URLs, screenshots or logs.
 
 An existing [pilot layout](managed-pilot.md#prepare-one-isolated-pilot)
 can be used directly if its files meet the checks below. Each folder needs
-a matching `pulse.config.json` and `data/pulse.db`. The owner-only
+a matching `riscontro.config.json` and `data/riscontro.db`. The owner-only
 `dashboard.env` must contain one unquoted `PULSE_API_TOKEN` assignment
 with 32–256 ASCII letters, digits or the characters `._~-`. Use a fresh
 random key per owner. The server ignores the process-wide token. The

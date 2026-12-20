@@ -261,6 +261,7 @@ test('CLI forwards explicit probe dates without creating a database', () => {
     assert.deepEqual(data.results[0].testedWindow, window);
     assert.match(readFileSync(recorder, 'utf8'), /2026-11-10:2026-11-11/);
     assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -302,6 +303,7 @@ test('CLI rejects ambiguous or over-budget probe dates before config or network 
       );
       assert.equal(existsSync(marker), false);
       assert.equal(existsSync(join(dir, '.pulse')), false);
+      assert.equal(existsSync(join(dir, '.riscontro')), false);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });

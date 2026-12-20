@@ -51,7 +51,7 @@ export function linkedinDraft(el, download, catalog, selected) {
     list,
     save,
     hint(
-      'Move linkedin.json into the private .pulse folder. Preview with the command below. Adjust the database path for a custom installation.',
+      'Move linkedin.json into the private .riscontro folder. Preview with the command below. Adjust the database path for a custom installation.',
     ),
     command,
     hint(
@@ -61,8 +61,8 @@ export function linkedinDraft(el, download, catalog, selected) {
   const rows = new Map();
   const demoPath =
     catalog.name === 'Riscontro / evidence-first portfolio · SYNTHETIC'
-      ? '.pulse/demo-evidence.db'
-      : '.pulse/demo.db';
+      ? '.riscontro/demo-evidence.db'
+      : '.riscontro/demo.db';
   function render() {
     project.disabled = rows.size > 0;
     resource.disabled = rows.size > 0 || !bindings().length;
@@ -73,7 +73,7 @@ export function linkedinDraft(el, download, catalog, selected) {
         project.value +
         ' --resource ' +
         resource.value +
-        ' --source linkedin --input .pulse/linkedin.json' +
+        ' --source linkedin --input .riscontro/linkedin.json' +
         (catalog.demo ? ' --db ' + demoPath : '')
       : '';
     list.replaceChildren();

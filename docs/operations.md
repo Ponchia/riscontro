@@ -100,8 +100,8 @@ contacts a provider:
 
 ```sh
 node deploy/backup-sqlite.mjs \
-  --db /private/pulse/pulse.db \
-  --out-dir /private/pulse/backups \
+  --db /private/riscontro/riscontro.db \
+  --out-dir /private/riscontro/backups \
   --retain 14
 ```
 
@@ -199,7 +199,7 @@ cannot leave a ten-minute artificial block on that dataset.
 
 Both ordinary backups and report output are private. Report destinations use
 exclusive creation and never overwrite an older file implicitly. The local
-`.pulse` directory and files must remain outside source control and publication.
+`.riscontro` or legacy `.pulse` directory and files must remain outside source control and publication.
 
 ## Scheduled failures and runtime diagnostics
 

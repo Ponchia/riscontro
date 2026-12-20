@@ -66,7 +66,7 @@ for (const width of [320, 1440])
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: 'Add to draft' }).click();
     await expect(form.locator('code')).toContainText(
-      'mentions bronto-ui --resource ui-repo --source linkedin --input .pulse/linkedin.json --db .pulse/demo-evidence.db',
+      'mentions bronto-ui --resource ui-repo --source linkedin --input .riscontro/linkedin.json --db .riscontro/demo-evidence.db',
     );
     expect(otherOrigins).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(

@@ -90,7 +90,7 @@ jobs:
           const launcher = 'plugins/riscontro-review/scripts/start-mcp.mjs';
           const required = ['dist/cli.js', 'dist/index.js', 'dist/mcp/stdio.js', 'server.json', launcher, 'README.md', 'LICENSE', 'SECURITY.md'];
           const forbidden = item.files.filter((x) =>
-            x.path !== launcher && /(^|\/)(\.env|\.git|\.pulse|node_modules|tests|scripts|tooling)(\/|$)|\.(pem|key|db|sqlite)$|pulse\.config\.json$/i.test(x.path));
+            x.path !== launcher && /(^|\/)(\.env|\.git|\.riscontro|\.pulse|node_modules|tests|scripts|tooling)(\/|$)|\.(pem|key|db|sqlite)$|(?:riscontro|pulse)\.(?:config|private)\.json$/i.test(x.path));
           if (item.name !== '@ponchia/riscontro' || item.version !== version ||
               item.filename !== `ponchia-riscontro-${version}.tgz` ||
               required.some((path) => !files.has(path)) || forbidden.length)

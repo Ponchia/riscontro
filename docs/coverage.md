@@ -2,7 +2,7 @@
 
 Lifecycle: current
 
-`riscontro coverage --input /private/inventory.json --config /private/pulse.config.json`
+`riscontro coverage --input /private/inventory.json --config /private/riscontro.config.json`
 compares an explicit OSS and website-source inventory with the selected installation. It is offline:
 no database, credentials, provider requests, configuration changes or schedules.
 
@@ -77,7 +77,7 @@ production publication need their own operator authorization and evidence.
 
 ## Stored collection evidence
 
-`riscontro coverage-report --input /private/inventory.json --db /private/pulse.db --json`
+`riscontro coverage-report --input /private/inventory.json --db /private/riscontro.db --json`
 uses the same intended inventory and reads the configuration already registered in
 an existing database. It opens SQLite read-only: it cannot create a database,
 migrate it, change configuration or contact a provider. An explicit `--config`

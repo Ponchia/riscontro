@@ -389,7 +389,7 @@ test('a LinkedIn draft strips tracking, stays local and exports reviewed posts a
   await expect(reviewed).not.toBeChecked();
   await expect(project).toBeDisabled();
   await expect(draft.locator('code')).toHaveText(
-    'node dist/cli.js mentions bronto-ui --resource ui-repo --source linkedin --input .pulse/linkedin.json --db .pulse/demo.db',
+    'node dist/cli.js mentions bronto-ui --resource ui-repo --source linkedin --input .riscontro/linkedin.json --db .riscontro/demo.db',
   );
   await link.fill(url);
   await date.fill('2026-03-05');

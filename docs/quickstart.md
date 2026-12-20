@@ -41,6 +41,11 @@ Keep configuration, databases, exports and credentials outside version control.
 
 ## Explore without connecting an account
 
+The commands below use the source checkout. Fresh checkouts write
+`riscontro.config.json` and use the private `.riscontro/` directory.
+The pinned npm release above still uses the earlier names.
+[Existing installations](configuration.md#local-files-and-upgrades) keep their files.
+
 Use Node.js 24.15 or newer; Node 24 is the tested line. From a repository checkout:
 
 ```sh
@@ -49,7 +54,7 @@ npm run demo -- --serve
 ```
 
 The process binds to `127.0.0.1:4177`, prints a temporary reporting token and
-seeds **synthetic** data in `.pulse/demo.db`. Open the printed address and use
+seeds **synthetic** data in `.riscontro/demo.db`. Open the printed address and use
 the token to sign in. No provider requests are made. A local server on a remote
 devbox is not automatically exposed to your laptop or the Internet; use your
 existing authorized SSH forwarding to reach its loopback port.
@@ -103,7 +108,7 @@ Keep demo and live databases separate:
 
 ```sh
 node dist/cli.js init
-# Edit the ignored pulse.config.json with your verified resource identifiers.
+# Edit the ignored riscontro.config.json with your verified resource identifiers.
 # Copy .env.example to .env and supply only the credentials you need.
 node dist/cli.js validate --json
 node dist/cli.js plan --json

@@ -96,6 +96,7 @@ test('offline CLI connector discovery reads no configuration, credentials or dat
     );
     const { existsSync } = await import('node:fs');
     assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

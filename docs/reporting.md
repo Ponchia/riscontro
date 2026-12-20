@@ -72,7 +72,7 @@ For the same review from a source checkout, run `npm ci` first.
 node dist/cli.js digest weekly --demo
 node dist/cli.js digest weekly --demo --compact
 node dist/cli.js digest monthly --demo --json
-node dist/cli.js digest weekly --db /private/studio-a/data/pulse.db --archive /private/studio-a/digests
+node dist/cli.js digest weekly --db /private/studio-a/data/riscontro.db --archive /private/studio-a/digests
 ```
 
 The command reads the registered local SQLite database. It makes no
