@@ -347,3 +347,74 @@ test('discussion inbox filters across projects and opens the exact post without 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(requests.every((r) => r.startsWith('http://127.0.0.1:4177/'))).toBe(true);
 });
+
+test('a LinkedIn draft strips tracking, stays local and exports reviewed posts at phone width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  const open = page.getByText('Prepare LinkedIn posts for import');
+  await open.press('Enter');
+  const draft = page.getByRole('form', { name: 'LinkedIn draft' });
+  const project = draft.getByLabel('Project');
+  await project.selectOption('bronto-ui');
+  await draft.getByLabel('Resource').selectOption('ui-repo');
+  const before = page.url();
+  const requests: string[] = [];
+  page.on('request', (req) => requests.push(req.url()));
+  const link = draft.getByLabel('Public post link');
+  const date = draft.getByLabel('Published (UTC)');
+  const reviewed = draft.getByRole('checkbox');
+  const add = draft.getByRole('button', { name: 'Add to draft' });
+  const save = draft.getByRole('button', { name: 'Download LinkedIn JSON' });
+  const url = 'https://www.linkedin.com/feed/update/urn:li:activity:7123456789123456789/';
+  await link.fill(
+    'https://www.linkedin.com.example.org/posts/slug-activity-7123456789123456789-abc',
+  );
+  await date.fill('2026-03-05');
+  await reviewed.check();
+  await add.click();
+  await expect(draft.getByRole('status')).toContainText('Paste a LinkedIn');
+  await link.fill(
+    'https://www.linkedin.com/posts/private-author_text-activity-7123456789123456789-abc?private#data',
+  );
+  await expect(reviewed).not.toBeChecked();
+  await draft.getByLabel('Type').selectOption('promotion');
+  await draft.getByLabel('Comments').fill('0');
+  await add.click();
+  await expect(save).toBeHidden();
+  await reviewed.check();
+  await add.press('Enter');
+  await expect(link).toBeFocused();
+  await expect(reviewed).not.toBeChecked();
+  await expect(project).toBeDisabled();
+  await expect(draft.locator('code')).toHaveText(
+    'node dist/cli.js mentions bronto-ui --resource ui-repo --source linkedin --input .pulse/linkedin.json --db .pulse/demo.db',
+  );
+  await link.fill(url);
+  await date.fill('2026-03-05');
+  await reviewed.check();
+  await add.click();
+  await expect(draft.getByRole('status')).toContainText('Already in this draft');
+  await link.fill('https://linkedin.com/feed/update/urn:li:share:45/');
+  await reviewed.check();
+  await add.click();
+  await expect(draft.getByRole('listitem')).toHaveCount(2);
+  await draft.getByRole('button', { name: /Remove .*45$/ }).click();
+  await open.click();
+  await open.click();
+  await expect(draft.getByRole('listitem')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const pending = page.waitForEvent('download');
+  await save.click();
+  const downloaded = await pending;
+  expect(downloaded.suggestedFilename()).toBe('linkedin.json');
+  expect(JSON.parse(await readFile(await downloaded.path(), 'utf8'))).toEqual([
+    { visibility: 'PUBLIC', kind: 'promotion', date: '2026-03-05', url, comments: 0 },
+  ]);
+  await expect(page).toHaveURL(before);
+  expect(requests).toEqual([]);
+  await draft.getByRole('button', { name: /Remove / }).click();
+  await expect(project).toBeEnabled();
+  await expect(save).toBeHidden();
+});

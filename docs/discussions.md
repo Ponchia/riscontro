@@ -65,8 +65,22 @@ of zero mentions. Keep using the source directly when search access is limited.
 
 ## Track LinkedIn posts
 
-Use the source checkout. Start with a post you can verify is public. Save
-a private JSON array like this synthetic example as `linkedin.json`. Use
+Use the source checkout. Start with a post you can verify is public.
+
+1. In the private dashboard, open **Discussions** and expand **Prepare
+   LinkedIn posts for import**. Choose one project and resource.
+2. Paste a public post link, enter the original UTC publication day,
+   select the type and confirm visibility. Choose **Add to draft**.
+   Repeat for up to 100 posts within your configured row limit.
+3. Choose **Download LinkedIn JSON** before filtering, refreshing or
+   leaving the inbox. The draft stays in this view. The dashboard reads
+   your catalog once on opening and never sends the links to a server.
+4. Move `linkedin.json` into the ignored `.pulse/` directory and preview
+   with the command shown. Check the database path, especially for a
+   custom installation. The draft contains no project or resource IDs.
+   Import on the matching SQLite installation with the CLI.
+
+You can also write a private JSON array like this example as `linkedin.json`. Use
 the original publication date in UTC. Mark your own campaign or another
 promotional post as `promotion`. For other relevant posts use `mention`.
 Comments and reactions are optional. Omit unknown counts.

@@ -1,27 +1,16 @@
 import { PulseError, invariant } from '../errors.js';
 import { dateInZone, day } from '../time.js';
 import { array, number, object, text } from '../validation.js';
+import { feed, publicPostLink } from '../../web/linkedin-link.js';
 
-const feed = 'https://www.linkedin.com/feed/update/';
 const organization = /^urn:li:organization:[1-9]\d{0,19}$/;
 const postId = /^urn:li:(?:share|ugcPost):[1-9]\d{0,19}$/;
 type Selector = { account?: string; tag?: string };
 
 function reviewedLink(value: unknown) {
-  const link = text(value, 'LinkedIn link', 2048);
-  // Only keep the platform identifier. Slugs can contain names and post text.
-  const path = link.split(/[?#]/, 1)[0]!;
-  const update =
-    /^https:\/\/(?:www\.)?linkedin\.com\/feed\/update\/(urn:li:(?:activity|share|ugcPost):[1-9]\d{0,19})\/?$/.exec(
-      path,
-    );
-  if (update) return feed + update[1] + '/';
-  const slug =
-    /^https:\/\/(?:www\.)?linkedin\.com\/posts\/[A-Za-z0-9_%.-]+-activity-([1-9]\d{0,19})-[A-Za-z0-9_-]+\/?$/.exec(
-      path,
-    );
-  invariant(slug, 'Use a LinkedIn feed update or public activity post link.');
-  return feed + 'urn:li:activity:' + slug[1] + '/';
+  const link = publicPostLink(value);
+  invariant(link, 'Use a LinkedIn feed update or public activity post link.');
+  return link;
 }
 
 function reviewed(row: Record<string, unknown>, now: Date) {

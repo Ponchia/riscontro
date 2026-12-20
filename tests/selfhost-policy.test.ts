@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { isBuiltin } from 'node:module';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseConfig, resourceIdentity } from '../src/config.js';
 import { collect } from '../src/collectors/index.js';
@@ -935,12 +935,17 @@ test('Worker and library graphs contain no Node module and cannot reach the pinn
         /(?:^|\n)\s*(?:import|export)\s+(?!type\s)[^;'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]|import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
       for (const match of text.matchAll(pattern)) {
         const specifier = (match[1] ?? match[2] ?? match[3])!;
-        if (specifier.startsWith('.'))
-          queue.push(resolve(dirname(file), specifier.replace(/\.js$/, '.ts')));
-        else external.add(specifier);
+        if (specifier.startsWith('.')) {
+          // src is compiled from TypeScript. Shared web modules ship as plain JS.
+          const target = resolve(dirname(file), specifier);
+          queue.push(target.startsWith(source + sep) ? target.replace(/\.js$/, '.ts') : target);
+        } else external.add(specifier);
       }
     }
-    return { files: [...files].map((file) => file.slice(source.length + 1)), external };
+    return {
+      files: [...files].map((file) => relative(source, file).split(sep).join('/')),
+      external,
+    };
   }
   for (const entry of ['worker.ts', 'index.ts']) {
     const { files, external } = await graph(entry);
@@ -954,6 +959,7 @@ test('Worker and library graphs contain no Node module and cannot reach the pinn
   }
   // The walker does see the transport from the one entry point that owns it.
   const cli = await graph('cli.ts');
+  assert.ok(cli.files.includes('../web/linkedin-link.js'));
   assert.ok(cli.files.includes('selfhost/node-transport.ts'));
   assert.ok(cli.external.has('node:tls'));
   // Neutral policy code performs no I/O of its own.
