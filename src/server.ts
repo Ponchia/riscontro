@@ -85,11 +85,13 @@ const allowed = new Set([
   '/style.css',
   '/app.js',
   '/release-review.js',
+  '/linkedin-link.js',
+  '/linkedin-draft.js',
   '/favicon.svg',
 ]);
 export async function asset(path: string) {
   if (!allowed.has(path)) return new Response('Not found', { status: 404 });
-  // Seven static files only. Do not retain private HTTP responses or rows.
+  // Only cache allowlisted static assets. Do not retain private HTTP responses or rows.
   let content = files.get(path);
   if (!content) {
     content = await readFile(fileURLToPath(new URL('../web' + path, import.meta.url)));

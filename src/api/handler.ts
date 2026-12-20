@@ -171,6 +171,8 @@ const ASSETS = new Set([
   '/index.html',
   '/app.js',
   '/release-review.js',
+  '/linkedin-link.js',
+  '/linkedin-draft.js',
   '/style.css',
   '/login',
   '/login.html',

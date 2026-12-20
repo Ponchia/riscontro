@@ -515,7 +515,29 @@ function renderInbox(data) {
     });
     tabs.append(tab);
   }
-  content.append(controls, tabs);
+  const draft = el('details', { class: 'inbox-list linkedin-draft' }, [
+    el('summary', { text: 'Prepare LinkedIn posts for import' }),
+  ]);
+  const body = el('div');
+  draft.append(body);
+  let started = false;
+  draft.addEventListener('toggle', async () => {
+    if (!draft.open || started) return;
+    started = true;
+    body.textContent = 'Loading project resources…';
+    try {
+      const [{ linkedinDraft }, catalog] = await Promise.all([
+        import('./linkedin-draft.js'),
+        api('/projects'),
+      ]);
+      if (draft.isConnected)
+        body.replaceChildren(linkedinDraft(el, download, catalog, selection.project));
+    } catch {
+      started = false;
+      body.textContent = 'Could not load the draft. Close and reopen to retry.';
+    }
+  });
+  content.append(controls, tabs, draft);
   const start = (selection.page - 1) * pageSize;
   const panel = el('section', { class: 'inbox-list', 'aria-label': 'Matching posts' });
   const range = items.length

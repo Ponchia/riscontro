@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Prepare public LinkedIn posts in the private discussion inbox. Download
+  cleaned links and optional counts, then preview the import with the CLI.
+
 - Add `--changes` to an online watchlist check to see a private shortlist
   of new posts and changing conversations. Use project-specific `ignore`
   IDs to keep unwanted matches out of future updates.
