@@ -12,7 +12,7 @@ import { sync, type SyncResult } from './sync.js';
 import { collectHistory } from './history.js';
 import { collectReconciliation } from './reconcile.js';
 import { scheduleOptions } from './worker-schedule.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import type { Secrets } from './auth.js';
 import { workerAccess, type AccessEnvironment } from './api/access.js';
 export interface WorkerEnv
@@ -80,7 +80,7 @@ async function context(env: WorkerEnv) {
         },
       ]);
       if (versions?.[0]?.value !== '1' || inspections?.length !== 2)
-        throw new PulseError(
+        throw new RiscontroError(
           'SCHEMA',
           'Apply supported database migrations before enabling the Free profile.',
         );
@@ -109,10 +109,16 @@ export default {
           // Agent reads use the authoritative catalog without migrating or registering it.
           const store = new Store(new D1Driver(env.DB));
           if ((await store.getSetting('schema_version')) !== '1')
-            throw new PulseError('SCHEMA', 'Apply supported database migrations before using MCP.');
+            throw new RiscontroError(
+              'SCHEMA',
+              'Apply supported database migrations before using MCP.',
+            );
           const config = await store.getConfig();
           if (!config)
-            throw new PulseError('CONFIG', 'Register the operator configuration before using MCP.');
+            throw new RiscontroError(
+              'CONFIG',
+              'Register the operator configuration before using MCP.',
+            );
           return { store, config };
         },
         loadData: async () => {
@@ -157,7 +163,7 @@ export default {
       env.PULSE_RECONCILE_CRON !== undefined &&
       (!env.PULSE_RECONCILE_CRON.trim() || env.PULSE_RECONCILE_CRON === env.PULSE_HISTORY_CRON)
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Reconciliation requires a nonempty cron distinct from history.',
       );
@@ -223,7 +229,11 @@ export default {
       // sync records per-job failures instead of throwing, so propagate the outcome
       // after independent jobs have finished. Cron must not report a false success.
       if (results.some((result) => result.status === 'failed'))
-        throw new PulseError('UNAVAILABLE', 'One or more scheduled collection jobs failed.', true);
+        throw new RiscontroError(
+          'UNAVAILABLE',
+          'One or more scheduled collection jobs failed.',
+          true,
+        );
     } catch (error) {
       console.error(JSON.stringify({ event: 'collection_failed', ...safeError(error) }));
       throw error;

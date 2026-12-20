@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { link, lstat, mkdir, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { markdownReview, type OwnerReview } from './review.js';
 
 async function matches(path: string, expected: Buffer) {
@@ -61,7 +61,7 @@ export async function archiveDigest(
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         if (await matches(path, content)) return { filename, status: 'Unchanged' } as const;
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'A different or unsafe digest already exists. Inspect it or choose another archive directory.',
         );
@@ -70,8 +70,8 @@ export async function archiveDigest(
       await unlink(staging);
     }
   } catch (error) {
-    if (error instanceof PulseError) throw error;
-    throw new PulseError(
+    if (error instanceof RiscontroError) throw error;
+    throw new RiscontroError(
       'UNAVAILABLE',
       'Check the private archive directory, free space and hard-link support. Existing reports are preserved.',
     );

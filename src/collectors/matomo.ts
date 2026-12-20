@@ -1,6 +1,6 @@
 import type { Resource } from '../config.js';
 import type { Collected, Observation } from '../model.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { days } from '../time.js';
 import { array, coalesceCounts, number, object, safePath, safeUrl, text } from '../validation.js';
 import { collected, entry, type CollectContext } from './context.js';
@@ -23,7 +23,7 @@ export async function collectMatomo(
     events: ['Events.getAction'],
   };
   if (!r.groups.includes(group as Matomo['groups'][number]) || !methods[group])
-    throw new PulseError('CONFIG', 'Unknown or disabled Matomo collection group.');
+    throw new RiscontroError('CONFIG', 'Unknown or disabled Matomo collection group.');
   const connection = ctx.config.connections.find((c) => c.id === r.connection);
   const limit = Math.min(ctx.config.settings.maxRows + 1, 10000);
   const observations: Observation[] = [];
@@ -55,7 +55,7 @@ export async function collectMatomo(
         !Array.isArray(response) &&
         (response as Record<string, unknown>).result === 'error'
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'SCHEMA',
           'Matomo refused the fixed aggregate query. No upstream error retained.',
         );
@@ -76,7 +76,7 @@ export async function collectMatomo(
       const rows = array(response, 'Matomo aggregate rows');
       rowCount += rows.length;
       if (rows.length >= limit || rowCount > ctx.config.settings.maxRows)
-        throw new PulseError(
+        throw new RiscontroError(
           'ROW_LIMIT',
           'Matomo aggregate rows may be truncated; narrow the collection window.',
         );

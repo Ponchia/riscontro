@@ -1,6 +1,6 @@
 import type { Resource } from '../config.js';
 import { canonicalDimensions, type Collected, type Observation } from '../model.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { contains, dateInZone, day } from '../time.js';
 import { array, number, object, safePath, safeUrl, text } from '../validation.js';
 import { collected, entry, token, type CollectContext } from './context.js';
@@ -62,7 +62,7 @@ export async function collectBing(r: Bing, group: string, ctx: CollectContext): 
     (group === 'queries' && !r.collectQueries) ||
     (group === 'crawl' && !r.collectCrawlStats)
   )
-    throw new PulseError('CONFIG', 'Unknown or disabled Bing collection group.');
+    throw new RiscontroError('CONFIG', 'Unknown or disabled Bing collection group.');
   const connection = ctx.config.connections.find((c) => c.id === r.connection);
   const credential = await token(r, ctx);
   const params = new URLSearchParams({ siteUrl: r.siteUrl });
@@ -85,13 +85,13 @@ export async function collectBing(r: Bing, group: string, ctx: CollectContext): 
     ),
   );
   if (response.ErrorCode !== undefined || response.ErrorMessage !== undefined)
-    throw new PulseError(
+    throw new RiscontroError(
       'SCHEMA',
       'Bing refused the fixed statistics query. No upstream error retained.',
     );
   const rows = array(response.d, 'Bing statistics');
   if (rows.length > ctx.config.settings.maxRows)
-    throw new PulseError('ROW_LIMIT', 'Bing statistics exceed the configured row budget.');
+    throw new RiscontroError('ROW_LIMIT', 'Bing statistics exceed the configured row budget.');
   if (group === 'crawl') return crawlStatistics(rows, r, ctx);
   const observations: Observation[] = [];
   const records = new Map<

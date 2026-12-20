@@ -6,7 +6,7 @@ import {
   type Budget,
 } from './collection-budget.js';
 import { dueJobs } from './due-schedule.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import type { Fetcher } from './http.js';
 import { openInstallation } from './installation.js';
 import { jobs, refreshWindow, sync } from './sync.js';
@@ -30,7 +30,7 @@ async function nextJob(dir: string, id: string, budget: Budget, now: Date, pool?
   const { config, store } = await openInstallation(dir);
   const policy = budget.policy;
   try {
-    if (config.demo) throw new PulseError('CONFIG', 'Use a separate non-demo installation.');
+    if (config.demo) throw new RiscontroError('CONFIG', 'Use a separate non-demo installation.');
     const eligible = jobs(config).filter(
       ({ resource, group }) =>
         Object.hasOwn(policy.providers, resource.provider) &&
@@ -43,7 +43,7 @@ async function nextJob(dir: string, id: string, budget: Budget, now: Date, pool?
       if (
         eligible.some(({ resource, group }) => heads.unresolved.includes(resource.id + ':' + group))
       )
-        throw new PulseError('CONFLICT', 'Unresolved regular run history.');
+        throw new RiscontroError('CONFLICT', 'Unresolved regular run history.');
       const selected = new Set(eligible.map(({ resource, group }) => resource.id + ':' + group));
       return heads.latest.some(
         (run) => selected.has(run.resourceId + ':' + run.group) && run.status !== 'success',
@@ -117,7 +117,7 @@ export async function collectBatch(
         const writer = await openInstallation(dir, 'collect');
         try {
           if (JSON.stringify(config) !== JSON.stringify(writer.config))
-            throw new PulseError('CONFLICT', 'Installation changed during planning.');
+            throw new RiscontroError('CONFLICT', 'Installation changed during planning.');
           const [result] = await sync(
             config,
             writer.store,
@@ -138,7 +138,10 @@ export async function collectBatch(
               fetcher: options.fetcher,
               beforeRequest: () => {
                 if (reads?.replaying)
-                  throw new PulseError('CONFLICT', 'A replay cannot dispatch a provider request.');
+                  throw new RiscontroError(
+                    'CONFLICT',
+                    'A replay cannot dispatch a provider request.',
+                  );
                 budgetFailure = true;
                 budget.charge(index, provider);
                 budgetFailure = false;
@@ -146,7 +149,8 @@ export async function collectBatch(
               },
             },
           );
-          if (budgetFailure) throw new PulseError('CONFLICT', 'Unable to charge collection quota.');
+          if (budgetFailure)
+            throw new RiscontroError('CONFLICT', 'Unable to charge collection quota.');
           if (result?.status === 'success' && key && reads) pool?.publish(key, reads);
           if (result?.code === 'RATE_LIMIT') {
             budgetFailure = true;
@@ -166,7 +170,7 @@ export async function collectBatch(
         }
       } catch (error) {
         if (budgetFailure)
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFLICT',
             'Collection ledger unavailable or day changed. Check state before retrying.',
           );

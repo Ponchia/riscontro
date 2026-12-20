@@ -1,10 +1,10 @@
 import {
   MCP_INSTRUCTIONS,
   MCP_REQUEST_BYTES,
-  listPulseMcpTools,
-  pulseMcpTools,
-  type PulseMcpOptions,
-  type PulseMcpSource,
+  listRiscontroMcpTools,
+  riscontroMcpTools,
+  type RiscontroMcpOptions,
+  type RiscontroMcpSource,
 } from './tools.js';
 
 export const MCP_HTTP_PROTOCOL_VERSION = '2025-11-25';
@@ -133,10 +133,10 @@ function onlyKeys(params: Record<string, unknown>, keys: string[]): boolean {
  * The caller MUST authenticate the installation owner before every request.
  * No SDK runtime, sessions, provider refreshes, or server-initiated messages.
  */
-export async function handlePulseMcp(
+export async function handleRiscontroMcp(
   request: Request,
-  source: PulseMcpSource,
-  options: PulseMcpOptions = {},
+  source: RiscontroMcpSource,
+  options: RiscontroMcpOptions = {},
 ): Promise<Response> {
   const origin = request.headers.get('Origin');
   if (origin !== null && origin !== new URL(request.url).origin)
@@ -196,7 +196,7 @@ export async function handlePulseMcp(
     case 'tools/list':
       if (!onlyKeys(params, ['_meta']))
         return rpcError(id, -32602, 'Tool discovery does not accept a cursor or other parameters.');
-      return rpcResult(id, { tools: listPulseMcpTools() });
+      return rpcResult(id, { tools: listRiscontroMcpTools() });
     case 'tools/call': {
       if (
         !onlyKeys(params, ['name', 'arguments', '_meta']) ||
@@ -206,7 +206,7 @@ export async function handlePulseMcp(
         (params.arguments !== undefined && !object(params.arguments))
       )
         return rpcError(id, -32602, 'Invalid tool call parameters.');
-      const entry = pulseMcpTools.find((candidate) => candidate.name === params.name);
+      const entry = riscontroMcpTools.find((candidate) => candidate.name === params.name);
       if (!entry) return rpcError(id, -32602, 'Unknown tool.');
       return rpcResult(id, await entry.call(source, params.arguments ?? {}));
     }

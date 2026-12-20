@@ -4,7 +4,7 @@ import { connectionStatus } from './selfhost/client.js';
 import { collect, groups, probeCloudflare } from './collectors/index.js';
 import { isPublicRegistry, isCurrentOnly } from './collectors/context.js';
 import type { Config, Provider, Resource } from './config.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import { HttpClient, type Fetcher } from './http.js';
 import type { Run } from './model.js';
 import { Store } from './storage/store.js';
@@ -108,7 +108,7 @@ export async function sync(
   options: SyncOptions = {},
 ): Promise<SyncResult[]> {
   if (config.demo)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Demo data cannot be synchronized against live providers. Use a separate live database.',
     );
@@ -123,20 +123,20 @@ export async function sync(
     options.maxJobs !== undefined &&
     (!Number.isSafeInteger(options.maxJobs) || options.maxJobs < 1 || options.maxJobs > 1000)
   )
-    throw new PulseError('CONFIG', 'Job bound must be between 1 and 1000.');
+    throw new RiscontroError('CONFIG', 'Job bound must be between 1 and 1000.');
   if (options.window) range(options.window.from, options.window.to);
   for (const bound of [options.maximumRequests, options.maximumBytes, options.maximumRows])
     if (bound !== undefined && (!Number.isSafeInteger(bound) || bound < 1))
-      throw new PulseError('CONFIG', 'Collection budgets must be positive integers.');
+      throw new RiscontroError('CONFIG', 'Collection budgets must be positive integers.');
   if (options.retryRateLimits !== undefined && typeof options.retryRateLimits !== 'boolean')
-    throw new PulseError('CONFIG', 'Invalid rate-limit retry policy.');
+    throw new RiscontroError('CONFIG', 'Invalid rate-limit retry policy.');
   if (options.dueOnly && (options.rotate || options.window))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Due-time scheduling cannot combine with rotation or an explicit collection window.',
     );
   if (options.incrementalNpm && !options.dueOnly)
-    throw new PulseError('CONFIG', 'Incremental npm collection requires due-time scheduling.');
+    throw new RiscontroError('CONFIG', 'Incremental npm collection requires due-time scheduling.');
   await store.register(config, now);
   if (!selected.length) return [];
   const results: SyncResult[] = [];
@@ -236,12 +236,15 @@ export async function sync(
               (row) => row.metric === 'npm.downloads' && !returned.has(row.to),
             ))
         )
-          throw new PulseError('UNAVAILABLE', 'Incomplete npm refresh would lose prior evidence.');
+          throw new RiscontroError(
+            'UNAVAILABLE',
+            'Incomplete npm refresh would lose prior evidence.',
+          );
       }
       // Provider row counts may expand into several observations. The Free
       // profile bounds the normalized output, not only the upstream row count.
       if (options.maximumRows !== undefined && data.observations.length > options.maximumRows)
-        throw new PulseError(
+        throw new RiscontroError(
           'ROW_LIMIT',
           'Normalized observation budget exceeded; no data published.',
         );
@@ -272,7 +275,7 @@ export async function sync(
       // Only the opt-in due-time mode records a provider wait; rotation and
       // history backfills keep their exact previous writes.
       const wait =
-        options.dueOnly && error instanceof PulseError && error.code === 'RATE_LIMIT'
+        options.dueOnly && error instanceof RiscontroError && error.code === 'RATE_LIMIT'
           ? error.retryAfterSeconds
           : undefined;
       const notBefore =
@@ -487,7 +490,7 @@ export const MAX_PROBE_DAYS = 7;
 
 export async function probe(config: Config, secrets: Secrets, options: SyncOptions = {}) {
   const now = options.now ?? new Date();
-  if (!Number.isFinite(now.getTime())) throw new PulseError('CONFIG', 'Invalid probe clock.');
+  if (!Number.isFinite(now.getTime())) throw new RiscontroError('CONFIG', 'Invalid probe clock.');
   // Explicit probes must stay small and cannot silently become yesterday's check.
   // Validate before selecting sources or constructing a credential-bearing client.
   const requestedWindow =
@@ -497,7 +500,7 @@ export async function probe(config: Config, secrets: Secrets, options: SyncOptio
   const selected = selectCollectionJobs(config, options);
   const maximum = options.maxJobs ?? 64;
   if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 1000)
-    throw new PulseError('CONFIG', 'Probe job budget must be between 1 and 1000.');
+    throw new RiscontroError('CONFIG', 'Probe job budget must be between 1 and 1000.');
   const results = [];
   const capabilities = new Map<string, unknown>();
   for (const { resource, group } of selected.slice(0, maximum)) {

@@ -15,7 +15,7 @@ import {
   type StoredObservation,
   type Quality,
 } from './model.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { days, previous, range, daysBetween, sourceTimezone, type DateRange } from './time.js';
 import { Store } from './storage/store.js';
 import { websiteAuthorities, type WebsiteAuthority } from './website-authority.js';
@@ -360,7 +360,7 @@ export async function projectReport(
 ): Promise<ProjectReport> {
   range(window.from, window.to);
   const project = config.projects.find((x) => x.id === projectId);
-  if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
+  if (!project) throw new RiscontroError('NOT_FOUND', 'Project was not found.');
   const prior = previous(window),
     cards: MetricCard[] = [],
     breakdowns: ProjectReport['breakdowns'] = [],

@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import { groups, isCurrentOnly } from './collectors/context.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { day, addDays } from './time.js';
 import {
   PRIVATE_ADMISSION_SETTING,
@@ -365,7 +365,7 @@ function scopesOverlap(a: Binding, b: Binding): boolean {
 export function parseConfig(input: unknown): Config {
   const result = configSchema.safeParse(input);
   if (!result.success)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Invalid project configuration: ' +
         result.error.issues
@@ -376,29 +376,29 @@ export function parseConfig(input: unknown): Config {
   const c = result.data;
   for (const conn of c.connections) {
     if (['plausible', 'umami', 'matomo'].includes(conn.provider) && !conn.tokenEnv)
-      throw new PulseError(
+      throw new RiscontroError(
         'AUTH',
         'Website provider credentials require a token environment variable.',
       );
     if (conn.apiKeyEnv && conn.provider !== 'bing')
-      throw new PulseError('CONFIG', 'API-key authentication is only supported for Bing.');
+      throw new RiscontroError('CONFIG', 'API-key authentication is only supported for Bing.');
     if (
       conn.apiKeyEnv &&
       (conn.tokenEnv || conn.clientIdEnv || conn.clientSecretEnv || conn.refreshTokenEnv)
     )
-      throw new PulseError('CONFIG', 'Choose one Bing API-key or OAuth authentication method.');
+      throw new RiscontroError('CONFIG', 'Choose one Bing API-key or OAuth authentication method.');
     if (conn.provider === 'matomo' && !conn.selfHosted)
-      throw new PulseError('CONFIG', 'Matomo requires an explicitly pinned instance.');
+      throw new RiscontroError('CONFIG', 'Matomo requires an explicitly pinned instance.');
     if (conn.serviceAccountJsonEnv && conn.provider !== 'gsc')
-      throw new PulseError('CONFIG', 'Service-account JSON authentication requires GSC.');
+      throw new RiscontroError('CONFIG', 'Service-account JSON authentication requires GSC.');
     if (conn.selfHosted) {
       if (!['plausible', 'umami', 'matomo'].includes(conn.provider))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Only audience-provider connections may declare a self-hosted instance.',
         );
       if (!isInstanceHostname(conn.selfHosted.hostname) || !isInstancePort(conn.selfHosted.port))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Self-hosted instance needs an exact lower-case hostname and port 443 or an unprivileged port.',
         );
@@ -406,7 +406,7 @@ export function parseConfig(input: unknown): Config {
         conn.selfHosted.addressEnv === conn.tokenEnv ||
         conn.selfHosted.addressEnv === PRIVATE_ADMISSION_SETTING
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'The pinned address needs its own deployment setting, separate from the credential.',
         );
@@ -415,7 +415,7 @@ export function parseConfig(input: unknown): Config {
       conn.serviceAccountJsonEnv &&
       (conn.clientIdEnv || conn.clientSecretEnv || conn.refreshTokenEnv)
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Choose service-account JSON or refresh OAuth for a GSC connection.',
       );
@@ -423,7 +423,7 @@ export function parseConfig(input: unknown): Config {
   for (const list of [c.connections, c.resources, c.projects]) {
     const ids = list.map((x) => x.id);
     if (new Set(ids).size !== ids.length)
-      throw new PulseError('CONFIG', 'Duplicate identifier in configuration.');
+      throw new RiscontroError('CONFIG', 'Duplicate identifier in configuration.');
   }
   // One label names one installation; one installation carries one label.
   const instances = c.connections.flatMap((x) => (x.selfHosted ? [x.selfHosted] : []));
@@ -432,39 +432,42 @@ export function parseConfig(input: unknown): Config {
       const sameLabel = one.instance === other.instance,
         sameOrigin = one.hostname === other.hostname && one.port === other.port;
       if (sameLabel !== sameOrigin || (sameLabel && one.addressEnv !== other.addressEnv))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'A self-hosted instance label must map to exactly one hostname, port and address setting.',
         );
     }
   for (const r of c.resources) {
     if (r.provider === 'github' && r.helmChart && !r.groups.includes('releases'))
-      throw new PulseError('CONFIG', 'A Helm chart requires GitHub release assets.');
+      throw new RiscontroError('CONFIG', 'A Helm chart requires GitHub release assets.');
     if (r.provider === 'pypi' && (r.refreshHoursByGroup?.downloads ?? 24) < 24)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'PyPI Stats updates daily. Use at least 24 hours between scheduled reads.',
       );
     if (r.provider === 'gsc' && r.searchScope === 'generativeAi') {
       if (!['web', 'discover'].includes(r.searchType))
-        throw new PulseError('CONFIG', 'Generative AI scope requires web or discover search.');
+        throw new RiscontroError('CONFIG', 'Generative AI scope requires web or discover search.');
       if (r.collectQueries)
-        throw new PulseError('CONFIG', 'Generative AI scope does not support query collection.');
+        throw new RiscontroError(
+          'CONFIG',
+          'Generative AI scope does not support query collection.',
+        );
     }
     if (['npm', 'artifacthub', 'pypi', 'dockerhub'].includes(r.provider) && r.connection)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Public package sources must not receive private credentials.',
       );
     if (['plausible', 'umami', 'matomo', 'bing'].includes(r.provider) && !r.connection)
-      throw new PulseError(
+      throw new RiscontroError(
         'AUTH',
         'Website analytics sources require a selected token connection.',
       );
     if (r.connection) {
       const conn = c.connections.find((x) => x.id === r.connection);
       if (!conn || conn.provider !== (r.provider === 'sense6' ? 'cloudflare' : r.provider))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Resource connection is absent or belongs to another provider.',
         );
@@ -474,7 +477,7 @@ export function parseConfig(input: unknown): Config {
         (r.provider === 'plausible' || r.provider === 'umami' || r.provider === 'matomo') &&
         r.instance !== conn.selfHosted?.instance
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'A website source and its connection must name the same self-hosted instance, or neither.',
         );
@@ -483,7 +486,7 @@ export function parseConfig(input: unknown): Config {
       r.provider === 'gsc' &&
       Object.keys(r.reconcileDaysByGroup ?? {}).some((name) => !groups(r).includes(name))
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Reconciliation horizons must name collected Search Console groups.',
       );
@@ -492,7 +495,7 @@ export function parseConfig(input: unknown): Config {
       (new Set(r.eventNames).size !== r.eventNames.length ||
         (r.groups.includes('events') && !r.eventNames.length))
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Matomo event reporting requires a distinct explicit event-name allowlist.',
       );
@@ -501,7 +504,7 @@ export function parseConfig(input: unknown): Config {
       r.pathPrefix &&
       r.pagePaths.some((path) => !pathMatches(path, r.pathPrefix!))
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Matomo public paths must remain inside the declared site path boundary.',
       );
@@ -510,15 +513,15 @@ export function parseConfig(input: unknown): Config {
       (new Set(r.pagePaths).size !== r.pagePaths.length ||
         (r.groups.includes('pages') && !r.pagePaths.length))
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Matomo page reports require a distinct public-page path allowlist.',
       );
     if ('groups' in r && new Set(r.groups).size !== r.groups.length)
-      throw new PulseError('CONFIG', 'Duplicate collection group.');
+      throw new RiscontroError('CONFIG', 'Duplicate collection group.');
     // A misspelt or uncollected group would otherwise be silently ignored.
     if (Object.keys(r.refreshHoursByGroup ?? {}).some((name) => !groups(r).includes(name)))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Per-group refresh intervals must name groups this resource collects.',
       );
@@ -527,7 +530,7 @@ export function parseConfig(input: unknown): Config {
         (name) => !groups(r).includes(name) || isCurrentOnly(r, name),
       )
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Per-group lookback days must name a collected daily dataset.',
       );
@@ -535,7 +538,7 @@ export function parseConfig(input: unknown): Config {
   const bindings: { project: string; b: Binding }[] = [];
   for (const p of c.projects) {
     if (!p.resources.length && !p.websites?.length)
-      throw new PulseError('CONFIG', 'A project requires a source or a registered website.');
+      throw new RiscontroError('CONFIG', 'A project requires a source or a registered website.');
     const siteIds = new Set<string>();
     const siteHostnames = new Set<string>();
     const assignedSources = new Set<string>();
@@ -544,19 +547,19 @@ export function parseConfig(input: unknown): Config {
         siteIds.has(website.id) ||
         siteHostnames.has(website.hostname + (website.pathPrefix ?? ''))
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Website IDs and hostnames must be distinct within each project.',
         );
       siteIds.add(website.id);
       siteHostnames.add(website.hostname + (website.pathPrefix ?? ''));
       if (!website.sources.length && !website.registration)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'An uninstrumented website requires an explicit registration.',
         );
       if (website.pathPrefix && website.pageviewsAuthority?.length)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'A path-scoped website cannot declare whole-site authority.',
         );
@@ -564,12 +567,12 @@ export function parseConfig(input: unknown): Config {
         const registration = website.registration;
         for (const party of [registration.owner, registration.controller])
           if (party.status === 'confirmed' && !party.label)
-            throw new PulseError(
+            throw new RiscontroError(
               'CONFIG',
               'Confirmed website responsibility requires a named party.',
             );
         if (registration.publication === 'redirect' && !registration.redirectTo)
-          throw new PulseError('CONFIG', 'A redirect registration requires its target URL.');
+          throw new RiscontroError('CONFIG', 'A redirect registration requires its target URL.');
         for (const [provider, declaration] of [
           ['gsc', registration.google],
           ['bing', registration.bing],
@@ -598,14 +601,14 @@ export function parseConfig(input: unknown): Config {
                   throw new Error();
               }
             } catch {
-              throw new PulseError(
+              throw new RiscontroError(
                 'CONFIG',
                 'Declared search property must cover its website without URL credentials or query data.',
               );
             }
           }
           if (declaration.status === 'connected' && !declaration.resource)
-            throw new PulseError(
+            throw new RiscontroError(
               'CONFIG',
               'A connected search declaration requires its bound resource.',
             );
@@ -616,13 +619,13 @@ export function parseConfig(input: unknown): Config {
               linked.provider !== provider ||
               !p.resources.some((b) => b.resource === linked.id)
             )
-              throw new PulseError(
+              throw new RiscontroError(
                 'CONFIG',
                 'Search declarations must name a matching project-bound source.',
               );
             if (linked.provider === 'gsc' || linked.provider === 'bing') {
               if (declaration.property && declaration.property !== linked.siteUrl)
-                throw new PulseError(
+                throw new RiscontroError(
                   'CONFIG',
                   'Search declaration and resource property identities disagree.',
                 );
@@ -632,15 +635,18 @@ export function parseConfig(input: unknown): Config {
               const url = domain ? undefined : new URL(linked.siteUrl);
               const host = domain ?? url!.hostname;
               if (website.hostname !== host && !(domain && website.hostname.endsWith('.' + domain)))
-                throw new PulseError(
+                throw new RiscontroError(
                   'CONFIG',
                   'Search property does not cover the declared website hostname.',
                 );
               const relevant = p.resources.filter((b) => b.resource === linked.id);
               if (relevant.some((b) => b.scope?.hostname && b.scope?.hostname !== website.hostname))
-                throw new PulseError('CONFIG', 'Search binding and website hostname differ.');
+                throw new RiscontroError('CONFIG', 'Search binding and website hostname differ.');
               if (website.pathPrefix && url && !pathMatches(website.pathPrefix, url.pathname))
-                throw new PulseError('CONFIG', 'Search property does not cover the website path.');
+                throw new RiscontroError(
+                  'CONFIG',
+                  'Search property does not cover the website path.',
+                );
               if (
                 website.pathPrefix &&
                 (domain || url!.pathname === '/') &&
@@ -650,7 +656,7 @@ export function parseConfig(input: unknown): Config {
                     b.scope?.hostname !== website.hostname,
                 )
               )
-                throw new PulseError(
+                throw new RiscontroError(
                   'CONFIG',
                   'Shared-host search properties require an exact website path binding.',
                 );
@@ -661,21 +667,21 @@ export function parseConfig(input: unknown): Config {
           registration.audience.resource &&
           !website.sources.includes(registration.audience.resource)
         )
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Audience registration must name a declared website source.',
           );
         if (registration.audience.status === 'connected' && !website.sources.length)
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Connected audience measurement requires a configured source.',
           );
       }
       if (new Set(website.sources).size !== website.sources.length)
-        throw new PulseError('CONFIG', 'Duplicate source within a website declaration.');
+        throw new RiscontroError('CONFIG', 'Duplicate source within a website declaration.');
       for (const id of website.sources) {
         if (assignedSources.has(id))
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'A website analytics resource cannot claim multiple website identities.',
           );
@@ -685,17 +691,23 @@ export function parseConfig(input: unknown): Config {
           !resource ||
           !['cloudflare', 'plausible', 'umami', 'matomo'].includes(resource.provider)
         )
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Website source must be a configured website analytics provider.',
           );
         const matching = p.resources.filter((b) => b.resource === id);
         if (!matching.length)
-          throw new PulseError('CONFIG', 'Website sources must be bound to their parent project.');
+          throw new RiscontroError(
+            'CONFIG',
+            'Website sources must be bound to their parent project.',
+          );
         if (matching.some((b) => b.scope?.pathPrefix) && !website.pathPrefix)
-          throw new PulseError('CONFIG', 'Whole-site authority cannot use a path-scoped source.');
+          throw new RiscontroError(
+            'CONFIG',
+            'Whole-site authority cannot use a path-scoped source.',
+          );
         if (matching.some((b) => b.scope?.hostname && b.scope?.hostname !== website.hostname))
-          throw new PulseError('CONFIG', 'Website source binding has a different hostname.');
+          throw new RiscontroError('CONFIG', 'Website source binding has a different hostname.');
         if (
           website.pathPrefix &&
           matching.some(
@@ -703,7 +715,7 @@ export function parseConfig(input: unknown): Config {
               b.scope?.pathPrefix !== website.pathPrefix || b.scope?.hostname !== website.hostname,
           )
         )
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Path website sources require the same exact host/path binding.',
           );
@@ -713,11 +725,11 @@ export function parseConfig(input: unknown): Config {
           (!website.pathPrefix ||
             stripTrailingSlashes(resource.pathPrefix) !== stripTrailingSlashes(website.pathPrefix))
         )
-          throw new PulseError('CONFIG', 'Matomo source and website path identities disagree.');
+          throw new RiscontroError('CONFIG', 'Matomo source and website path identities disagree.');
         if (resource.provider === 'matomo' && resource.hostname !== website.hostname)
-          throw new PulseError('CONFIG', 'Matomo source has a different measured hostname.');
+          throw new RiscontroError('CONFIG', 'Matomo source has a different measured hostname.');
         if (resource.provider === 'plausible' && resource.siteId !== website.hostname)
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Plausible site domain does not match the declared website identity.',
           );
@@ -726,12 +738,12 @@ export function parseConfig(input: unknown): Config {
           // than whole-site totals; it cannot establish an authoritative site
           // total even when the hostname happens to match.
           if (resource.hostname !== website.hostname || matching.some((b) => b.scope))
-            throw new PulseError(
+            throw new RiscontroError(
               'CONFIG',
               'Cloudflare whole-site authority requires a pinned hostname and an unscoped binding.',
             );
           if (!resource.groups.includes('totals'))
-            throw new PulseError(
+            throw new RiscontroError(
               'CONFIG',
               'Website authority requires Cloudflare whole-site totals.',
             );
@@ -741,14 +753,14 @@ export function parseConfig(input: unknown): Config {
       let previousResource = '';
       for (const selection of website.pageviewsAuthority ?? []) {
         if (!website.sources.includes(selection.resource))
-          throw new PulseError('CONFIG', 'Website authority must select one declared source.');
+          throw new RiscontroError('CONFIG', 'Website authority must select one declared source.');
         if (previousStart && selection.effectiveFrom <= previousStart)
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Website authority changes require increasing effective dates.',
           );
         if (previousResource === selection.resource)
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Consecutive website authority entries must represent a source change.',
           );
@@ -758,18 +770,18 @@ export function parseConfig(input: unknown): Config {
     }
     for (const b of p.resources) {
       const r = c.resources.find((x) => x.id === b.resource);
-      if (!r) throw new PulseError('CONFIG', 'Project references an unknown resource.');
+      if (!r) throw new RiscontroError('CONFIG', 'Project references an unknown resource.');
       if (b.scope && !['cloudflare', 'gsc', 'bing', 'matomo'].includes(r.provider))
-        throw new PulseError('CONFIG', 'Page scopes require a website or search resource.');
+        throw new RiscontroError('CONFIG', 'Page scopes require a website or search resource.');
       if (b.effectiveFrom && b.effectiveTo && b.effectiveFrom > b.effectiveTo)
-        throw new PulseError('CONFIG', 'Reversed mapping effective dates.');
+        throw new RiscontroError('CONFIG', 'Reversed mapping effective dates.');
       for (const existing of bindings) {
         if (
           existing.b.resource === b.resource &&
           scopesOverlap(existing.b, b) &&
           !(b.allowShared && existing.b.allowShared && existing.project !== p.id)
         )
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Overlapping project mappings require explicit allowShared on both projects; duplicate mappings in one project are forbidden.',
           );
@@ -791,7 +803,7 @@ function instanceIdentity(
 ): string {
   const declared = connections?.find((c) => c.id === r.connection)?.selfHosted;
   if (!declared || declared.instance !== r.instance)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Self-hosted resource identity requires its declared instance connection.',
     );
@@ -904,7 +916,7 @@ export function assertHistoricalMappings(previous: Config, next: Config, changeD
   for (const project of previous.projects) {
     const replacement = next.projects.find((p) => p.id === project.id);
     if (!replacement)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         `Project ${project.id} owns historical mappings; retain its stable ID.`,
       );
@@ -913,7 +925,7 @@ export function assertHistoricalMappings(previous: Config, next: Config, changeD
     for (const website of replacement.websites ?? []) {
       const existed = project.websites?.some((old) => old.id === website.id);
       if (!existed && website.pageviewsAuthority?.some((entry) => entry.effectiveFrom < changeDate))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'New website pageview authority must begin on or after the configuration change date.',
         );
@@ -925,12 +937,12 @@ export function assertHistoricalMappings(previous: Config, next: Config, changeD
         updated.hostname !== website.hostname ||
         updated.pathPrefix !== website.pathPrefix
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Previously declared website identity must remain stable.',
         );
       if (website.sources.some((source) => !updated.sources.includes(source)))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Historical website source membership must remain available.',
         );
@@ -948,7 +960,7 @@ export function assertHistoricalMappings(previous: Config, next: Config, changeD
           (at) => at < changeDate && authorityAt(website, at) !== authorityAt(updated, at),
         )
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Website pageview authority must not be changed retroactively; add an effective date.',
         );
@@ -984,7 +996,7 @@ export function assertHistoricalMappings(previous: Config, next: Config, changeD
           return oldScope !== '' || nextScope !== active(proven, date);
         })
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           `Historical mapping for ${project.id}/${resourceId} would change. Preserve the old binding through yesterday and add a new effective-dated segment.`,
         );

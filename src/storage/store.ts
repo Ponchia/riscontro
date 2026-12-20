@@ -5,7 +5,7 @@ import {
   type Config,
   type Resource,
 } from '../config.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { isPublicRegistry } from '../collectors/context.js';
 import {
   canonicalDimensions,
@@ -268,7 +268,8 @@ export class Store {
   async migrate(): Promise<void> {
     await this.driver.batch(SCHEMA.map((sql) => ({ sql })));
     const version = await this.getSetting('schema_version');
-    if (version !== '1') throw new PulseError('SCHEMA', 'Database schema version is unsupported.');
+    if (version !== '1')
+      throw new RiscontroError('SCHEMA', 'Database schema version is unsupported.');
   }
   async getSetting(key: string): Promise<string | undefined> {
     const rows = await this.driver.all({
@@ -299,13 +300,13 @@ export class Store {
         sql: 'SELECT DISTINCT project_id FROM review_records',
       });
       if (reviewed.some((row) => !config.projects.some((project) => project.id === row.project_id)))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Project removal would orphan saved reviews. Retain the reviewed project identifier so its evidence remains readable and recoverable.',
         );
     }
     if (previous && previous.demo !== config.demo)
-      throw new PulseError('CONFLICT', 'Synthetic and live data must use separate databases.');
+      throw new RiscontroError('CONFLICT', 'Synthetic and live data must use separate databases.');
     if (
       previous &&
       (
@@ -322,7 +323,7 @@ export class Store {
           updated?.provider === 'cloudflare' &&
           old.hostname !== updated.hostname
         )
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFLICT',
             'Changing a Cloudflare collection hostname would mix query scopes. Use a new resource ID and dated project mappings.',
           );
@@ -331,7 +332,7 @@ export class Store {
 
     const existing = await this.driver.all({ sql: 'SELECT * FROM resources' });
     if (existing.some((row) => !config.resources.some((r) => r.id === row.id)))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'Resource removal would orphan collected history. Keep the resource with enabled:false instead.',
       );
@@ -348,7 +349,7 @@ export class Store {
           old.provider_identity === `github:${r.repositoryId}`
         )
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           `Resource ${r.id} changed identity. Use a new resource ID or pin the verified provider ID.`,
         );
@@ -475,7 +476,7 @@ export class Store {
         })
       )[0];
       if (old?.provider_identity && old.provider_identity !== data.identity)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'The provider resource was replaced or its pinned identity changed. No history was overwritten.',
         );
@@ -571,7 +572,7 @@ export class Store {
           ?.status === 'success';
     }
     if (!published)
-      throw new PulseError(
+      throw new RiscontroError(
         'LEASE_LOST',
         'Collection lease expired or was replaced; staged data was not published.',
       );
@@ -584,7 +585,7 @@ export class Store {
     range(window.from, window.to, 3660);
     const rows = await this.driver.all(reportStatements.observations(resourceId, window, limit));
     if (rows.length > limit)
-      throw new PulseError('ROW_LIMIT', 'Report row budget exceeded. Narrow the date range.');
+      throw new RiscontroError('ROW_LIMIT', 'Report row budget exceeded. Narrow the date range.');
     return rows.map(observation);
   }
   async runs(limit = 1000, resourceId?: string): Promise<Run[]> {
@@ -905,7 +906,7 @@ export class Store {
     range(window.from, window.to, 3660);
     const rows = await this.driver.all(reportStatements.inspections(resourceId, window));
     if (rows.length > 10000)
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Inspection report budget exceeded. Narrow the date range.',
       );
@@ -962,7 +963,7 @@ export class Store {
     if (!first) return this.capture(new Map());
     if (first.projects.length !== config.projects.length || first.pending.size > 40) {
       if (options.required)
-        throw new PulseError(
+        throw new RiscontroError(
           'ROW_LIMIT',
           'Report exceeds the 40-statement atomic snapshot budget. A saved review cannot use live-read fallback.',
         );
@@ -979,7 +980,7 @@ export class Store {
     );
     const read = (statement: Statement): Row[] => {
       const rows = values.get(statementKey(statement));
-      if (!rows) throw new PulseError('CONFIG', 'Read is outside this report snapshot.');
+      if (!rows) throw new RiscontroError('CONFIG', 'Read is outside this report snapshot.');
       return rows;
     };
     const snapshot = new Store({
@@ -990,7 +991,7 @@ export class Store {
         return input.map(read);
       },
       async batch() {
-        throw new PulseError('CONFIG', 'Report snapshots are read-only.');
+        throw new RiscontroError('CONFIG', 'Report snapshots are read-only.');
       },
       close() {
         values.clear();
@@ -1062,8 +1063,8 @@ export class Store {
       },
     ]);
     if (locks.length)
-      throw new PulseError('CONFLICT', 'Wait for active collection jobs before exporting.');
-    if (!configRows[0]) throw new PulseError('CONFIG', 'No configuration is registered.');
+      throw new RiscontroError('CONFLICT', 'Wait for active collection jobs before exporting.');
+    if (!configRows[0]) throw new RiscontroError('CONFIG', 'No configuration is registered.');
     const config = parseConfig(JSON.parse(String(configRows[0].value)));
     if (
       observations.length > maxRows ||
@@ -1071,7 +1072,7 @@ export class Store {
       Number(reviewBudget[0]?.count ?? 0) > Math.min(maxRows, 1000) ||
       Number(reviewBudget[0]?.bytes ?? 0) > 16777216
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Export exceeds the bounded row limit. Use an encrypted database backup for a larger installation.',
       );
@@ -1146,7 +1147,7 @@ export class Store {
       'Archive catalog does not match the configuration.',
     );
     if ((await this.driver.all({ sql: 'SELECT id FROM resources LIMIT 1' })).length)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'Import requires an empty database; history is never merged implicitly.',
       );

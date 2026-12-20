@@ -4,7 +4,7 @@ import { selfHostedConfig, context, ADDRESS_SETTING, TOKEN } from './selfhost-he
 import { database } from './helpers.js';
 import { selfHostedJson } from '../src/selfhost/client.js';
 import { PRIVATE_ADMISSION_SETTING, type SelfHostedRuntime } from '../src/selfhost/policy.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { sync, probe } from '../src/sync.js';
 import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
@@ -34,7 +34,7 @@ test('self-hosted 429 retains a normalized delay, never raw text or an in-job re
   ] as const) {
     const ctx = context(config, runtime(header));
     await assert.rejects(selfHostedJson(ctx, config.connections[0], read), (error: unknown) => {
-      assert.ok(error instanceof PulseError);
+      assert.ok(error instanceof RiscontroError);
       assert.equal(error.code, 'RATE_LIMIT');
       assert.equal(error.retryAfterSeconds, expected);
       assert.doesNotMatch(error.message, /private-token|Authorization|7776000/);
@@ -47,7 +47,7 @@ test('self-hosted 429 retains a normalized delay, never raw text or an in-job re
   await assert.rejects(
     selfHostedJson(context(config, runtime(future)), config.connections[0], read),
     (error: unknown) => {
-      assert.ok(error instanceof PulseError);
+      assert.ok(error instanceof RiscontroError);
       assert.ok(error.retryAfterSeconds! >= wait - 3);
       return true;
     },

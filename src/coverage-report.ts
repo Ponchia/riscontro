@@ -1,7 +1,7 @@
 import type { Config } from './config.js';
 import { groups, isCurrentOnly } from './collectors/context.js';
 import { auditCoverage, type CoverageEntry } from './coverage.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { Run } from './model.js';
 import type { Store } from './storage/store.js';
 import { dateInZone, daysBetween } from './time.js';
@@ -91,7 +91,7 @@ export async function observedCoverage(
 ) {
   const configurationAudit = auditCoverage(config, input);
   if (!Number.isFinite(now.getTime()))
-    throw new PulseError('CONFIG', 'Coverage report requires a valid observation time.');
+    throw new RiscontroError('CONFIG', 'Coverage report requires a valid observation time.');
   const [heads, dates] = await Promise.all([store.runHeads(), store.observedThrough()]);
   const latest = new Map(heads.latest.map((run) => [key(run.resourceId, run.group), run]));
   const successful = new Map(heads.successful.map((run) => [key(run.resourceId, run.group), run]));
@@ -204,7 +204,7 @@ export async function observedCoverage(
       });
       sourceRows += sources.length;
       if (sourceRows > 10000)
-        throw new PulseError(
+        throw new RiscontroError(
           'ROW_LIMIT',
           'Coverage source fan-out exceeds 10,000 rows. Narrow the intended inventory.',
         );

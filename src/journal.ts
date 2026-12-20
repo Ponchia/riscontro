@@ -1,5 +1,5 @@
 import type { Config } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { projectReport, type ProjectReport } from './report.js';
 import { REPORT_REVISION, reportRevision } from './report-revision.js';
 import type { Store } from './storage/store.js';
@@ -15,14 +15,14 @@ import {
 
 function projectExists(config: Config, projectId: string): void {
   if (!config.projects.some((p) => p.id === projectId))
-    throw new PulseError('NOT_FOUND', 'Project was not found.');
+    throw new RiscontroError('NOT_FOUND', 'Project was not found.');
 }
 async function assertReviewedRevision(
   report: ProjectReport,
   expectedRevision?: string,
 ): Promise<void> {
   if (expectedRevision !== undefined && (await reportRevision(report)) !== expectedRevision)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFLICT',
       'Review evidence differs from the expected revision. Read the project evidence again before saving; an existing review is never overwritten.',
     );
@@ -36,7 +36,7 @@ export async function recordReview(
   expectedRevision?: string,
 ): Promise<ReviewRecord> {
   if (expectedRevision !== undefined && !REPORT_REVISION.test(expectedRevision))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Expected revision must be a lowercase SHA-256 current-evidence revision.',
     );
@@ -52,7 +52,7 @@ export async function recordReview(
   if (parsed.followUpOf) {
     const previous = await store.reviewRecord(parsed.followUpOf);
     if (!previous || previous.projectId !== parsed.projectId)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Follow-up must reference an existing review of this project.',
       );
@@ -100,10 +100,10 @@ export async function readReviewRecord(
   id: string,
 ): Promise<ReviewRecord> {
   projectExists(config, projectId);
-  if (!REVIEW_ID.test(id)) throw new PulseError('CONFIG', 'Invalid review identifier.');
+  if (!REVIEW_ID.test(id)) throw new RiscontroError('CONFIG', 'Invalid review identifier.');
   const record = await store.reviewRecord(id);
   if (!record || record.projectId !== projectId)
-    throw new PulseError('NOT_FOUND', 'Review was not found.');
+    throw new RiscontroError('NOT_FOUND', 'Review was not found.');
   await verifyReviewEvidence(record);
   return record;
 }

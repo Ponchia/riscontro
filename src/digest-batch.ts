@@ -2,7 +2,7 @@ import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { checkPath, installationId, openInstallation } from './installation.js';
 import { archiveDigest } from './digest-archive.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import { readOwnerReview, reviewPeriods } from './review.js';
 
 type Cadence = 'weekly' | 'monthly';
@@ -24,7 +24,7 @@ export async function batchDigests(
     new Set(input).size !== input.length ||
     !input.every(installationId)
   )
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Use a JSON array of 1–100 different lowercase installation slugs.',
     );

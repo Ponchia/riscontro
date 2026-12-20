@@ -1,4 +1,4 @@
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { EvidenceSignal } from './evidence.js';
 import { evaluateDailyCountEvidence } from './evidence-compatibility.js';
 import type { GraphIdentity, ProjectGraph, ResourceKind } from './project-graph.js';
@@ -960,7 +960,7 @@ export function investigateProject(
     if (count > 1) finding.id += '~' + count;
   }
   if (graph && graph.project.id !== report.project.id)
-    throw new PulseError('CONFIG', 'The project graph belongs to another project.');
+    throw new RiscontroError('CONFIG', 'The project graph belongs to another project.');
   if (graph)
     for (const finding of findings) {
       const resource = graph.resources.find((candidate) => candidate.id === finding.resourceId);

@@ -1,5 +1,5 @@
 import type { Resource } from '../config.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import type { Observation, Collected, Annotation } from '../model.js';
 import { addDays, contains, dateInZone, day } from '../time.js';
 import { array, number, object, text, safePath, safeUrl, coalesceCounts } from '../validation.js';
@@ -19,7 +19,7 @@ export async function collectGithub(
   };
   if (r.connection) headers.Authorization = `Bearer ${await token(r, ctx)}`;
   if (!headers.Authorization && !['repository', 'releases'].includes(group))
-    throw new PulseError(
+    throw new RiscontroError(
       'AUTH',
       'GitHub traffic requires selected-repository Administration: read access.',
     );
@@ -29,7 +29,7 @@ export async function collectGithub(
   if (r.repositoryId && group !== 'repository') {
     const identity = object(await get(''));
     if (number(identity.id, 'repository ID', true) !== r.repositoryId)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'GitHub repository ID does not match the pinned resource; no traffic history was accepted.',
       );
@@ -39,7 +39,7 @@ export async function collectGithub(
     const data = object(await get(''));
     const id = number(data.id, 'repository ID', true);
     if (r.repositoryId && r.repositoryId !== id)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'GitHub repository ID does not match the configured resource.',
       );
@@ -67,7 +67,7 @@ export async function collectGithub(
       to: ctx.window.to > today ? today : ctx.window.to,
     };
     if (window.from > window.to)
-      throw new PulseError(
+      throw new RiscontroError(
         'UNAVAILABLE',
         'Requested GitHub traffic dates have fallen outside the provider rolling window.',
       );
@@ -143,7 +143,7 @@ export async function collectGithub(
       const result = array(await get(`/releases?per_page=100&page=${page}`), 'releases');
       count += result.length;
       if (count > ctx.config.settings.maxRows)
-        throw new PulseError(
+        throw new RiscontroError(
           'ROW_LIMIT',
           'Release pagination exceeded the configured row budget; no partial refresh was published.',
         );
@@ -190,7 +190,7 @@ export async function collectGithub(
       annotations,
     };
   }
-  throw new PulseError('CONFIG', 'Unknown GitHub metric group.');
+  throw new RiscontroError('CONFIG', 'Unknown GitHub metric group.');
 }
 // Keep exported for provider-specific contract tests.
 export const normalizeGithubCounts = coalesceCounts;

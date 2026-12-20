@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { parseConfig, type Config, type Provider } from './config.js';
 import { connectorCatalog, hasConnector } from './collectors/registry.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import { Store } from './storage/store.js';
 import { SqliteDriver } from './storage/sqlite.js';
 import { d1OperatorDriver } from './storage/d1-http.js';
@@ -139,15 +139,15 @@ No command creates a visitor tracker or publishes your collected data.
 const numeric = (v: string | undefined, fallback: number) => {
   const n = v === undefined ? fallback : Number(v);
   if (!Number.isSafeInteger(n) || n < 1)
-    throw new PulseError('CONFIG', 'Numeric option must be a positive integer.');
+    throw new RiscontroError('CONFIG', 'Numeric option must be a positive integer.');
   return n;
 };
 async function configFrom(path: string): Promise<Config> {
   try {
     return parseConfig(JSON.parse(await readFile(path, 'utf8')));
   } catch (error) {
-    if (error instanceof PulseError) throw error;
-    throw new PulseError(
+    if (error instanceof RiscontroError) throw error;
+    throw new RiscontroError(
       'CONFIG',
       'Cannot read configuration. Run riscontro init or pass --config.',
     );
@@ -241,49 +241,49 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (v.format && !['json', 'markdown', 'csv'].includes(v.format))
-    throw new PulseError('CONFIG', 'Output format must be json, markdown or csv.');
+    throw new RiscontroError('CONFIG', 'Output format must be json, markdown or csv.');
   if (v.json && v.format && v.format !== 'json')
-    throw new PulseError('CONFIG', '--json conflicts with the selected output format.');
+    throw new RiscontroError('CONFIG', '--json conflicts with the selected output format.');
   if (
     v['input-format'] !== undefined &&
     v['input-format'] !== 'csv' &&
     v['input-format'] !== 'json'
   )
-    throw new PulseError('CONFIG', 'Use --input-format csv or json.');
+    throw new RiscontroError('CONFIG', 'Use --input-format csv or json.');
   if (['brief', 'review'].includes(command) && v.format === 'csv')
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Brief and review support json or markdown. Use report --format csv for metric rows.',
     );
   if (v.scenario && command !== 'demo')
-    throw new PulseError('CONFIG', '--scenario applies only to the synthetic demo.');
+    throw new RiscontroError('CONFIG', '--scenario applies only to the synthetic demo.');
   if (command === 'demo' && v.scenario && !['portfolio', 'evidence'].includes(v.scenario))
-    throw new PulseError('CONFIG', 'Unknown demo scenario; use portfolio or evidence.');
+    throw new RiscontroError('CONFIG', 'Unknown demo scenario; use portfolio or evidence.');
   if (v['due-only'] && (command !== 'sync' || v.rotate || v.from || v.to || v.days || v['dry-run']))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Due-only selection requires sync without rotation, explicit dates or offline dry-run.',
     );
   if (v['dry-run'] && (v['ready-only'] || v['execution-profile'] !== undefined))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Offline dry-run cannot apply credential readiness or execution profiles.',
     );
   if (v['dry-run'] && !['sync', 'backfill'].includes(command))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       '--dry-run applies to sync or backfill; plan is always read-only.',
     );
   if (v['chunk-days'] && !['plan', 'backfill'].includes(command))
-    throw new PulseError('CONFIG', '--chunk-days applies only to plan or backfill.');
+    throw new RiscontroError('CONFIG', '--chunk-days applies only to plan or backfill.');
   if (command === 'probe') {
     if (v.days !== undefined || v.rotate)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Probe uses a source-local day or explicit --from and --to; --days and --rotate do not apply.',
       );
     if ((v.from === undefined) !== (v.to === undefined))
-      throw new PulseError('CONFIG', 'A dated probe requires both --from and --to.');
+      throw new RiscontroError('CONFIG', 'A dated probe requires both --from and --to.');
   }
   validateCliInput(
     command,
@@ -292,13 +292,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     tokens.flatMap((token) => (token.kind === 'option' ? [token.name] : [])),
   );
   if (v['execution-profile'] !== undefined && v['execution-profile'] !== 'free')
-    throw new PulseError('CONFIG', 'Invalid execution profile; supported value is free.');
+    throw new RiscontroError('CONFIG', 'Invalid execution profile; supported value is free.');
   if (
     v['execution-profile'] === 'free' &&
     v['max-jobs'] !== undefined &&
     Number(v['max-jobs']) !== 1
   )
-    throw new PulseError('CONFIG', 'The Free execution profile requires exactly one job.');
+    throw new RiscontroError('CONFIG', 'The Free execution profile requires exactly one job.');
   const collectionBounds =
     v['remote-d1'] || v['execution-profile'] === 'free'
       ? { maximumRequests: 8, maximumBytes: 262144, maximumRows: 250, retryRateLimits: false }
@@ -358,7 +358,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       v.resource ||
       v.group
     )
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Connector discovery accepts no installation or source selection.',
       );
@@ -366,7 +366,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (v['remote-d1'] && (v.config !== undefined || v.db !== undefined))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Remote D1 reads its authoritative configuration; omit --config and --db.',
     );
@@ -381,12 +381,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       v['due-only'] ||
       (v['max-jobs'] !== undefined && v['max-jobs'] !== '1'))
   )
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Remote sync requires one explicit resource, group and source day (--from equals --to), with one job.',
     );
   if (v.limit !== undefined && Number(v.limit) > 100)
-    throw new PulseError('CONFIG', 'Review history limit must be between 1 and 100.');
+    throw new RiscontroError('CONFIG', 'Review history limit must be between 1 and 100.');
   if (command === 'pilot-rotate') {
     console.log(JSON.stringify(await rotateDashboardKey(v.root!, positionals[1]!, !!v.apply)));
     return 0;
@@ -448,7 +448,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
   if (command === 'graph') {
     if (positionals.length !== 2 || Object.keys(v).some((key) => !['config', 'json'].includes(key)))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Use riscontro graph PROJECT --config FILE --json; graph reads configuration only.',
       );
@@ -458,7 +458,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
   if (command === 'coverage') {
     if (!v.input || positionals.length !== 1)
-      throw new PulseError('CONFIG', 'Use riscontro coverage --input inventory.json.');
+      throw new RiscontroError('CONFIG', 'Use riscontro coverage --input inventory.json.');
     const config = await configFrom(configFile());
     const input = await privateJson(resolve(v.input), 256 * 1024);
     const result = auditCoverage(config, input);
@@ -481,7 +481,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (command === 'plan' || command === 'validate' || v['dry-run']) {
     const config = await configFrom(configFile());
     if (v.rotate && v['dry-run'])
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Offline planning does not read the rotation cursor. Omit --rotate to preview date jobs.',
       );
@@ -506,12 +506,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     const configPath = configFile();
     let example: string;
     if (v['npm-versions'] && !v.package)
-      throw new PulseError('CONFIG', '--npm-versions requires --package.');
+      throw new RiscontroError('CONFIG', '--npm-versions requires --package.');
     if (v['helm-chart'] && !v.repository)
-      throw new PulseError('CONFIG', '--helm-chart requires --repository.');
-    if (v['google-ai'] && !v.gsc) throw new PulseError('CONFIG', '--google-ai requires --gsc.');
+      throw new RiscontroError('CONFIG', '--helm-chart requires --repository.');
+    if (v['google-ai'] && !v.gsc) throw new RiscontroError('CONFIG', '--google-ai requires --gsc.');
     if (Boolean(v.bing) !== Boolean(v['bing-timezone']) || (v['bing-crawl'] && !v.bing))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Use --bing and --bing-timezone together for Bing statistics.',
       );
@@ -526,7 +526,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     ].some(Boolean);
     if (v.project || sources) {
       if (!v.project || !sources)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Supply --project ID and at least one source, such as --package NAME or --repository OWNER/REPO.',
         );
@@ -628,7 +628,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       await writeFile(configPath, example, { flag: 'wx', mode: 0o600 });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'EEXIST')
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Configuration already exists. Review it or choose a new --config path.',
         );
@@ -675,9 +675,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (command === 'history-next') {
     const config = await configFrom(configFile());
     if (config.demo)
-      throw new PulseError('CONFIG', 'History collection requires a non-demo installation.');
+      throw new RiscontroError('CONFIG', 'History collection requires a non-demo installation.');
     await stat(dbPath).catch(() => {
-      throw new PulseError('CONFIG', 'Start with a regular sync to initialize the installation.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Start with a regular sync to initialize the installation.',
+      );
     });
     const store = new Store(new SqliteDriver(dbPath, { readOnly: !v.apply }));
     try {
@@ -685,7 +688,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         (await store.getSetting('schema_version')) !== '1' ||
         JSON.stringify(await store.getConfig()) !== JSON.stringify(config)
       )
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Run a regular sync with the reviewed configuration before collecting history.',
         );
@@ -702,7 +705,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       }
       const owner = crypto.randomUUID();
       if (!(await store.acquire('history-scheduler', owner)))
-        throw new PulseError('CONFLICT', 'History scheduler is already running.');
+        throw new RiscontroError('CONFLICT', 'History scheduler is already running.');
       try {
         const result = await collectHistory(config, store, process.env, {
           now,
@@ -759,7 +762,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (command === 'inspect') {
     const input = await privateJson(v.input, 65536);
     if (!Array.isArray(input) || input.some((url) => typeof url !== 'string'))
-      throw new PulseError('CONFIG', 'Inspection input must be a JSON array of URL strings.');
+      throw new RiscontroError('CONFIG', 'Inspection input must be a JSON array of URL strings.');
     inspectionInput = input;
   }
   if (command === 'coverage-report') {
@@ -769,12 +772,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     );
     try {
       if ((await store.getSetting('schema_version')) !== '1')
-        throw new PulseError('SCHEMA', 'Coverage requires an existing supported database.');
+        throw new RiscontroError('SCHEMA', 'Coverage requires an existing supported database.');
       const config = await store.getConfig();
       if (!config)
-        throw new PulseError('CONFIG', 'Coverage requires an existing registered database.');
+        throw new RiscontroError('CONFIG', 'Coverage requires an existing registered database.');
       if (v.config && JSON.stringify(await configFrom(configFile())) !== JSON.stringify(config))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Coverage configuration differs from the registered database. Reconcile it explicitly before reading evidence.',
         );
@@ -797,7 +800,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     try {
       driver = v.demo ? new SqliteDriver(':memory:') : new SqliteDriver(dbPath, { readOnly: true });
     } catch {
-      throw new PulseError(
+      throw new RiscontroError(
         'UNAVAILABLE',
         v.demo
           ? 'Could not start the in-memory demo.'
@@ -812,15 +815,18 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         driver.database.exec('PRAGMA query_only=ON');
       }
       if ((await store.getSetting('schema_version')) !== '1')
-        throw new PulseError('SCHEMA', 'Read-only access requires an existing supported database.');
+        throw new RiscontroError(
+          'SCHEMA',
+          'Read-only access requires an existing supported database.',
+        );
       const config = await store.getConfig();
       if (!config)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Read-only access requires an existing registered database. Run an explicit setup or collection first.',
         );
       if (v.config && JSON.stringify(await configFrom(configFile())) !== JSON.stringify(config))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFLICT',
           'Configuration differs from the registered database. Reconcile it explicitly before reading evidence.',
         );
@@ -889,7 +895,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       if (command === 'mcp-config') {
         const cli = fileURLToPath(import.meta.url);
         if (!cli.endsWith('.js'))
-          throw new PulseError(
+          throw new RiscontroError(
             'CONFIG',
             'Run the installed riscontro binary or build first and run node dist/cli.js mcp-config.',
           );
@@ -914,8 +920,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         driver.close();
         return 0;
       }
-      const { startPulseMcpStdio } = await import('./mcp/stdio.js');
-      await startPulseMcpStdio(
+      const { startRiscontroMcpStdio } = await import('./mcp/stdio.js');
+      await startRiscontroMcpStdio(
         { config, store, ...(v.demo ? { now } : { secrets: process.env, bindings }) },
         {
           version: VERSION,
@@ -926,9 +932,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     } catch (error) {
       store.driver.close?.();
       if (error instanceof McpReadError)
-        throw new PulseError(error.code === 'NOT_FOUND' ? 'NOT_FOUND' : 'CONFIG', error.message);
-      if (error instanceof PulseError) throw error;
-      throw new PulseError(
+        throw new RiscontroError(
+          error.code === 'NOT_FOUND' ? 'NOT_FOUND' : 'CONFIG',
+          error.message,
+        );
+      if (error instanceof RiscontroError) throw error;
+      throw new RiscontroError(
         'UNAVAILABLE',
         `Check the Riscontro SQLite database and schema with riscontro doctor, or try riscontro ${command} --demo. No provider data was fetched.`,
       );
@@ -946,7 +955,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   );
   if (v['remote-d1']) {
     if ((await store.getSetting('schema_version')) !== '1')
-      throw new PulseError('SCHEMA', 'Remote database requires the supported operator migrations.');
+      throw new RiscontroError(
+        'SCHEMA',
+        'Remote database requires the supported operator migrations.',
+      );
   } else await store.migrate();
   let hold = false;
   try {
@@ -972,7 +984,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     } else if (v['remote-d1']) {
       const registered = await store.getConfig();
       if (!registered)
-        throw new PulseError('CONFIG', 'The remote database has no registered configuration.');
+        throw new RiscontroError('CONFIG', 'The remote database has no registered configuration.');
       config = registered;
     } else config = local!;
     if (!v['remote-d1']) await store.register(config);
@@ -997,7 +1009,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'inspect') {
       if (!v.resource)
-        throw new PulseError('CONFIG', 'Inspection requires --resource ID and --input FILE.');
+        throw new RiscontroError('CONFIG', 'Inspection requires --resource ID and --input FILE.');
       const results = await inspectUrls(config, v.resource, inspectionInput!, process.env);
       await store.addInspections(results);
       const output =
@@ -1024,7 +1036,10 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const key = 'reconciliation-scheduler';
       const owner = crypto.randomUUID();
       if (!(await store.acquire(key, owner)))
-        throw new PulseError('CONFLICT', 'Another collector holds the reconciliation scheduler.');
+        throw new RiscontroError(
+          'CONFLICT',
+          'Another collector holds the reconciliation scheduler.',
+        );
       try {
         const result = await collectReconciliation(config, store, process.env, {
           ...selection,
@@ -1041,7 +1056,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'sync') {
       if (v.provider && !hasConnector(v.provider))
-        throw new PulseError('CONFIG', 'Unknown provider.');
+        throw new RiscontroError('CONFIG', 'Unknown provider.');
       const results = await sync(config, store, process.env, {
         provider: v.provider as Provider | undefined,
         resourceId: v.resource,
@@ -1071,18 +1086,21 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'backfill') {
       if (!v.from || !v.to)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Backfill requires both --from and --to. Review riscontro plan first.',
         );
       const plan = planCollection(config, plannedOptions(config));
       if (plan.omittedJobs)
-        throw new PulseError(
+        throw new RiscontroError(
           'ROW_LIMIT',
           'Backfill plan exceeds the job budget. Narrow the selection or explicitly raise --max-jobs; no provider requests were made.',
         );
       if (!plan.jobs.length)
-        throw new PulseError('UNAVAILABLE', 'No provider-retrievable dates remain in this plan.');
+        throw new RiscontroError(
+          'UNAVAILABLE',
+          'No provider-retrievable dates remain in this plan.',
+        );
       const results = [];
       for (const job of plan.jobs)
         results.push(
@@ -1112,7 +1130,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'report') {
       const id = positionals[1];
-      if (!id) throw new PulseError('CONFIG', 'Pass a project ID.');
+      if (!id) throw new RiscontroError('CONFIG', 'Pass a project ID.');
       const result = await projectReport(config, store, id, period);
       await emit(result, v.format === 'csv' ? csvReport(result) : markdownReport(result));
       return 0;
@@ -1139,7 +1157,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'compare') {
       const ids = positionals.slice(1);
-      if (ids.length < 2) throw new PulseError('CONFIG', 'Choose at least two project IDs.');
+      if (ids.length < 2) throw new RiscontroError('CONFIG', 'Choose at least two project IDs.');
       const reports = [];
       for (const id of ids) reports.push(await projectReport(config, store, id, period));
       print(
@@ -1158,7 +1176,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'export') {
       if (!v.out)
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Use --out FILE for the private export. Store it outside the public repository.',
         );
@@ -1170,7 +1188,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
     if (command === 'annotate') {
       if (!v.resource || !v.title)
-        throw new PulseError('CONFIG', 'Annotations require --resource and --title.');
+        throw new RiscontroError('CONFIG', 'Annotations require --resource and --title.');
       await store.addAnnotation({
         id: crypto.randomUUID(),
         resourceId: v.resource,
@@ -1191,7 +1209,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const host = v.host ?? '127.0.0.1';
       const publicOrigin = v['public-origin'];
       if (!['127.0.0.1', '::1', 'localhost'].includes(host) && !configuredToken)
-        throw new PulseError(
+        throw new RiscontroError(
           'AUTH',
           'Non-loopback serving requires an explicitly configured strong PULSE_API_TOKEN.',
         );
@@ -1221,7 +1239,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       process.once('SIGINT', stop);
       return 0;
     }
-    throw new PulseError('CONFIG', 'Unknown command. Run riscontro --help.');
+    throw new RiscontroError('CONFIG', 'Unknown command. Run riscontro --help.');
   } finally {
     if (!hold) store.driver.close?.();
   }

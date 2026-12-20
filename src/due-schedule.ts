@@ -1,5 +1,5 @@
 import type { Resource } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { Run } from './model.js';
 import type { RetryGuidance } from './retry-after.js';
 import { addDays, dateInZone } from './time.js';
@@ -39,7 +39,7 @@ function textOrder(a: string, b: string): number {
 function instant(input: string | null): number {
   const timestamp = input === null ? NaN : Date.parse(input);
   if (!Number.isFinite(timestamp))
-    throw new PulseError('SCHEMA', 'Invalid saved collector timestamp.');
+    throw new RiscontroError('SCHEMA', 'Invalid saved collector timestamp.');
   return timestamp;
 }
 
@@ -90,7 +90,7 @@ export function refreshPolicy(
       : undefined;
   const refreshHours = override ?? resource.refreshHours ?? 24;
   if (!Number.isSafeInteger(refreshHours) || refreshHours < 1 || refreshHours > 720)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       override === undefined
         ? 'Invalid per-resource refresh interval.'
@@ -114,7 +114,7 @@ export function refreshPolicy(
  */
 export function dueJobs(selected: readonly Dataset[], heads: RunHeads, now: Date): DueJob[] {
   const at = now.getTime();
-  if (!Number.isFinite(at)) throw new PulseError('CONFIG', 'Invalid scheduler clock.');
+  if (!Number.isFinite(at)) throw new RiscontroError('CONFIG', 'Invalid scheduler clock.');
   const zones = new Map(
     selected.map(({ resource, group }) => [resource.id + ':' + group, resourceZone(resource)]),
   );

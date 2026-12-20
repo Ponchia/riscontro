@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import type { Fetcher } from '../http.js';
 
 export interface AccessSettings {
@@ -38,7 +38,7 @@ export function accessSettings(env: AccessEnvironment): AccessSettings | undefin
     emails.length > 16 ||
     emails.some((x) => x.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x))
   )
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Cloudflare Access authentication settings are incomplete or invalid.',
     );

@@ -5,8 +5,8 @@ import {
   InMemoryTransport,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
-import { createPulseMcpServer, MCP_RESULT_BYTES } from '../src/mcp/server.js';
-import { handlePulseMcp, MCP_HTTP_PROTOCOL_VERSION } from '../src/mcp/http.js';
+import { createRiscontroMcpServer, MCP_RESULT_BYTES } from '../src/mcp/server.js';
+import { handleRiscontroMcp, MCP_HTTP_PROTOCOL_VERSION } from '../src/mcp/http.js';
 import { reportRevision } from '../src/mcp/domain.js';
 import { seedDemo } from '../src/demo.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
@@ -17,8 +17,8 @@ import { recordReview } from '../src/journal.js';
 import { Store } from '../src/storage/store.js';
 import { database, fixture, now, publish, sample, window } from './helpers.js';
 
-async function connected(source: Parameters<typeof createPulseMcpServer>[0]) {
-  const server = createPulseMcpServer(source, { version: 'test' });
+async function connected(source: Parameters<typeof createRiscontroMcpServer>[0]) {
+  const server = createRiscontroMcpServer(source, { version: 'test' });
   const client = new Client({ name: 'pulse-tests', version: '1.0.0' });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -436,11 +436,11 @@ test('MCP HTTP rejects malformed boundaries before loading private state', async
       413,
     ],
   ] as const) {
-    const response = await handlePulseMcp(request, source);
+    const response = await handleRiscontroMcp(request, source);
     assert.equal(response.status, status);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
   }
-  const malformed = await handlePulseMcp(
+  const malformed = await handleRiscontroMcp(
     new Request('https://pulse.invalid/mcp', {
       method: 'POST',
       headers,
@@ -473,7 +473,7 @@ test('HTTP protocol, media types and strict tool arguments fail before private s
     'MCP-Protocol-Version': MCP_HTTP_PROTOCOL_VERSION,
   };
   const send = (message: unknown, suppliedHeaders: HeadersInit = headers) =>
-    handlePulseMcp(
+    handleRiscontroMcp(
       new Request('https://pulse.invalid/mcp', {
         method: 'POST',
         headers: suppliedHeaders,
@@ -616,7 +616,7 @@ for (const mode of ['legacy', 'auto'] as const) {
         const request = new Request(input, init);
         const message =
           request.method === 'POST' ? ((await request.clone().json()) as any) : undefined;
-        const response = await handlePulseMcp(request, source);
+        const response = await handleRiscontroMcp(request, source);
         const reply = response.headers.get('Content-Type')?.includes('application/json')
           ? ((await response.clone().json()) as any)
           : undefined;

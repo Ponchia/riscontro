@@ -2,7 +2,7 @@ import { request } from 'node:http';
 import { isIPv4 } from 'node:net';
 import { checkServerIdentity, connect, type ConnectionOptions, type TLSSocket } from 'node:tls';
 import type { Secrets } from '../auth.js';
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import {
   isAdmittedDestination,
   wireRequest,
@@ -33,7 +33,7 @@ export interface PinnedTransportOptions {
 }
 const MAXIMUM_HEADER_BYTES = 16 * 1024;
 const fail = (category: string, sent: boolean, retryable: boolean) =>
-  new PulseError(
+  new RiscontroError(
     'NETWORK',
     `Self-hosted provider connection failed (${category}). ${
       sent ? 'The request may have been sent' : 'No credential was sent'
@@ -69,11 +69,11 @@ function exchange(call: PinnedCall, options: PinnedTransportOptions): Promise<Pi
   // Only the frozen object the admission policy produced is accepted; a
   // look-alike built elsewhere never reaches a socket.
   if (!isAdmittedDestination(destination) || !isIPv4(destination.address))
-    throw new PulseError('CONFIG', 'Self-hosted destination was not admitted.');
+    throw new RiscontroError('CONFIG', 'Self-hosted destination was not admitted.');
   if (destination.variant !== read.variant)
-    throw new PulseError('CONFIG', 'Self-hosted read does not match the instance variant.');
+    throw new RiscontroError('CONFIG', 'Self-hosted read does not match the instance variant.');
   if (process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0')
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Certificate verification is disabled for this process (NODE_TLS_REJECT_UNAUTHORIZED). Self-hosted collection is refused.',
     );
@@ -86,7 +86,10 @@ function exchange(call: PinnedCall, options: PinnedTransportOptions): Promise<Pi
     typeof token !== 'string' ||
     !/^[\x21-\x7e]{1,4096}$/.test(token)
   )
-    throw new PulseError('CONFIG', 'Self-hosted request bounds or credential format are invalid.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Self-hosted request bounds or credential format are invalid.',
+    );
   const wire = wireRequest(read);
   const formAuth = read.variant === 'matomo-selfhosted';
   const body = formAuth
@@ -97,7 +100,7 @@ function exchange(call: PinnedCall, options: PinnedTransportOptions): Promise<Pi
     let settled = false;
     let sent = false;
     let socket: TLSSocket | undefined;
-    const finish = (error: PulseError | undefined, reply?: PinnedReply) => {
+    const finish = (error: RiscontroError | undefined, reply?: PinnedReply) => {
       if (settled) return;
       settled = true;
       clearTimeout(deadline);
@@ -186,7 +189,7 @@ function exchange(call: PinnedCall, options: PinnedTransportOptions): Promise<Pi
           if (encoding !== undefined && encoding !== 'identity') {
             // No compression was requested, so none is decoded.
             finish(
-              new PulseError(
+              new RiscontroError(
                 'SCHEMA',
                 'Self-hosted provider sent an unrequested content encoding.',
               ),
@@ -196,7 +199,10 @@ function exchange(call: PinnedCall, options: PinnedTransportOptions): Promise<Pi
           const declared = Number(response.headers['content-length']);
           if (Number.isFinite(declared) && declared > maximumBytes) {
             finish(
-              new PulseError('ROW_LIMIT', 'Self-hosted provider response exceeds the byte budget.'),
+              new RiscontroError(
+                'ROW_LIMIT',
+                'Self-hosted provider response exceeds the byte budget.',
+              ),
             );
             return;
           }
@@ -206,7 +212,7 @@ function exchange(call: PinnedCall, options: PinnedTransportOptions): Promise<Pi
             size += chunk.byteLength;
             if (size > maximumBytes)
               finish(
-                new PulseError(
+                new RiscontroError(
                   'ROW_LIMIT',
                   'Self-hosted provider response exceeds the byte budget.',
                 ),

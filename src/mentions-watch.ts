@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import type { Config } from './config.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import { discussionSources } from './collectors/discussions.js';
 import type { Fetcher } from './http.js';
 import type { Annotation } from './model.js';
@@ -45,7 +45,7 @@ type Outcome = {
 function plan(config: Config, input: unknown) {
   const parsed = policy.safeParse(input);
   if (!parsed.success)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Use 1–100 project searches, a maxRequests limit of 1–20 and up to 500 optional ignore IDs.',
     );
@@ -54,17 +54,18 @@ function plan(config: Config, input: unknown) {
   const projects = new Map<string, (ReturnType<typeof prepareSearch> & { index: number })[]>();
   for (const [index, entry] of searches.entries()) {
     const project = config.projects.find((p) => p.id === entry.project);
-    if (!project) throw new PulseError('CONFIG', 'Unknown project at search index ' + index + '.');
+    if (!project)
+      throw new RiscontroError('CONFIG', 'Unknown project at search index ' + index + '.');
     const item = prepareSearch(config, project, { ...entry, fetch: true });
     const group = projects.get(project.id) ?? [];
     if (group.some((p) => p.search.url === item.search.url))
-      throw new PulseError('CONFIG', 'Repeated project search at index ' + index + '.');
+      throw new RiscontroError('CONFIG', 'Repeated project search at index ' + index + '.');
     group.push({ ...item, index });
     projects.set(project.id, group);
     queries.set(item.search.url, item.search);
   }
   if (queries.size > maxRequests)
-    throw new PulseError(
+    throw new RiscontroError(
       'ROW_LIMIT',
       'Planned searches exceed maxRequests. Split the list or narrow its scope.',
     );
@@ -72,7 +73,10 @@ function plan(config: Config, input: unknown) {
   for (const id of parsed.data.ignore ?? []) {
     const match = /^mention:([a-z][a-z0-9_-]{0,63}):[a-f0-9]{64}$/.exec(id);
     if (!match || !projects.has(match[1]!) || ignore.has(id))
-      throw new PulseError('CONFIG', 'Use unique discussion IDs from projects in this watchlist.');
+      throw new RiscontroError(
+        'CONFIG',
+        'Use unique discussion IDs from projects in this watchlist.',
+      );
     ignore.add(id);
   }
   return { queries, projects, maxRequests, ignore };
@@ -90,14 +94,14 @@ export async function watchMentions(
   fetcher?: Fetcher,
 ) {
   if (options.apply && !options.fetch)
-    throw new PulseError('CONFIG', 'Applying a watchlist requires explicit --fetch.');
+    throw new RiscontroError('CONFIG', 'Applying a watchlist requires explicit --fetch.');
   if (options.changes && !options.fetch)
-    throw new PulseError('CONFIG', 'Use --changes only with an explicit --fetch.');
+    throw new RiscontroError('CONFIG', 'Use --changes only with an explicit --fetch.');
   const config = await discussionConfig(path, expected);
   const { queries, projects, maxRequests, ignore } = plan(config, input);
   const stack = [...queries.values()].some((search) => search.source === 'stack-overflow');
   if (options['quota-root'] && !stack)
-    throw new PulseError('CONFIG', 'Use --quota-root only with Stack Overflow searches.');
+    throw new RiscontroError('CONFIG', 'Use --quota-root only with Stack Overflow searches.');
   const root = stack && options.fetch ? await quotaDirectory(options['quota-root']) : undefined;
   const outcomes: Outcome[] = [];
   const base = {
@@ -122,7 +126,7 @@ export async function watchMentions(
   let requests = 0;
   const reserve = () => {
     if (requests >= maxRequests)
-      throw new PulseError('ROW_LIMIT', 'Watchlist request limit reached.');
+      throw new RiscontroError('ROW_LIMIT', 'Watchlist request limit reached.');
     requests++;
   };
   for (const [url, search] of queries) {
@@ -168,7 +172,7 @@ export async function watchMentions(
         for (const post of discussionEntries(entry, page, now, true)) {
           const previous = unique.get(post.id);
           if (previous && previous.date !== post.date)
-            throw new PulseError('CONFLICT', 'A post has conflicting dates across searches.');
+            throw new RiscontroError('CONFLICT', 'A post has conflicting dates across searches.');
           if (!previous) unique.set(post.id, post);
         }
       }

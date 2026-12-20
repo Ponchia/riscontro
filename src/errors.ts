@@ -12,7 +12,7 @@ export type ErrorCode =
   | 'CONFLICT'
   | 'NOT_FOUND';
 /** Messages are controlled by us. Never persist untrusted upstream bodies or secrets. */
-export class PulseError extends Error {
+export class RiscontroError extends Error {
   constructor(
     public readonly code: ErrorCode,
     message: string,
@@ -21,11 +21,13 @@ export class PulseError extends Error {
     public readonly retryAfterSeconds?: number,
   ) {
     super(message);
-    this.name = 'PulseError';
+    this.name = 'RiscontroError';
   }
 }
+// Preserve constructor identity for clients handling errors from older code.
+export { RiscontroError as PulseError };
 export function safeError(error: unknown): { code: ErrorCode; message: string } {
-  return error instanceof PulseError
+  return error instanceof RiscontroError
     ? { code: error.code, message: error.message.slice(0, 400) }
     : {
         code: 'UNAVAILABLE',
@@ -34,5 +36,5 @@ export function safeError(error: unknown): { code: ErrorCode; message: string } 
       };
 }
 export function invariant(condition: unknown, message: string): asserts condition {
-  if (!condition) throw new PulseError('SCHEMA', message);
+  if (!condition) throw new RiscontroError('SCHEMA', message);
 }

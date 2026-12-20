@@ -1,7 +1,7 @@
 import { credentialStatus, type Secrets } from '../auth.js';
 import type { CollectContext } from '../collectors/context.js';
 import type { Connection } from '../config.js';
-import { PulseError } from '../errors.js';
+import { RiscontroError } from '../errors.js';
 import { retryAfterSeconds } from '../retry-after.js';
 import {
   admissionBlocker,
@@ -51,20 +51,20 @@ export async function selfHostedJson(
 ): Promise<unknown> {
   const runtime = ctx.bindings?.selfHosted;
   if (!runtime || typeof runtime.exchange !== 'function')
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Self-hosted provider collection requires the Node/OCI pinned transport. This runtime refuses it.',
     );
   const destination = admitDestination(connection, runtime);
   if (destination.variant !== read.variant)
-    throw new PulseError('CONFIG', 'Self-hosted read does not match the instance variant.');
+    throw new RiscontroError('CONFIG', 'Self-hosted read does not match the instance variant.');
   wireRequest(read);
   ctx.http.assertRequestBudget();
   const maximumBytes = Math.min(SELF_HOSTED_MAXIMUM_BYTES, ctx.http.maximumResponseBytes);
   const token = await ctx.credentials.token(connection);
   // Visible ASCII without spaces: nothing that could split or extend a header.
   if (!/^[\x21-\x7e]{1,4096}$/.test(token))
-    throw new PulseError('AUTH', 'Self-hosted provider credential has an invalid format.');
+    throw new RiscontroError('AUTH', 'Self-hosted provider credential has an invalid format.');
   // Share the per-job request accounting that runs and reports already read.
   ctx.http.reserveRequest();
   let reply: PinnedReply;
@@ -79,8 +79,8 @@ export async function selfHostedJson(
   } catch (error) {
     // The transport raises only fixed messages. Anything else is discarded:
     // a runtime exception may quote a header, an address or a body.
-    if (error instanceof PulseError) throw error;
-    throw new PulseError(
+    if (error instanceof RiscontroError) throw error;
+    throw new RiscontroError(
       'NETWORK',
       'Self-hosted provider request failed. No upstream error content retained.',
       true,
@@ -88,21 +88,21 @@ export async function selfHostedJson(
   }
   const status = reply?.status;
   if (!Number.isInteger(status))
-    throw new PulseError('SCHEMA', 'Self-hosted transport returned no status.');
+    throw new RiscontroError('SCHEMA', 'Self-hosted transport returned no status.');
   if (status >= 300 && status < 400)
-    throw new PulseError(
+    throw new RiscontroError(
       'REDIRECT',
       'Self-hosted provider redirect refused. Verify the instance hostname and port.',
     );
   if (status === 401)
-    throw new PulseError('AUTH', 'Self-hosted provider rejected the instance credential.');
+    throw new RiscontroError('AUTH', 'Self-hosted provider rejected the instance credential.');
   if (status === 403)
-    throw new PulseError(
+    throw new RiscontroError(
       'PERMISSION',
       'Self-hosted provider denied this dataset. Verify the instance key and site access.',
     );
   if (status === 404)
-    throw new PulseError(
+    throw new RiscontroError(
       'NOT_FOUND',
       'Self-hosted provider has no such site or read endpoint. Verify the site identity and instance version.',
     );
@@ -112,7 +112,7 @@ export async function selfHostedJson(
     const headers = new Headers();
     if (typeof reply.retryAfter === 'string' && /^[\x20-\x7e]{1,64}$/.test(reply.retryAfter))
       headers.set('retry-after', reply.retryAfter);
-    throw new PulseError(
+    throw new RiscontroError(
       'RATE_LIMIT',
       'Self-hosted provider rate limit requires a later collection run.',
       true,
@@ -120,14 +120,14 @@ export async function selfHostedJson(
     );
   }
   if (status !== 200)
-    throw new PulseError('UNAVAILABLE', `Self-hosted provider returned HTTP ${status}.`);
+    throw new RiscontroError('UNAVAILABLE', `Self-hosted provider returned HTTP ${status}.`);
   if (!(reply.body instanceof Uint8Array))
-    throw new PulseError('SCHEMA', 'Self-hosted provider returned no JSON body.');
+    throw new RiscontroError('SCHEMA', 'Self-hosted provider returned no JSON body.');
   if (reply.body.byteLength > maximumBytes)
-    throw new PulseError('ROW_LIMIT', 'Self-hosted provider response exceeds the byte budget.');
+    throw new RiscontroError('ROW_LIMIT', 'Self-hosted provider response exceeds the byte budget.');
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(reply.body)) as unknown;
   } catch {
-    throw new PulseError('SCHEMA', 'Self-hosted provider returned malformed JSON.');
+    throw new RiscontroError('SCHEMA', 'Self-hosted provider returned malformed JSON.');
   }
 }

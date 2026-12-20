@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseConfig, resourceIdentity } from '../src/config.js';
 import { collect } from '../src/collectors/index.js';
 import { workerBindings } from '../src/collectors/bindings.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { connectionStatus, selfHostedJson } from '../src/selfhost/client.js';
 import { nodeSelfHosted } from '../src/selfhost/node-transport.js';
 import {
@@ -46,7 +46,9 @@ function fake(
   };
 }
 const refused = (code: string, pattern?: RegExp) => (error: unknown) =>
-  error instanceof PulseError && error.code === code && (!pattern || pattern.test(error.message));
+  error instanceof RiscontroError &&
+  error.code === code &&
+  (!pattern || pattern.test(error.message));
 const umamiSeries = {
   pageviews: [{ x: '2026-10-12 00:00:00', y: 7 }],
   sessions: [{ x: '2026-10-12 00:00:00', y: 3 }],
@@ -272,7 +274,7 @@ test('configuration: the instance block has no URL, path, scheme or verification
   ]) {
     const next = base();
     Object.assign(next.connections[0]!.selfHosted, extra);
-    assert.throws(() => parseConfig(next), PulseError, JSON.stringify(extra));
+    assert.throws(() => parseConfig(next), RiscontroError, JSON.stringify(extra));
   }
   // The site and its connection must name the same instance, or neither.
   for (const instance of [undefined, 'other']) {
@@ -475,7 +477,7 @@ test('admission: the pin comes from a deployment setting and must be a permitted
     admit({ [ADDRESS_SETTING]: '169.254.169.254' });
     assert.fail('expected refusal');
   } catch (error) {
-    assert.ok(error instanceof PulseError);
+    assert.ok(error instanceof RiscontroError);
     assert.ok(error.message.includes(ADDRESS_SETTING));
     assert.equal(error.message.includes('169.254'), false);
   }
@@ -523,11 +525,14 @@ test('admission: no setting, configuration or CLI capability admits loopback', (
     admitDestination(connection, seam(['127.0.0.1'], '127.0.0.1')).addressClass,
     'loopback',
   );
-  assert.throws(() => admitDestination(connection, seam(['127.0.0.1'], '127.0.0.2')), PulseError);
+  assert.throws(
+    () => admitDestination(connection, seam(['127.0.0.1'], '127.0.0.2')),
+    RiscontroError,
+  );
   for (const address of ['169.254.169.254', LAN, '100.64.0.1', '0.0.0.0'])
     assert.throws(
       () => admitDestination(connection, seam([address], address)),
-      PulseError,
+      RiscontroError,
       address,
     );
 });
@@ -728,7 +733,7 @@ test('client: one attempt, fixed status classes and no upstream content in any e
     });
     const x = context(c, runtime);
     await assert.rejects(collect(c.resources[0]!, 'traffic', x), (error: unknown) => {
-      assert.ok(error instanceof PulseError, String(status));
+      assert.ok(error instanceof RiscontroError, String(status));
       assert.equal(error.code, code, String(status));
       assert.equal(error.retryable, retryable, String(status));
       assert.equal(/private-upstream|private-test-token|192\.168/.test(error.message), false);
@@ -744,7 +749,7 @@ test('client: one attempt, fixed status classes and no upstream content in any e
   await assert.rejects(
     collect(c.resources[0]!, 'traffic', context(c, leaking)),
     (error: unknown) =>
-      error instanceof PulseError &&
+      error instanceof RiscontroError &&
       error.code === 'NETWORK' &&
       error.retryable &&
       !/Bearer|private|192\.168/.test(error.message),

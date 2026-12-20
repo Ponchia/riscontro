@@ -1,6 +1,6 @@
 import type { Resource } from '../config.js';
 import type { Observation } from '../model.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { contains, day } from '../time.js';
 import { array, number, object, text, safeUrl } from '../validation.js';
 import { canonicalDimensions } from '../model.js';
@@ -12,9 +12,9 @@ export async function collectGsc(
 ) {
   const generativeAi = r.searchScope === 'generativeAi';
   if (generativeAi && group === 'queries')
-    throw new PulseError('CONFIG', 'Generative AI scope does not support query collection.');
+    throw new RiscontroError('CONFIG', 'Generative AI scope does not support query collection.');
   if (!['totals', 'pages', 'queries'].includes(group) || (group === 'queries' && !r.collectQueries))
-    throw new PulseError('CONFIG', 'Search query collection was not explicitly enabled.');
+    throw new RiscontroError('CONFIG', 'Search query collection was not explicitly enabled.');
   const dimensions = group === 'totals' ? ['date'] : ['date', group === 'pages' ? 'page' : 'query'];
   const expectedAggregation =
     group === 'totals' && !['discover', 'googleNews'].includes(r.searchType)
@@ -65,7 +65,7 @@ export async function collectGsc(
     // The API omits rows entirely for an empty result. A declared empty result is not a zero observation.
     const values = result.rows === undefined ? [] : array(result.rows, 'search rows');
     if (records.length + values.length > max)
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Search Console row budget reached. Narrow the date window; earlier history remains untouched.',
       );

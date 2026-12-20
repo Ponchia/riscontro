@@ -1,4 +1,4 @@
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { createPinnedTransport } from '../src/selfhost/node-transport.js';
 import {
   SYNTHETIC_LOOPBACK,
@@ -31,8 +31,8 @@ try {
   outcome = { code: 'NONE', message: 'the read was not refused' };
 } catch (error) {
   outcome =
-    error instanceof PulseError
+    error instanceof RiscontroError
       ? { code: error.code, message: error.message }
-      : { code: 'UNEXPECTED', message: 'not a PulseError' };
+      : { code: 'UNEXPECTED', message: 'not a RiscontroError' };
 }
 process.stdout.write(JSON.stringify(outcome));

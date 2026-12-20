@@ -2,7 +2,7 @@ import * as z from 'zod/mini';
 import { pathMatches, type Config, type Resource } from './config.js';
 import { Credentials, type Secrets } from './auth.js';
 import { HttpClient } from './http.js';
-import { PulseError, safeError } from './errors.js';
+import { RiscontroError, safeError } from './errors.js';
 import { object, text, array, safeUrl } from './validation.js';
 
 const field = z.nullable(z.string().check(z.maxLength(2048)));
@@ -63,7 +63,7 @@ export function inspectionUrl(siteUrl: string, raw: string): string {
     }
     return url.href;
   } catch {
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Inspection URLs must be HTTPS URLs within the configured property, without credentials, queries or fragments.',
     );
@@ -73,10 +73,10 @@ export function inspectionUrl(siteUrl: string, raw: string): string {
 export function validateInspection(input: unknown, resource: Resource): Inspection {
   const parsed = inspectionSchema.safeParse(input);
   if (!parsed.success || resource.provider !== 'gsc')
-    throw new PulseError('SCHEMA', 'Invalid normalized URL inspection.');
+    throw new RiscontroError('SCHEMA', 'Invalid normalized URL inspection.');
   const row = parsed.data;
   if (row.resourceId !== resource.id || inspectionUrl(resource.siteUrl, row.url) !== row.url)
-    throw new PulseError('SCHEMA', 'URL inspection resource or property mismatch.');
+    throw new RiscontroError('SCHEMA', 'URL inspection resource or property mismatch.');
   const fields = [
     row.verdict,
     row.coverageState,
@@ -90,10 +90,10 @@ export function validateInspection(input: unknown, resource: Resource): Inspecti
     (row.status === 'error') !== (row.errorCode !== null) ||
     (row.status === 'observed' && !fields.some((v) => v !== null))
   )
-    throw new PulseError('SCHEMA', 'Contradictory URL inspection state.');
+    throw new RiscontroError('SCHEMA', 'Contradictory URL inspection state.');
   for (const value of [row.declaredCanonical, row.googleCanonical, ...(row.sitemaps ?? [])])
     if (value !== null && safeUrl(value) !== value)
-      throw new PulseError('SCHEMA', 'Unsafe inspection URL field.');
+      throw new RiscontroError('SCHEMA', 'Unsafe inspection URL field.');
   return row;
 }
 
@@ -106,12 +106,12 @@ export async function inspectUrls(
 ): Promise<Inspection[]> {
   const resource = config.resources.find((r) => r.id === resourceId);
   if (!resource || resource.provider !== 'gsc' || !resource.enabled || config.demo)
-    throw new PulseError('CONFIG', 'Choose an enabled non-demo GSC resource for inspection.');
+    throw new RiscontroError('CONFIG', 'Choose an enabled non-demo GSC resource for inspection.');
   if (urls.length < 1 || urls.length > 20)
-    throw new PulseError('ROW_LIMIT', 'Pass an explicit list of 1–20 inspection URLs.');
+    throw new RiscontroError('ROW_LIMIT', 'Pass an explicit list of 1–20 inspection URLs.');
   const targets = urls.map((url) => inspectionUrl(resource.siteUrl, url));
   if (new Set(targets).size !== targets.length)
-    throw new PulseError('CONFIG', 'Duplicate inspection URL.');
+    throw new RiscontroError('CONFIG', 'Duplicate inspection URL.');
   const now = options.now ?? (() => new Date());
   const http = options.http ?? new HttpClient(undefined, config.settings.requestTimeoutMs);
   const credentials = new Credentials(env, http, now);

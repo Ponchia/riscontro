@@ -4,7 +4,7 @@ import { parseConfig, type Config } from '../src/config.js';
 import { projectGraph } from '../src/project-graph.js';
 import { investigateProject } from '../src/investigations.js';
 import { projectReport } from '../src/report.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { demoConfig } from '../src/demo.js';
 import { database, now, window } from './helpers.js';
 
@@ -294,7 +294,7 @@ test('the map discloses no credential, connection or account-side identifier', (
   }
   assert.throws(
     () => projectGraph(input, 'missing'),
-    (error) => error instanceof PulseError && error.code === 'NOT_FOUND',
+    (error) => error instanceof RiscontroError && error.code === 'NOT_FOUND',
   );
 });
 

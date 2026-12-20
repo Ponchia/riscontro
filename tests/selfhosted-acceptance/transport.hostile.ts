@@ -14,7 +14,7 @@ import { brotliCompressSync, deflateSync, gzipSync } from 'node:zlib';
 import { Credentials } from '../../src/auth.js';
 import { collect } from '../../src/collectors/index.js';
 import { parseConfig, type Config } from '../../src/config.js';
-import { PulseError } from '../../src/errors.js';
+import { RiscontroError } from '../../src/errors.js';
 import { createPinnedTransport } from '../../src/selfhost/node-transport.js';
 import {
   SYNTHETIC_LOOPBACK,
@@ -163,7 +163,7 @@ function collectFrom(
 /** A failure must be one of ours and must carry nothing from the wire. */
 function clean(code?: string) {
   return (error: unknown) => {
-    assert.ok(error instanceof PulseError, `not a PulseError: ${String(error)}`);
+    assert.ok(error instanceof RiscontroError, `not a RiscontroError: ${String(error)}`);
     if (code) assert.equal(error.code, code, error.message);
     const text = `${error.message}\n${String(error.cause ?? '')}\n${JSON.stringify(error)}`;
     for (const secret of [TOKEN, MARKER, 'evil.example', 'Location', 'Set-Cookie'])
@@ -290,8 +290,12 @@ for (const kind of ['wrong-name', 'address-only', 'expired', 'untrusted', 'self-
     const server = await serve(respond.json(PLAUSIBLE_ROWS), kind);
     await assert.rejects(call(server), (error) => {
       clean('NETWORK')(error);
-      assert.equal((error as PulseError).retryable, false, 'a certificate refusal is not retried');
-      assert.match((error as PulseError).message, /No credential was sent/);
+      assert.equal(
+        (error as RiscontroError).retryable,
+        false,
+        'a certificate refusal is not retried',
+      );
+      assert.match((error as RiscontroError).message, /No credential was sent/);
       return true;
     });
     await assert.rejects(collectFrom(server, 'umami'), clean('NETWORK'));
@@ -427,7 +431,7 @@ test('statuses: each maps to a fixed category, is requested once, and its body i
     for (const provider of ['plausible', 'umami'] as const)
       await assert.rejects(collectFrom(server, provider), (error) => {
         clean(code)(error);
-        assert.equal((error as PulseError).retryable, retryable, `HTTP ${status}`);
+        assert.equal((error as RiscontroError).retryable, retryable, `HTTP ${status}`);
         return true;
       });
     assert.equal(server.requests.length, 2, `HTTP ${status} was retried inside the job`);
@@ -537,7 +541,7 @@ test('deadline: one total budget covers a silent peer, slow headers and a trickl
     const took = await elapsed(
       assert.rejects(call(server, { timeoutMs: budget }), (error) => {
         clean('NETWORK')(error);
-        assert.equal((error as PulseError).retryable, true, why);
+        assert.equal((error as RiscontroError).retryable, true, why);
         return true;
       }),
     );
@@ -599,7 +603,7 @@ test('credential format: a token that could split or extend a header never reach
     });
     x.credentials = new Credentials({ TEST_TOKEN: token }, x.http, () => x.now);
     x.bindings = { selfHosted: runtime() };
-    await assert.rejects(collect(config.resources[0]!, 'traffic', x), PulseError);
+    await assert.rejects(collect(config.resources[0]!, 'traffic', x), RiscontroError);
   }
   await settle(50);
   assert.equal(server.handshakes.length, 0);
@@ -726,7 +730,7 @@ test('unreachable: a closed port fails as a retryable transport error without se
   await dead.close();
   await assert.rejects(call({ port }), (error) => {
     clean('NETWORK')(error);
-    assert.match((error as PulseError).message, /No credential was sent/);
+    assert.match((error as RiscontroError).message, /No credential was sent/);
     return true;
   });
   // A plain-text listener on the pinned port must never receive the request line or the token.

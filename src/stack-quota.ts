@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { budgetDatabase } from './collection-budget.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { checkPath } from './installation.js';
 import { retryNotBefore } from './retry-after.js';
 import { number, object } from './validation.js';
 
 export async function quotaDirectory(root: string | undefined) {
   if (!root)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Live Stack Overflow searches require --quota-root DIR shared by installations using the same public IP.',
     );
@@ -32,7 +32,7 @@ export async function stackRead(
     try {
       lock!.exec('BEGIN IMMEDIATE');
     } catch {
-      throw new PulseError('CONFLICT', 'A Stack Overflow check is already active. Try later.');
+      throw new RiscontroError('CONFLICT', 'A Stack Overflow check is already active. Try later.');
     }
     const db = await budgetDatabase(join(dir, '.riscontro-stack.db'), true);
     try {
@@ -43,7 +43,7 @@ export async function stackRead(
           )
           .get()
       )
-        throw new PulseError('CONFIG', 'Choose a dedicated quota directory.');
+        throw new RiscontroError('CONFIG', 'Choose a dedicated quota directory.');
       db!.exec(
         'PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS waits (key TEXT PRIMARY KEY, until_ms INTEGER NOT NULL CHECK(until_ms>=0)) STRICT',
       );
@@ -55,7 +55,7 @@ export async function stackRead(
         .get(key);
       const deadline = Number(active?.deadline);
       if (deadline > start)
-        throw new PulseError(
+        throw new RiscontroError(
           'RATE_LIMIT',
           'Stack Overflow is paused until ' + new Date(deadline).toISOString() + '.',
           true,
@@ -78,10 +78,10 @@ export async function stackRead(
         )
           upsert.run('method', clock() + 86400000);
         if (data.error_id !== undefined)
-          throw new PulseError('UNAVAILABLE', 'The Stack Overflow query was declined.');
+          throw new RiscontroError('UNAVAILABLE', 'The Stack Overflow query was declined.');
         return data;
       } catch (error) {
-        const seconds = error instanceof PulseError ? error.retryAfterSeconds : undefined;
+        const seconds = error instanceof RiscontroError ? error.retryAfterSeconds : undefined;
         upsert.run('method', retryNotBefore(clock(), Math.max(60, seconds ?? 0)).getTime());
         throw error;
       }

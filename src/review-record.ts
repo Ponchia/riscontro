@@ -1,6 +1,6 @@
 import * as z from 'zod/mini';
 import type { Config } from './config.js';
-import { PulseError, invariant } from './errors.js';
+import { RiscontroError, invariant } from './errors.js';
 import type { ProjectReport } from './report.js';
 import { range, type DateRange } from './time.js';
 
@@ -52,7 +52,7 @@ export interface ReviewRecord extends ReviewInput {
 export function validateReviewInput(input: unknown): ReviewInput {
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Invalid review. Supply an id, projectId, window, question and conclusion; optional actionUrl and followUpOf.',
     );
@@ -68,7 +68,7 @@ export function validateReviewInput(input: unknown): ReviewInput {
     try {
       url = new URL(value.actionUrl);
     } catch {
-      throw new PulseError('CONFIG', 'Review action link must be an absolute HTTPS URL.');
+      throw new RiscontroError('CONFIG', 'Review action link must be an absolute HTTPS URL.');
     }
     invariant(
       url.protocol === 'https:' && !url.username && !url.password,
@@ -90,7 +90,7 @@ export function reviewInput(record: ReviewRecord): ReviewInput {
 }
 export function validateReviewRecord(input: unknown, config?: Config): ReviewRecord {
   const parsed = recordSchema.safeParse(input);
-  if (!parsed.success) throw new PulseError('CONFIG', 'Invalid stored review record.');
+  if (!parsed.success) throw new RiscontroError('CONFIG', 'Invalid stored review record.');
   const value = parsed.data;
   validateReviewInput(reviewInput(value as unknown as ReviewRecord));
   if (config)
@@ -141,7 +141,7 @@ export async function verifyReviewEvidence(record: ReviewRecord): Promise<void> 
 }
 export function assertSameReview(record: ReviewRecord, input: ReviewInput): void {
   if (JSON.stringify(reviewInput(record)) !== JSON.stringify(input))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFLICT',
       'Review id is already used by a different conclusion. Use a new id for a follow-up.',
     );

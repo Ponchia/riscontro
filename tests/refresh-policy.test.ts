@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseConfig, type Config, type Resource } from '../src/config.js';
 import { dueJobs, refreshPolicy } from '../src/due-schedule.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { HttpClient } from '../src/http.js';
 import type { Run } from '../src/model.js';
 import {
@@ -344,7 +344,7 @@ test('the HTTP client attaches a bounded wait to every rate-limit failure and to
     try {
       await client.json(url);
     } catch (error) {
-      assert.ok(error instanceof PulseError);
+      assert.ok(error instanceof RiscontroError);
       return error;
     }
     throw new Error('Expected a provider failure.');
@@ -381,7 +381,7 @@ test('the HTTP client attaches a bounded wait to every rate-limit failure and to
       },
     );
     await assert.rejects(client.json(npm), (failed: unknown) => {
-      assert.ok(failed instanceof PulseError);
+      assert.ok(failed instanceof RiscontroError);
       assert.equal(failed.code, 'RATE_LIMIT');
       assert.ok(failed.retryAfterSeconds! > 7190 && failed.retryAfterSeconds! <= 7200);
       return true;

@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import { collected, entry } from './collectors/context.js';
 import type { Config, Resource } from './config.js';
 import { archiveFields as fields, websiteTemplate, websiteHistory } from './website-history.js';
-import { invariant, PulseError } from './errors.js';
+import { invariant, RiscontroError } from './errors.js';
 import { csvArchive, csvTemplate } from './history-csv.js';
 import { canonicalDimensions, type Observation } from './model.js';
 import { Store } from './storage/store.js';
@@ -24,9 +24,10 @@ const supported =
 
 export function historyTemplate(config: Config, resourceId: string, group?: string) {
   const resource = config.resources.find((r) => r.id === resourceId);
-  if (!resource) throw new PulseError('CONFIG', 'Select a configured resource for this archive.');
+  if (!resource)
+    throw new RiscontroError('CONFIG', 'Select a configured resource for this archive.');
   if (group !== undefined && resource.provider !== 'github')
-    throw new PulseError('CONFIG', 'Only GitHub traffic templates accept --group.');
+    throw new RiscontroError('CONFIG', 'Only GitHub traffic templates accept --group.');
   switch (resource.provider) {
     case 'npm':
       return { package: resource.package, start: 'YYYY-MM-DD', end: 'YYYY-MM-DD', downloads: [] };
@@ -34,7 +35,7 @@ export function historyTemplate(config: Config, resourceId: string, group?: stri
       return { package: resource.package, type: 'overall_downloads', data: [] };
     case 'github': {
       if ((group !== 'views' && group !== 'clones') || !resource.groups.includes(group))
-        throw new PulseError(
+        throw new RiscontroError(
           'CONFIG',
           'Choose an enabled GitHub traffic group with --group views or --group clones.',
         );
@@ -50,7 +51,7 @@ export function historyTemplate(config: Config, resourceId: string, group?: stri
     case 'matomo':
       return websiteTemplate(config, resource);
     default:
-      throw new PulseError('CONFIG', supported);
+      throw new RiscontroError('CONFIG', supported);
   }
 }
 
@@ -64,7 +65,7 @@ export function archiveTemplate(
   const template = historyTemplate(config, resourceId, group);
   if (options.format === 'csv') {
     if ((options.from === undefined) !== (options.to === undefined))
-      throw new PulseError('CONFIG', 'CSV date ranges require both --from and --to.');
+      throw new RiscontroError('CONFIG', 'CSV date ranges require both --from and --to.');
     return csvTemplate(
       config,
       config.resources.find((r) => r.id === resourceId)!,
@@ -75,9 +76,9 @@ export function archiveTemplate(
     );
   }
   if (options.format && options.format !== 'json')
-    throw new PulseError('CONFIG', 'History templates support json or csv.');
+    throw new RiscontroError('CONFIG', 'History templates support json or csv.');
   if (options.from || options.to)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Use --format csv for dated templates. JSON templates omit date ranges.',
     );
@@ -126,7 +127,7 @@ function normalize(config: Config, resource: Resource, input: unknown, now: Date
   const rows = (raw: unknown) => {
     const list = array(raw);
     if (!list.length || list.length > Math.min(3660, maxRows))
-      throw new PulseError(
+      throw new RiscontroError(
         'ROW_LIMIT',
         'Use a nonempty archive within the configured row limit and 3,660 days.',
       );
@@ -237,7 +238,7 @@ function normalize(config: Config, resource: Resource, input: unknown, now: Date
         ),
       );
     }
-  } else throw new PulseError('CONFIG', supported);
+  } else throw new RiscontroError('CONFIG', supported);
   const ordered = [...dates].sort();
   const window = declared ?? range(ordered[0]!, ordered.at(-1)!, 3660);
   return { group, window, ordered, observations, identity };
@@ -254,7 +255,8 @@ export async function importHistory(
 ) {
   const format = options.format ?? 'json';
   const resource = config.resources.find((r) => r.id === resourceId);
-  if (!resource) throw new PulseError('CONFIG', 'Select a configured resource for this archive.');
+  if (!resource)
+    throw new RiscontroError('CONFIG', 'Select a configured resource for this archive.');
   const csv = format === 'csv' ? csvArchive(config, resource, input, now) : undefined;
   const normalized = normalize(config, resource, csv?.input ?? input, now);
   const { group, ordered, observations, identity } = normalized;
@@ -308,7 +310,7 @@ export async function importHistory(
     const store = new Store({
       all: (s) => driver.all(s),
       async batch(statements) {
-        if (!apply) throw new PulseError('CONFIG', 'Preview is read-only.');
+        if (!apply) throw new RiscontroError('CONFIG', 'Preview is read-only.');
         for (const s of statements) {
           if (last?.sql !== s.sql) last = { sql: s.sql, statement: db.prepare(s.sql) };
           last.statement.run(...(s.params ?? []));
@@ -320,10 +322,10 @@ export async function importHistory(
     });
     if (apply) await store.migrate();
     if ((await store.getSetting('schema_version')) !== '1')
-      throw new PulseError('SCHEMA', 'Unsupported SQLite database.');
+      throw new RiscontroError('SCHEMA', 'Unsupported SQLite database.');
     const registered = await store.getConfig();
     if (registered && JSON.stringify(registered) !== JSON.stringify(config))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFLICT',
         'Reconcile the registered configuration before importing history.',
       );
@@ -333,7 +335,10 @@ export async function importHistory(
         .prepare('SELECT provider_identity FROM resources WHERE id=?')
         .get(resourceId)?.provider_identity;
       if (pinned && pinned !== identity)
-        throw new PulseError('CONFLICT', 'Archive needs the matching stored GitHub repository ID.');
+        throw new RiscontroError(
+          'CONFLICT',
+          'Archive needs the matching stored GitHub repository ID.',
+        );
     }
     // Compare daily counts only. Matching a live count never changes the
     // provenance of either series. A published empty day is a difference.
@@ -378,7 +383,7 @@ export async function importHistory(
       const owner = crypto.randomUUID(),
         key = resourceId + ':' + group;
       if (!(await store.acquire(key, owner)))
-        throw new PulseError('CONFLICT', 'Another collector holds this dataset lease.');
+        throw new RiscontroError('CONFLICT', 'Another collector holds this dataset lease.');
       const selected = observations.filter((o) => !existing.has(o.to));
       const data = collected(
         { from: summary.firstNewDay!, to: summary.lastNewDay! },

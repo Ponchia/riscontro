@@ -1,6 +1,6 @@
 import type { Config } from './config.js';
 import type { Store } from './storage/store.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { supportedChange } from './investigations.js';
 import { metricScope, projectReport, seriesIdentity, type MetricCard } from './report.js';
 import { dateInZone, previous, reportRange, type DateRange } from './time.js';
@@ -106,7 +106,8 @@ export async function channelReview(
   } = typeof options === 'number' ? { days: options } : options;
   const window = reportRange({ days, to }, now);
   const today = dateInZone(now);
-  if (window.to >= today) throw new PulseError('CONFIG', 'Choose a completed UTC date for --to.');
+  if (window.to >= today)
+    throw new RiscontroError('CONFIG', 'Choose a completed UTC date for --to.');
   const completed = await projectReport(config, store, projectId, window, now);
   // Comparisons and historical reviews must never read a newer counter.
   const asOf = compare || to !== undefined ? window.to : today;

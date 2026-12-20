@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { collect } from '../src/collectors/index.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 import { createPinnedTransport } from '../src/selfhost/node-transport.js';
 import {
   SYNTHETIC_LOOPBACK,
@@ -77,7 +77,7 @@ const messages: string[] = [];
 const failure =
   (code: string, pattern: RegExp, retryable?: boolean) =>
   (error: unknown): boolean => {
-    assert.ok(error instanceof PulseError, `expected PulseError, got ${String(error)}`);
+    assert.ok(error instanceof RiscontroError, `expected RiscontroError, got ${String(error)}`);
     messages.push(error.message);
     assert.equal(error.code, code, error.message);
     assert.match(error.message, pattern);
@@ -271,7 +271,7 @@ test('TLS: a certificate that does not verify for the declared hostname stops be
       await assert.rejects(
         call(server.port),
         (error: unknown) => {
-          assert.ok(error instanceof PulseError, label);
+          assert.ok(error instanceof RiscontroError, label);
           messages.push(error.message);
           assert.equal(error.code, 'NETWORK', label);
           assert.match(error.message, pattern, label);

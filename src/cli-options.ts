@@ -1,4 +1,4 @@
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { REPORT_REVISION } from './report-revision.js';
 
 type Values = Readonly<Record<string, string | boolean | undefined>>;
@@ -232,61 +232,61 @@ export function validateCliInput(
   optionNames: readonly string[],
 ): void {
   const contract = Object.hasOwn(contracts, command) ? contracts[command]! : undefined;
-  if (!contract) throw new PulseError('CONFIG', 'Unknown command. Run riscontro --help.');
+  if (!contract) throw new RiscontroError('CONFIG', 'Unknown command. Run riscontro --help.');
   if (args.length < contract.minimum || args.length > contract.maximum)
-    throw new PulseError('CONFIG', 'Wrong number of command arguments. Run riscontro --help.');
+    throw new RiscontroError('CONFIG', 'Wrong number of command arguments. Run riscontro --help.');
   if (new Set(optionNames).size !== optionNames.length)
-    throw new PulseError('CONFIG', 'Each option may be supplied only once.');
+    throw new RiscontroError('CONFIG', 'Each option may be supplied only once.');
   const unsupported = Object.keys(values).find((key) => !contract.options.includes(key));
   if (unsupported === 'out' || unsupported === 'format') {
     const commands = Object.keys(contracts).filter((name) =>
       contracts[name]!.options.includes(unsupported),
     );
-    throw new PulseError('CONFIG', `--${unsupported} applies to ${commands.join(', ')}.`);
+    throw new RiscontroError('CONFIG', `--${unsupported} applies to ${commands.join(', ')}.`);
   }
   if (unsupported)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       `An option does not apply to ${command}. Supported options: ${contract.options.map((key) => '--' + key).join(', ')}.`,
     );
   if (Object.values(values).some((value) => typeof value === 'string' && value.length === 0))
-    throw new PulseError('CONFIG', 'Option values must not be empty.');
+    throw new RiscontroError('CONFIG', 'Option values must not be empty.');
   if (values.demo && (values.db !== undefined || values.config !== undefined))
-    throw new PulseError('CONFIG', 'The in-memory demo cannot use --db or --config.');
+    throw new RiscontroError('CONFIG', 'The in-memory demo cannot use --db or --config.');
   if (command === 'digest' || command === 'digest-batch') {
     if (!['weekly', 'monthly'].includes(args[0]!))
-      throw new PulseError('CONFIG', 'Choose digest weekly or digest monthly.');
+      throw new RiscontroError('CONFIG', 'Choose digest weekly or digest monthly.');
     if (values.compact && values.json)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Use --compact for concise Markdown or --json for the full review.',
       );
     if (values.archive && values.json)
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Use --archive for private Markdown or --json for standard output.',
       );
   }
   if (command === 'release-review') {
     if (!values.demo && (!args.length || !values.date))
-      throw new PulseError(
+      throw new RiscontroError(
         'CONFIG',
         'Pass a project and --date YYYY-MM-DD or use release-review --demo.',
       );
     if (Number(values.days) > 90)
-      throw new PulseError('CONFIG', 'Release windows must be between 1 and 90 days per side.');
+      throw new RiscontroError('CONFIG', 'Release windows must be between 1 and 90 days per side.');
     if (values.metric && !/^[a-z][a-z0-9_.]{0,127}$/.test(String(values.metric)))
-      throw new PulseError('CONFIG', 'Invalid metric identifier.');
+      throw new RiscontroError('CONFIG', 'Invalid metric identifier.');
   }
   for (const name of contract.required ?? [])
     if (typeof values[name] !== 'string' || values[name] === '')
-      throw new PulseError('CONFIG', `This command requires --${name}.`);
+      throw new RiscontroError('CONFIG', `This command requires --${name}.`);
   if (
     values['expected-revision'] !== undefined &&
     (typeof values['expected-revision'] !== 'string' ||
       !REPORT_REVISION.test(values['expected-revision']))
   )
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Expected revision must be a lowercase SHA-256 current-evidence revision.',
     );
@@ -299,15 +299,15 @@ export function validateCliInput(
         !Number.isSafeInteger(Number(value)) ||
         Number(value) < 1)
     )
-      throw new PulseError('CONFIG', 'Numeric options require positive decimal integers.');
+      throw new RiscontroError('CONFIG', 'Numeric options require positive decimal integers.');
   }
   if (values.days !== undefined && (Number(values.days) > 366 || values.from !== undefined))
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       '--days must be between 1 and 366 and cannot combine with --from.',
     );
   if (command === 'serve-pilot' && (Number(values.port) > 65535 || (values.check && values.port)))
-    throw new PulseError('CONFIG', 'Use --check alone or a port between 1 and 65535.');
+    throw new RiscontroError('CONFIG', 'Use --check alone or a port between 1 and 65535.');
   if (
     [
       'report',
@@ -321,21 +321,24 @@ export function validateCliInput(
     ].includes(command) &&
     args.some((id) => !/^[a-z][a-z0-9_-]{0,63}$/.test(id))
   )
-    throw new PulseError('CONFIG', 'Pass valid project identifiers.');
+    throw new RiscontroError('CONFIG', 'Pass valid project identifiers.');
   if (
     command === 'demo' &&
     !values.serve &&
     ['port', 'host', 'public-origin'].some((key) => values[key] !== undefined)
   )
-    throw new PulseError('CONFIG', 'Demo server options require --serve.');
+    throw new RiscontroError('CONFIG', 'Demo server options require --serve.');
   if (command === 'visibility') {
     const action = args[0];
     if (!['template', 'report', 'promptfoo'].includes(action ?? ''))
-      throw new PulseError('CONFIG', 'Choose visibility template, report or promptfoo.');
+      throw new RiscontroError('CONFIG', 'Choose visibility template, report or promptfoo.');
     const needed = action === 'template' ? 'session' : action === 'report' ? 'input' : undefined;
     if (needed && (typeof values[needed] !== 'string' || !values[needed]))
-      throw new PulseError('CONFIG', `This visibility action requires --${needed}.`);
+      throw new RiscontroError('CONFIG', `This visibility action requires --${needed}.`);
     if (['input', 'session'].some((key) => values[key] !== undefined && key !== needed))
-      throw new PulseError('CONFIG', 'An input option does not apply to this visibility action.');
+      throw new RiscontroError(
+        'CONFIG',
+        'An input option does not apply to this visibility action.',
+      );
   }
 }

@@ -76,7 +76,10 @@ try {
       [
         '--input-type=module',
         '-e',
-        `const p=await import(${JSON.stringify(manifest.name)}); console.log(JSON.stringify(Object.keys(p)))`,
+        `const p=await import(${JSON.stringify(manifest.name)});
+         const error = new p.RiscontroError('CONFIG', 'example');
+         if (error.name !== 'RiscontroError' || !(error instanceof p.PulseError) || p.RiscontroError !== p.PulseError) throw Error('Incompatible error export');
+         console.log(JSON.stringify(Object.keys(p)))`,
       ],
       dir,
     ),

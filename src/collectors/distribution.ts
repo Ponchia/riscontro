@@ -1,5 +1,5 @@
 import type { Resource } from '../config.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { addDays, contains, dateInZone, day } from '../time.js';
 import { array, number, object, text } from '../validation.js';
 import { collected, entry, type CollectContext } from './context.js';
@@ -7,14 +7,14 @@ import type { Observation } from '../model.js';
 
 function budget(count: number, ctx: CollectContext) {
   if (count > ctx.config.settings.maxRows)
-    throw new PulseError(
+    throw new RiscontroError(
       'ROW_LIMIT',
       'Public registry row budget exceeded. No partial data was published.',
     );
 }
 function requireRows(rows: Observation[]) {
   if (!rows.length)
-    throw new PulseError(
+    throw new RiscontroError(
       'UNAVAILABLE',
       'The registry returned no observations for this selection. Previous evidence was preserved.',
     );
@@ -37,7 +37,7 @@ function windowFor(ctx: CollectContext, limit: number) {
   const from = ctx.window.from < earliest ? earliest : ctx.window.from;
   const to = ctx.window.to > yesterday ? yesterday : ctx.window.to;
   if (from > to)
-    throw new PulseError(
+    throw new RiscontroError(
       'UNAVAILABLE',
       'The selection is outside the available completed registry dates.',
     );

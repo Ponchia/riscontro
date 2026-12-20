@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HttpClient } from '../src/http.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 
 const npm = 'https://api.npmjs.org/downloads/range/2026-11-01:2026-11-02/alpha';
 
@@ -20,7 +20,7 @@ test('an unrepresentable provider wait never causes an early in-job retry', asyn
       },
     );
     await assert.rejects(client.json(npm), (error: unknown) => {
-      assert.ok(error instanceof PulseError);
+      assert.ok(error instanceof RiscontroError);
       assert.equal(error.code, 'RATE_LIMIT');
       assert.equal(error.retryAfterSeconds, Number.POSITIVE_INFINITY);
       return true;
@@ -48,7 +48,7 @@ test('a GitHub secondary limit with an HTTP-date is not mislabeled as denied per
   await assert.rejects(
     client.json('https://api.github.com/repos/example/project'),
     (error: unknown) => {
-      assert.ok(error instanceof PulseError);
+      assert.ok(error instanceof RiscontroError);
       assert.equal(error.code, 'RATE_LIMIT');
       assert.ok(error.retryAfterSeconds! > 7190 && error.retryAfterSeconds! <= 7200);
       return true;

@@ -1,4 +1,4 @@
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { ProjectReport } from './report.js';
 import { days } from './time.js';
 import { evaluateDailyCountEvidence } from './evidence-compatibility.js';
@@ -51,7 +51,7 @@ export function compareWebsiteSources(
     !/^[a-z][a-z0-9_-]{0,63}$/.test(secondaryId) ||
     primaryId === secondaryId
   )
-    throw new PulseError('CONFIG', 'Select two distinct, valid project resource identifiers.');
+    throw new RiscontroError('CONFIG', 'Select two distinct, valid project resource identifiers.');
 
   const candidates = [primaryId, secondaryId].map((id) => {
     const found = report.cards.filter(

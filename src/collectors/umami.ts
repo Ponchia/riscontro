@@ -1,6 +1,6 @@
 import type { Resource } from '../config.js';
 import type { Collected, Observation } from '../model.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { addDays, contains, day, range } from '../time.js';
 import { array, number, object, text } from '../validation.js';
 import { collected, entry, token, type CollectContext } from './context.js';
@@ -27,7 +27,7 @@ export async function collectUmami(
   group: string,
   ctx: CollectContext,
 ): Promise<Collected> {
-  if (group !== 'traffic') throw new PulseError('CONFIG', 'Unknown Umami collection group.');
+  if (group !== 'traffic') throw new RiscontroError('CONFIG', 'Unknown Umami collection group.');
   range(ctx.window.from, ctx.window.to);
   const connection = ctx.config.connections.find((c) => c.id === r.connection);
   const selfHosted = Boolean(r.instance || connection?.selfHosted);
@@ -71,7 +71,7 @@ export async function collectUmami(
       const values = array(response[field], `Umami ${field}`);
       seriesRows[field] += values.length;
       if (seriesRows[field] > ctx.config.settings.maxRows)
-        throw new PulseError('ROW_LIMIT', 'Umami date series exceeds the bounded row budget.');
+        throw new RiscontroError('ROW_LIMIT', 'Umami date series exceeds the bounded row budget.');
       const dates = new Set<string>();
       for (const value of values) {
         const point = object(value);

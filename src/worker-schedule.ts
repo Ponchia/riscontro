@@ -1,5 +1,5 @@
 import type { Provider } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { SyncOptions } from './sync.js';
 import { hasConnector } from './collectors/registry.js';
 
@@ -23,16 +23,16 @@ export function scheduleOptions(env: {
 > {
   const profile = env.PULSE_EXECUTION_PROFILE;
   if (profile !== undefined && profile !== 'free')
-    throw new PulseError('CONFIG', 'Invalid execution profile.');
+    throw new RiscontroError('CONFIG', 'Invalid execution profile.');
   if (env.PULSE_READY_ONLY !== undefined && !['true', 'false'].includes(env.PULSE_READY_ONLY))
-    throw new PulseError('CONFIG', 'Invalid ready-only setting.');
+    throw new RiscontroError('CONFIG', 'Invalid ready-only setting.');
   if (env.PULSE_DUE_ONLY !== undefined && !['true', 'false'].includes(env.PULSE_DUE_ONLY))
-    throw new PulseError('CONFIG', 'Invalid due-time collection setting.');
+    throw new RiscontroError('CONFIG', 'Invalid due-time collection setting.');
   const maxJobs = Number(env.PULSE_MAX_JOBS ?? (profile === 'free' ? '1' : '8'));
   if (!Number.isInteger(maxJobs) || maxJobs < 1 || maxJobs > 32)
-    throw new PulseError('CONFIG', 'Invalid scheduled job bound; expected 1 to 32.');
+    throw new RiscontroError('CONFIG', 'Invalid scheduled job bound; expected 1 to 32.');
   if (profile === 'free' && maxJobs !== 1)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'The Free execution profile requires exactly one job per invocation.',
     );
@@ -45,6 +45,6 @@ export function scheduleOptions(env: {
   const provider = env.PULSE_PROVIDER;
   if (provider === undefined) return { maxJobs, ...budgets, ...readiness, ...due };
   if (!hasConnector(provider))
-    throw new PulseError('CONFIG', 'Invalid scheduled provider selection.');
+    throw new RiscontroError('CONFIG', 'Invalid scheduled provider selection.');
   return { maxJobs, provider: provider as Provider, ...budgets, ...readiness, ...due };
 }

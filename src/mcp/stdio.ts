@@ -4,16 +4,16 @@ import {
   type StdioServerHandle,
 } from '@modelcontextprotocol/server/stdio';
 import {
-  createPulseMcpServer,
+  createRiscontroMcpServer,
   MCP_REQUEST_BYTES,
-  type PulseMcpOptions,
-  type PulseMcpSource,
+  type RiscontroMcpOptions,
+  type RiscontroMcpSource,
 } from './server.js';
 
 /** Node-only entrypoint. Stdout belongs exclusively to the MCP protocol. */
-export function startPulseMcpStdio(
-  source: PulseMcpSource,
-  options: PulseMcpOptions & { onClose?: () => void } = {},
+export function startRiscontroMcpStdio(
+  source: RiscontroMcpSource,
+  options: RiscontroMcpOptions & { onClose?: () => void } = {},
 ): StdioServerHandle {
   let closed = false;
   const closeResources = () => {
@@ -34,7 +34,7 @@ export function startPulseMcpStdio(
       closeResources();
     }
   };
-  return serveStdio(() => createPulseMcpServer(source, options), {
+  return serveStdio(() => createRiscontroMcpServer(source, options), {
     transport,
     maxSubscriptions: 0,
     // Never print provider/configuration payloads or corrupt protocol stdout.

@@ -1,4 +1,4 @@
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import type { Resource } from './config.js';
 export type DateRange = { from: string; to: string };
 export function sourceTimezone(resource: Resource): string {
@@ -17,7 +17,7 @@ export function day(value: string): string {
     !Number.isFinite(Date.parse(value + 'T00:00:00Z')) ||
     new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) !== value
   ) {
-    throw new PulseError('CONFIG', 'Expected a valid calendar date in YYYY-MM-DD format.');
+    throw new RiscontroError('CONFIG', 'Expected a valid calendar date in YYYY-MM-DD format.');
   }
   return value;
 }
@@ -32,7 +32,7 @@ export function daysBetween(from: string, to: string): number {
 export function range(from: string, to: string, maximum = 366): DateRange {
   const count = daysBetween(from, to);
   if (count < 1 || count > maximum)
-    throw new PulseError('CONFIG', `Date range must contain between 1 and ${maximum} days.`);
+    throw new RiscontroError('CONFIG', `Date range must contain between 1 and ${maximum} days.`);
   return { from, to };
 }
 export function days(window: DateRange): string[] {
@@ -84,7 +84,7 @@ export function reportRange(
 ): DateRange {
   const count = options.days ?? 30;
   if (!Number.isSafeInteger(count) || count < 1 || count > 366)
-    throw new PulseError('CONFIG', 'Report days must be between 1 and 366.');
+    throw new RiscontroError('CONFIG', 'Report days must be between 1 and 366.');
   const to = options.to ?? addDays(dateInZone(now), -1);
   return range(options.from ?? addDays(to, -count + 1), to);
 }

@@ -1,6 +1,6 @@
 import { nativeSense6 } from './bindings.js';
 import type { Resource } from '../config.js';
-import { PulseError, invariant } from '../errors.js';
+import { RiscontroError, invariant } from '../errors.js';
 import { contains, day } from '../time.js';
 import { array, number, object, text } from '../validation.js';
 import { collected, entry, token, type CollectContext } from './context.js';
@@ -44,7 +44,7 @@ export async function collectSense6(
     rows = array(resultSet.results, 'D1 aggregate rows');
   }
   if (rows.length > ctx.config.settings.maxRows)
-    throw new PulseError('ROW_LIMIT', 'Sense6 aggregate query exceeded its row budget.');
+    throw new RiscontroError('ROW_LIMIT', 'Sense6 aggregate query exceeded its row budget.');
   const metrics = [
     'site_loaded',
     'test_viewed',

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HttpClient } from '../src/http.js';
-import { PulseError } from '../src/errors.js';
+import { RiscontroError } from '../src/errors.js';
 
 const NPM = 'https://api.npmjs.org/downloads/range/2026-11-01:2026-11-02/example';
 const GITHUB = 'https://api.github.com/repos/example/project';
@@ -31,9 +31,9 @@ async function failure(
     undefined,
     retryRateLimits,
   );
-  let caught: PulseError | undefined;
+  let caught: RiscontroError | undefined;
   await assert.rejects(client.json(url), (error: unknown) => {
-    assert.ok(error instanceof PulseError);
+    assert.ok(error instanceof RiscontroError);
     assert.doesNotMatch(error.message, /private upstream/);
     caught = error;
     return true;

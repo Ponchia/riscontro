@@ -11,7 +11,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseConfig, type Config } from './config.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { Store } from './storage/store.js';
 import { SqliteDriver } from './storage/sqlite.js';
 import { privateJson } from './private-input.js';
@@ -23,7 +23,7 @@ export function installationId(id: unknown): id is string {
 export async function checkPath(path: string, directory = false) {
   const info = await lstat(path);
   if (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)
-    throw new PulseError('CONFIG', 'Expected a private installation path.');
+    throw new RiscontroError('CONFIG', 'Expected a private installation path.');
   return info;
 }
 
@@ -32,12 +32,15 @@ export async function dashboardKey(dir: string) {
   const path = join(dir, 'dashboard.env');
   const info = await checkPath(path);
   if (info.size > 512 || (process.platform !== 'win32' && (info.mode & 0o077) !== 0))
-    throw new PulseError('CONFIG', 'Check dashboard credential size and owner-only permissions.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Check dashboard credential size and owner-only permissions.',
+    );
   // One assignment, no dotenv expansion or collector environment.
   const key = /^PULSE_API_TOKEN=([A-Za-z0-9._~-]{32,256})\r?\n?$/.exec(
     await readFile(path, 'utf8'),
   )?.[1];
-  if (!key) throw new PulseError('CONFIG', 'Invalid dashboard credential file.');
+  if (!key) throw new RiscontroError('CONFIG', 'Invalid dashboard credential file.');
   return key;
 }
 
@@ -46,7 +49,7 @@ const freshKeyFile = () => 'PULSE_API_TOKEN=' + randomBytes(32).toString('hex') 
 /** Replace one private dashboard credential only. Exclusive staging prevents
  * overlapping rotations from publishing a half-written key. */
 export async function rotateDashboardKey(root: string, id: string, apply: boolean) {
-  if (!installationId(id)) throw new PulseError('CONFIG', 'Invalid installation slug.');
+  if (!installationId(id)) throw new RiscontroError('CONFIG', 'Invalid installation slug.');
   const dir = join(await realpath(root), id);
   const old = await dashboardKey(dir);
   if (!apply) return { mode: 'preview' };
@@ -60,7 +63,7 @@ export async function rotateDashboardKey(root: string, id: string, apply: boolea
       await file.close();
     }
     if ((await dashboardKey(dir)) !== old)
-      throw new PulseError('CONFLICT', 'Dashboard credential changed during rotation.');
+      throw new RiscontroError('CONFLICT', 'Dashboard credential changed during rotation.');
     await rename(staging, join(dir, 'dashboard.env'));
   } catch (error) {
     await unlink(staging);
@@ -94,7 +97,7 @@ export async function openInstallation(
   const current = await layout('riscontro'),
     legacy = await layout('pulse');
   if (current.found && legacy.found)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Mixed installation files. Keep one matching configuration and database.',
     );
@@ -117,7 +120,7 @@ export async function openInstallation(
       (await store.getSetting('schema_version')) !== '1' ||
       JSON.stringify(await store.getConfig()) !== JSON.stringify(config)
     )
-      throw new PulseError('CONFLICT', 'Installation configuration mismatch.');
+      throw new RiscontroError('CONFLICT', 'Installation configuration mismatch.');
     return { config, store, databaseBytes, sidecarBytes };
   } catch (error) {
     store.driver.close?.();
@@ -132,13 +135,16 @@ export async function prepareInstallation(
   apply: boolean,
 ) {
   if (!installationId(id))
-    throw new PulseError('CONFIG', 'Choose a lowercase installation slug of up to 63 characters.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Choose a lowercase installation slug of up to 63 characters.',
+    );
   const parent = await realpath(root);
   await checkPath(parent, true);
   const dir = join(parent, id);
   const encoded = JSON.stringify(config) + '\n';
   if (Buffer.byteLength(encoded) > 1024 * 1024)
-    throw new PulseError('ROW_LIMIT', 'Installation configuration exceeds 1 MiB.');
+    throw new RiscontroError('ROW_LIMIT', 'Installation configuration exceeds 1 MiB.');
   const exists = await lstat(dir).then(
     () => true,
     (e: NodeJS.ErrnoException) => {
@@ -147,7 +153,7 @@ export async function prepareInstallation(
     },
   );
   if (exists)
-    throw new PulseError('CONFLICT', 'Installation already exists. Choose a new directory.');
+    throw new RiscontroError('CONFLICT', 'Installation already exists. Choose a new directory.');
   if (apply) {
     // Exclusive mkdir wins races. Publish the credential last so a partial
     // installation cannot serve requests. Never remove an operator directory.
@@ -168,7 +174,7 @@ export async function prepareInstallation(
       checked.store.driver.close?.();
       await writeFile(join(dir, 'dashboard.env'), freshKeyFile(), { flag: 'wx', mode: 0o600 });
     } catch {
-      throw new PulseError(
+      throw new RiscontroError(
         'UNAVAILABLE',
         'Setup stopped. Inspect the new private directory before retrying. No existing directory was replaced.',
       );

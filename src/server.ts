@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.js';
 import type { Secrets } from './auth.js';
-import { PulseError } from './errors.js';
+import { RiscontroError } from './errors.js';
 import { Store } from './storage/store.js';
 import { handle } from './api/handler.js';
 import type { AggregateBindings } from './collectors/bindings.js';
@@ -28,13 +28,16 @@ export async function startServer(
 ) {
   const local = ['127.0.0.1', '::1', 'localhost'].includes(host);
   if (!local && !['0.0.0.0', '::'].includes(host))
-    throw new PulseError('CONFIG', 'Server bind host must be loopback or an explicit wildcard.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Server bind host must be loopback or an explicit wildcard.',
+    );
   let publicUrl: URL | undefined;
   if (publicOrigin !== undefined) {
     try {
       publicUrl = new URL(publicOrigin);
     } catch {
-      throw new PulseError('CONFIG', 'Invalid public origin.');
+      throw new RiscontroError('CONFIG', 'Invalid public origin.');
     }
     if (
       publicUrl.protocol !== 'https:' ||
@@ -46,15 +49,15 @@ export async function startServer(
       publicUrl.hostname === 'localhost' ||
       ['127.0.0.1', '0.0.0.0', '[::1]'].includes(publicUrl.hostname)
     )
-      throw new PulseError('CONFIG', 'Public origin must be an exact external HTTPS origin.');
+      throw new RiscontroError('CONFIG', 'Public origin must be an exact external HTTPS origin.');
   }
   if (!local && !publicUrl)
-    throw new PulseError(
+    throw new RiscontroError(
       'CONFIG',
       'Non-loopback listening requires an exact HTTPS public origin and a reverse proxy.',
     );
   if (token.length < 24)
-    throw new PulseError('AUTH', 'PULSE_API_TOKEN must contain at least 24 characters.');
+    throw new RiscontroError('AUTH', 'PULSE_API_TOKEN must contain at least 24 characters.');
   return listenForReports(host, port, (authority) => {
     const base = publicUrl?.origin ?? `http://${authority}`;
     try {
