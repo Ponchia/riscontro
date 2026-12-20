@@ -290,6 +290,54 @@ test('portfolio cards keep overview counts without sending annotation details an
   }
 });
 
+test('watchlist targets expose only active choices and withhold scoped links and credentials', async () => {
+  const c = await setup();
+  const path = '/api/v1/discussion-targets';
+  try {
+    assert.equal((await handle(request(path, false), c)).status, 401);
+    assert.equal((await handle(request(path + '?tag=private'), c)).status, 400);
+    const read = async () => {
+      const response = await handle(request(path), c);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const text = await response.text();
+      assert.doesNotMatch(text, /TEST_TOKEN|never-expose-me|tokenEnv|connection|description/);
+      return JSON.parse(text);
+    };
+    const result = await read();
+    assert.deepEqual(result.links, { source: 'github.com/example/project' });
+    assert.deepEqual(result.projects[0].resources, [{ id: 'source', linkAllowed: true }]);
+    c.config.resources[0] = {
+      id: 'source',
+      provider: 'plausible',
+      siteId: 'example.invalid',
+      connection: 'auth',
+      timezone: 'UTC',
+      enabled: true,
+    };
+    const project = c.config.projects[0]!;
+    project.resources = [
+      {
+        resource: 'source',
+        allowShared: false,
+        scope: { hostname: 'example.invalid' },
+        effectiveTo: '2026-10-13',
+      },
+      { resource: 'source', allowShared: false, effectiveFrom: '2026-10-14' },
+    ];
+    const scoped = await read();
+    assert.deepEqual(scoped.links, {});
+    assert.deepEqual(scoped.projects[0].resources, [{ id: 'source', linkAllowed: false }]);
+    project.resources[1]!.effectiveFrom = '2026-10-15';
+    assert.deepEqual((await read()).projects, []);
+    project.resources[1]!.effectiveFrom = '2026-10-14';
+    c.config.resources[0]!.enabled = false;
+    assert.deepEqual((await read()).projects, []);
+  } finally {
+    c.store.driver.close?.();
+  }
+});
+
 test('discussion inbox is authenticated, strictly selected, bounded and isolated by effective project bindings', async () => {
   const c = await setup();
   const root = '/api/v1/discussions?days=2';

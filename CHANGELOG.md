@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build a private watchlist in Discussions. See which searches share
+  requests across projects and edit a saved file with its ignore rules. The demo
+  supports offline plans and still refuses live searches.
+
 - Fix the shared dashboard rehearsal on new Riscontro installations.
   Its optional discussion workload verifies that another installation
   refuses the session and measures inbox response size and latency.

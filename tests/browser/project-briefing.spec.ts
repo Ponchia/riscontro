@@ -527,3 +527,136 @@ test('checking a saved promotion requires fresh counts and produces a scoped off
   await expect(form.locator('code')).toBeHidden();
   expect(requests).toEqual([]);
 });
+
+test('watchlist builder plans shared queries without sending terms, and downloads a bounded draft', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  const requests: string[] = [];
+  page.on('request', (req) => requests.push(req.url()));
+  await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  const open = page.getByText('Build a search watchlist');
+  await expect(open).toBeVisible();
+  expect(requests.some((r) => r.includes('discussion-targets'))).toBe(false);
+  await open.press('Enter');
+  const draft = page.getByRole('form', { name: 'Public search watchlist' });
+  const project = draft.getByLabel('Project');
+  await project.selectOption('bronto-ui');
+  const resource = draft.getByLabel('Resource');
+  await resource.selectOption('ui-repo');
+  const match = draft.getByLabel('Match');
+  const add = draft.getByRole('button', { name: 'Add search' });
+  const save = draft.getByRole('button', { name: 'Download watchlist' });
+  await expect(draft).toContainText('github.com/example/ui');
+  await expect(match).toHaveValue('0');
+  requests.length = 0;
+  await add.press('Enter');
+  await expect(save).toBeDisabled();
+  await add.click();
+  await expect(draft.getByRole('status')).toContainText('Already planned');
+  await resource.selectOption('pages');
+  await expect(match.locator('option')).toHaveCount(5);
+  await match.selectOption({ label: 'mastodon.social · hashtag' });
+  const tag = draft.getByLabel('Tag', { exact: true });
+  await tag.fill('#private');
+  await add.click();
+  await expect(draft.getByRole('status')).toContainText('Check the search term');
+  await tag.fill('ExampleLib');
+  await add.click();
+  await project.selectOption('bronto-annotations');
+  await resource.selectOption('annotations-repo');
+  await tag.fill('examplelib');
+  await add.click();
+  await expect(draft.getByRole('status')).toContainText('shares an existing request');
+  await expect(draft).toContainText('3 / 100 searches · 2 / 20 provider requests');
+  const confirm = draft.getByRole('checkbox');
+  await confirm.check();
+  const pending = page.waitForEvent('download');
+  await save.click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe('watch.json');
+  expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toEqual({
+    maxRequests: 2,
+    searches: [
+      { project: 'bronto-ui', resource: 'ui-repo', source: 'hacker-news' },
+      { project: 'bronto-ui', resource: 'pages', source: 'mastodon', tag: 'ExampleLib' },
+      {
+        project: 'bronto-annotations',
+        resource: 'annotations-repo',
+        source: 'mastodon',
+        tag: 'examplelib',
+      },
+    ],
+  });
+  await expect(draft.locator('code')).toHaveText(
+    'node dist/cli.js mentions-watch --input .riscontro/watch.json --db .riscontro/demo.db',
+  );
+  await draft.getByRole('button', { name: /Remove .*Hacker News/ }).click();
+  await expect(save).toBeDisabled();
+  await expect(draft).toContainText('2 / 100 searches · 1 / 20 provider requests');
+  await match.selectOption({ label: 'Bluesky · account mention' });
+  await draft.getByLabel('Bluesky DID').fill('did:plc:' + 'a'.repeat(24));
+  await add.click();
+  await expect(draft).toContainText('3 / 100 searches · 2 / 20 provider requests');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(requests).toEqual([]);
+});
+
+test('reopen a private watchlist without losing the saved budget or ignored posts', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 820 });
+  await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  await page.getByText('Build a search watchlist').click();
+  const draft = page.getByRole('form', { name: 'Public search watchlist' });
+  const open = draft.getByLabel('Open an existing watch.json');
+  await expect(open).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const requests: string[] = [];
+  page.on('request', (req) => requests.push(req.url()));
+  const saved = {
+    maxRequests: 1,
+    searches: [{ project: 'bronto-ui', resource: 'ui-repo', source: 'hacker-news' }],
+    ignore: ['mention:bronto-ui:' + 'b'.repeat(64)],
+  };
+  const load = (data: unknown) =>
+    open.setInputFiles({
+      name: 'watch.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(data)),
+    });
+  const message = draft.getByRole('status');
+  await load({
+    ...saved,
+    searches: [...saved.searches, { ...saved.searches[0], source: 'bluesky', resource: 'pages' }],
+    maxRequests: 2,
+  });
+  await expect(message).toContainText('Could not open');
+  await expect(draft.getByRole('listitem')).toHaveCount(0);
+  await load(saved);
+  await expect(draft).toContainText('Ignored posts 1');
+  await expect(draft.getByLabel('Provider request limit')).toHaveValue('1');
+  await draft.getByRole('button', { name: /Remove .*Hacker News/ }).click();
+  await expect(message).toContainText('has ignored posts');
+  await draft.getByLabel('Project').selectOption('bronto-ui');
+  await draft.getByLabel('Resource').selectOption('ui-repo');
+  await draft.getByLabel('Match').selectOption({ label: 'DEV · tag' });
+  await draft.getByLabel('Tag', { exact: true }).fill('javascript');
+  const add = draft.getByText('Add search', { exact: true });
+  await add.click();
+  await expect(message).toContainText('limit is full');
+  await draft.getByRole('checkbox').check();
+  await draft.getByLabel('Provider request limit').selectOption('2');
+  await expect(draft.getByRole('checkbox')).not.toBeChecked();
+  await add.click();
+  await draft.getByRole('button', { name: /Remove .*Hacker News/ }).click();
+  await draft.getByRole('checkbox').check();
+  const pending = page.waitForEvent('download');
+  await draft.getByText('Download watchlist').click();
+  expect(JSON.parse(await readFile(await (await pending).path(), 'utf8'))).toEqual({
+    ...saved,
+    maxRequests: 2,
+    searches: [{ project: 'bronto-ui', resource: 'ui-repo', source: 'devto', tag: 'javascript' }],
+  });
+  expect(requests).toEqual([]);
+});

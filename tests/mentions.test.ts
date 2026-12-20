@@ -55,13 +55,14 @@ const story = {
 };
 const blue = { source: 'bluesky', resource: 'source', tag: 'example' };
 const hn = { source: 'hacker-news', resource: 'source' };
-async function setup(t: TestContext) {
+async function setup(t: TestContext, demo = false) {
   const dir = mkdtempSync(join(tmpdir(), 'discussion-'));
   const path = join(dir, 'private.db');
   const input = join(dir, 'posts.json');
   const shared = { resource: 'source', allowShared: true, effectiveFrom: window.from };
   const config = parseConfig({
     ...fixture('github'),
+    demo,
     projects: ['a', 'b'].map((id) => ({ id, label: id, resources: [shared] })),
   });
   const store = new Store(new SqliteDriver(path));
@@ -275,6 +276,25 @@ test('anonymous story requests stay bounded, fail closed on partial data and nev
     code: 'CONFIG',
   });
   assert.equal(client.requests, 0);
+});
+
+test('demos allow offline watchlist planning but refuse dispatch, and disabled resources cannot be planned', async (t) => {
+  const { path, config, store } = await setup(t, true);
+  const policy = { maxRequests: 1, searches: [{ project: 'a', ...hn }] };
+  let calls = 0;
+  const run = (fetch = false) =>
+    watchMentions(path, policy, { fetch }, now, undefined, async () => {
+      calls++;
+      return Response.json({ hits: [] });
+    });
+  assert.equal((await run()).plannedRequests, 1);
+  await assert.rejects(run(true), { code: 'CONFIG' });
+  await store.register(
+    { ...config, resources: config.resources.map((r) => ({ ...r, enabled: false })) },
+    now,
+  );
+  await assert.rejects(run(), { code: 'CONFIG' });
+  assert.equal(calls, 0);
 });
 
 test('watchlist plans unique requests before dispatch, shares one response and keeps public post details out of reviews', async (t) => {

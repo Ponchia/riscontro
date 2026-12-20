@@ -2,10 +2,10 @@ import type { Resource } from '../config.js';
 import { invariant, RiscontroError } from '../errors.js';
 import { day } from '../time.js';
 import { array, number, object, text } from '../validation.js';
+import { plc, tagName, stackTag, devTag } from '../../web/watch-rules.js';
+import { publicTarget } from '../discussion-targets.js';
 
-const plc = /^did:plc:[a-z2-7]{24}$/;
 const postUri = /^at:\/\/(did:plc:[a-z2-7]{24})\/app\.bsky\.feed\.post\/([a-z0-9]{1,32})$/;
-const tagName = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const querySize = 50;
 export const discussionSources = [
   'bluesky',
@@ -14,24 +14,6 @@ export const discussionSources = [
   'devto',
   'stack-overflow',
 ] as const;
-
-function publicTarget(resource: Resource) {
-  switch (resource.provider) {
-    case 'github':
-      return 'github.com/' + resource.repository.toLowerCase();
-    case 'npm':
-      return 'www.npmjs.com/package/' + resource.package;
-    case 'pypi':
-      return 'pypi.org/project/' + resource.package;
-    case 'plausible':
-      return resource.siteId;
-    default:
-      throw new RiscontroError(
-        'CONFIG',
-        'For link matching select a GitHub, npm, PyPI or Plausible resource.',
-      );
-  }
-}
 
 export function discussionSearch(
   resource: Resource,
@@ -56,7 +38,7 @@ export function discussionSearch(
   }
   if (source === 'devto' || source === 'stack-overflow') {
     const stack = source === 'stack-overflow';
-    const allowed = stack ? /^[a-z0-9.+#][a-z0-9.+#-]{0,34}$/ : /^[a-z0-9]{1,30}$/;
+    const allowed = stack ? stackTag : devTag;
     if (!tag || !allowed.test(tag) || account !== undefined)
       throw new RiscontroError(
         'CONFIG',
@@ -98,6 +80,11 @@ export function discussionSearch(
   if (account !== undefined && !plc.test(account))
     throw new RiscontroError('CONFIG', 'Use the Bluesky account’s stable did:plc identifier.');
   const link = tag || account ? undefined : publicTarget(resource);
+  if (!tag && !account && !link)
+    throw new RiscontroError(
+      'CONFIG',
+      'For link matching select a GitHub, npm, PyPI or Plausible resource.',
+    );
   const target = tag ? '#' + tag.toLowerCase() : account ? 'account mention' : 'project link';
   const url =
     source === 'bluesky'

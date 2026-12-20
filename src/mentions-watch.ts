@@ -14,6 +14,8 @@ import {
   readDiscussionPage,
 } from './mentions.js';
 
+import { maxRequests as requestLimit, maxSearches } from '../web/watch-rules.js';
+
 const selector = z.strictObject({
   project: z.string(),
   resource: z.string(),
@@ -23,8 +25,8 @@ const selector = z.strictObject({
 });
 const policy = z.strictObject({
   ignore: z.optional(z.array(z.string()).check(z.maxLength(500))),
-  maxRequests: z.int().check(z.gte(1), z.lte(20)),
-  searches: z.array(selector).check(z.minLength(1), z.maxLength(100)),
+  maxRequests: z.int().check(z.gte(1), z.lte(requestLimit)),
+  searches: z.array(selector).check(z.minLength(1), z.maxLength(maxSearches)),
 });
 
 type Page = Awaited<ReturnType<typeof readDiscussionPage>>;
@@ -42,7 +44,7 @@ type Outcome = {
   unchanged?: number;
   published?: number;
 };
-function plan(config: Config, input: unknown) {
+function plan(config: Config, input: unknown, live: boolean) {
   const parsed = policy.safeParse(input);
   if (!parsed.success)
     throw new RiscontroError(
@@ -56,7 +58,9 @@ function plan(config: Config, input: unknown) {
     const project = config.projects.find((p) => p.id === entry.project);
     if (!project)
       throw new RiscontroError('CONFIG', 'Unknown project at search index ' + index + '.');
-    const item = prepareSearch(config, project, { ...entry, fetch: true });
+    const item = prepareSearch(config, project, { ...entry, fetch: live });
+    if (!item.resource.enabled)
+      throw new RiscontroError('CONFIG', 'Watchlists require enabled resources.');
     const group = projects.get(project.id) ?? [];
     if (group.some((p) => p.search.url === item.search.url))
       throw new RiscontroError('CONFIG', 'Repeated project search at index ' + index + '.');
@@ -98,7 +102,7 @@ export async function watchMentions(
   if (options.changes && !options.fetch)
     throw new RiscontroError('CONFIG', 'Use --changes only with an explicit --fetch.');
   const config = await discussionConfig(path, expected);
-  const { queries, projects, maxRequests, ignore } = plan(config, input);
+  const { queries, projects, maxRequests, ignore } = plan(config, input, Boolean(options.fetch));
   const stack = [...queries.values()].some((search) => search.source === 'stack-overflow');
   if (options['quota-root'] && !stack)
     throw new RiscontroError('CONFIG', 'Use --quota-root only with Stack Overflow searches.');

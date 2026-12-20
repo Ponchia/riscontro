@@ -13,6 +13,7 @@ import { projectReport, portfolio, portfolioCards } from '../report.js';
 import { compareRelease, readReleaseReports, releaseWindows } from '../release-review.js';
 import { compareWebsiteSources } from '../source-comparison.js';
 import { Store } from '../storage/store.js';
+import { discussionTargets } from '../discussion-targets.js';
 import { discussionInbox, inboxSelection } from '../storage/discussion-inbox.js';
 import { doctor } from '../sync.js';
 import { addDays, dateInZone, reportRange, type DateRange } from '../time.js';
@@ -87,7 +88,14 @@ function limitFor(url: URL, maximum = 1000): number {
 /** Query selectors are a contract, not hints: never return a broader result silently. */
 function validateQuery(url: URL, now: Date) {
   const dateKeys = ['from', 'to', 'days'];
-  const plain = new Set(['projects', 'connectors', 'health', 'metrics', 'export']);
+  const plain = new Set([
+    'discussion-targets',
+    'projects',
+    'connectors',
+    'health',
+    'metrics',
+    'export',
+  ]);
   const tail = url.pathname.slice('/api/v1/'.length);
   const release = /^projects\/([a-z][a-z0-9_-]{0,63})\/release-review$/.exec(tail);
   let allowed: string[] | undefined;
@@ -179,6 +187,8 @@ const ASSETS = new Set([
   '/release-review.js',
   '/reviewed-link.js',
   '/post-draft.js',
+  '/watch-rules.js',
+  '/watch-draft.js',
   '/style.css',
   '/login',
   '/login.html',
@@ -415,6 +425,8 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
     }
     if (url.pathname === root + '/connectors')
       return secure(json({ schemaVersion: 1, connectors: connectorCatalog() }));
+    if (url.pathname === root + '/discussion-targets')
+      return secure(json(discussionTargets(data.config, now)));
     if (url.pathname === root + '/projects')
       return secure(
         json({

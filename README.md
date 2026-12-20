@@ -117,8 +117,8 @@ Save [reviewed links from Reddit, X, YouTube and LinkedIn](docs/discussions.md#s
 in one private draft. Filter promotions and compare comments, replies and views on a later check.
 [Try the LinkedIn walkthrough](https://ponchia.github.io/riscontro/discussions/#linkedin)
 to follow a referral and compare two manual checks without an account.
-Use a [saved watchlist](docs/discussions.md#check-several-projects-together)
-to check multiple projects within a request budget. Weekly and monthly
+In Discussions, [build a search watchlist](docs/discussions.md#check-several-projects-together)
+and see how many requests a check needs across projects before fetching. Weekly and monthly
 reviews highlight tracked posts without including their permalinks.
 
 ## Run the complete demo
