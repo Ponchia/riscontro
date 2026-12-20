@@ -9,7 +9,7 @@ review-write tool, per-project authorization, tenant registry, or marketplace
 OAuth service.
 
 See the agent plugin guide for installation. The source-build entrypoint is
-`node /absolute/path/to/riscontro/dist/cli.js mcp --config /private/pulse.config.json --db /private/pulse.db`.
+`node /absolute/path/to/riscontro/dist/cli.js mcp --config /private/riscontro.config.json --db /private/riscontro.db`.
 Use an already initialized database whose saved configuration matches the
 supplied file. Omitting `--config` uses its saved configuration. Stdio startup
 does not create or migrate a database. Standard output is reserved for MCP;

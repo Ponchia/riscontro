@@ -101,7 +101,7 @@ export async function checkMcp(dir, installed) {
   }
   assert.deepEqual(await readdir(cwd), []);
   run('init', '--project', 'example', '--package', '@example/ui', '--repository', 'example/ui');
-  const setup = JSON.parse(await readFile(join(cwd, 'pulse.config.json'), 'utf8'));
+  const setup = JSON.parse(await readFile(join(cwd, 'riscontro.config.json'), 'utf8'));
   assert.deepEqual(setup.projects[0].resources, [
     { resource: 'package' },
     { resource: 'repository' },
@@ -112,7 +112,7 @@ export async function checkMcp(dir, installed) {
   const again = spawnSync(bin, ['init'], { cwd, env, encoding: 'utf8' });
   assert.equal(again.status, 1);
   assert.match(again.stderr, /already exists/);
-  assert.deepEqual(await readdir(cwd), ['pulse.config.json']);
+  assert.deepEqual(await readdir(cwd), ['riscontro.config.json']);
   const inventory = join(cwd, 'channels.json');
   run(
     'init',
@@ -166,7 +166,7 @@ export async function checkMcp(dir, installed) {
     ),
   );
   run('demo', '--scenario', 'evidence');
-  const db = join(cwd, '.pulse', 'demo-evidence.db');
+  const db = join(cwd, '.riscontro', 'demo-evidence.db');
   const before = await readFile(db);
   const digest = JSON.parse(run('digest', 'weekly', '--db', db, '--json'));
   assert.equal(digest.cadence, 'weekly');

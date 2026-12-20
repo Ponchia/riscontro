@@ -2,10 +2,32 @@
 
 Lifecycle: current
 
-`pulse.config.json` is private operator configuration and is ignored by Git.
+`riscontro.config.json` is private operator configuration and is ignored by Git.
 Validate it with `riscontro validate --json`. The generated editor schema is
-[`schemas/config.schema.json`](../schemas/config.schema.json); executable
+[`schemas/config.schema.json`](../schemas/config.schema.json). Executable
 validation additionally enforces cross-resource identity and overlap rules.
+
+## Local files and upgrades
+
+| Purpose       | Current source checkout       | Published beta.6 and earlier |
+| ------------- | ----------------------------- | ---------------------------- |
+| Configuration | `riscontro.config.json`       | `pulse.config.json`          |
+| Local history | `.riscontro/riscontro.db`     | `.pulse/pulse.db`            |
+| Standard demo | `.riscontro/demo.db`          | `.pulse/demo.db`             |
+| Evidence demo | `.riscontro/demo-evidence.db` | `.pulse/demo-evidence.db`    |
+
+Use the files already on disk. Keep the existing project and resource IDs,
+including `pulse` in older starter projects. The CLI checks each default
+file independently. If both versions of a file exist, give its full path
+with `--config` or `--db`. Explicit options take priority. An empty
+`.riscontro/` directory cannot hide an older database. No files are moved
+or merged. Keep SQLite journals and sidecars with their database.
+
+Back up before upgrading. Keep both layouts private. If your installation
+lives outside this checkout, ignore these paths in its own version control.
+Provider credentials, existing archive identifiers and server environment
+variables remain compatible. For managed installations see the separate
+[pilot layout settings](managed-pilot.md#prepare-one-isolated-pilot).
 
 ## Connections, resources and projects
 

@@ -2,6 +2,9 @@
 node_modules
 dist
 .pulse
+.riscontro
+**/.riscontro
+**/.pulse
 .env*
 *.db
 *.sqlite*
@@ -13,6 +16,11 @@ playwright-report
 .wrangler
 pulse.config.json
 pulse.private.json
+riscontro.config.json
+riscontro.private.json
+**/riscontro.config.json
+**/riscontro.private.json
+**/pulse.private.json
 wrangler.private.*
 wrangler.local.*
 *.bundle

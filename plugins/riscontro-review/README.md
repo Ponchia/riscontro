@@ -25,7 +25,7 @@ For an existing checkout, start from its repository root and use a revision
 containing this plugin and the `mcp` command. `npm ci` runs the package's
 `prepare` script, which invokes `npm run build` to create `dist/cli.js`.
 The demo then creates an initialized, registered **synthetic** database at
-`.pulse/demo.db` and its matching `.pulse/demo.config.json`. It makes no
+`.riscontro/demo.db` and its matching `.riscontro/demo.config.json`. It makes no
 provider requests.
 
 From that repository root, set absolute paths in the same terminal that will
@@ -33,8 +33,8 @@ launch the client:
 
 ```sh
 export PULSE_CLI_PATH="$(pwd)/dist/cli.js"
-export PULSE_CONFIG_PATH="$(pwd)/.pulse/demo.config.json"
-export PULSE_DB_PATH="$(pwd)/.pulse/demo.db"
+export PULSE_CONFIG_PATH="$(pwd)/.riscontro/demo.config.json"
+export PULSE_DB_PATH="$(pwd)/.riscontro/demo.db"
 ```
 
 For your own projects, first complete the
@@ -43,8 +43,8 @@ or an explicit archive restore, then replace the two data paths with the
 existing installation's absolute paths:
 
 ```sh
-export PULSE_CONFIG_PATH="/private/pulse/pulse.config.json"
-export PULSE_DB_PATH="/private/pulse/pulse.db"
+export PULSE_CONFIG_PATH="/private/riscontro/riscontro.config.json"
+export PULSE_DB_PATH="/private/riscontro/riscontro.db"
 ```
 
 Keep the synthetic and real databases separate. The configuration and database

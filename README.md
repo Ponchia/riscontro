@@ -175,16 +175,22 @@ independent local SQLite database with no network/API keys.
 
 ## Start a real private installation
 
+Fresh source checkouts use `riscontro.config.json` and
+`.riscontro/riscontro.db`. The published beta.6 uses the previous paths.
+An upgrade reads existing files in place. See the
+[path selection rules](docs/configuration.md#local-files-and-upgrades)
+before combining installations.
+
 ```sh
 npm run build
 node dist/cli.js init
-# Review pulse.config.json. It is ignored by Git.
+# Review riscontro.config.json. It is ignored by Git.
 # Create .env from .env.example and use selected-resource credentials.
 node --env-file=.env dist/cli.js validate
 node --env-file=.env dist/cli.js probe --json
 node --env-file=.env dist/cli.js sync --provider github
 node --env-file=.env dist/cli.js sync --provider npm
-node --env-file=.env dist/cli.js report pulse --days 30
+node --env-file=.env dist/cli.js report riscontro --days 30
 node --env-file=.env dist/cli.js serve
 ```
 
@@ -255,7 +261,7 @@ node dist/cli.js sync --provider github --dry-run --json
 node dist/cli.js review --days 30
 node dist/cli.js review --days 30 --json --out /private/owner-review.json
 node dist/cli.js brief --days 30
-node dist/cli.js report pulse --format csv --out /private/pulse-report.csv
+node dist/cli.js report riscontro --format csv --out /private/riscontro-report.csv
 ```
 
 The private **Owner review** dashboard uses those same source-aware
@@ -332,8 +338,8 @@ riscontro doctor --json
 riscontro sync --resource docs --group pages --from 2026-10-01 --to 2026-10-07
 riscontro compare project-one project-two --days 30 --json
 riscontro annotate --resource ui-repository --date 2026-10-14 --title 'Documentation release'
-riscontro export --out /private/backup/pulse.json
-riscontro import --db /private/restored.db --input /private/backup/pulse.json
+riscontro export --out /private/backup/riscontro.json
+riscontro import --db /private/restored.db --input /private/backup/riscontro.json
 ```
 
 `riscontro` is available after installing the package (`npx riscontro` in a project); from

@@ -349,6 +349,7 @@ test('invalid CLI due-only combinations fail before creating a database or readi
       assert.equal(result.status, 1, flags.join(' '));
       assert.match(result.stderr, /Due-only selection requires sync/);
       assert.equal(existsSync(join(dir, '.pulse')), false);
+      assert.equal(existsSync(join(dir, '.riscontro')), false);
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -464,6 +465,22 @@ test('portable collector serializes opted-in correction cycles and preserves exp
       /collector cycle failed/,
       'source failure does not stop later cycles',
     );
+    for (const layout of ['pulse', 'riscontro']) {
+      writeFileSync(counter, '0');
+      writeFileSync(capture, '');
+      const pilot = spawnSync('/bin/sh', [script, layout], {
+        encoding: 'utf8',
+        timeout: 4000,
+        env,
+      });
+      assert.equal(pilot.status, 0, pilot.stderr);
+      for (const line of readFileSync(capture, 'utf8').trim().split('\n'))
+        assert.ok(
+          line.includes(
+            '--config /run/riscontro/config.json --db /app/.riscontro/' + layout + '.db',
+          ),
+        );
+    }
     for (const invalid of [
       { PULSE_COLLECT_READY_ONLY: 'maybe' },
       { PULSE_COLLECT_EXECUTION_PROFILE: 'unbounded' },

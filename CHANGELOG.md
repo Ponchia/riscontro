@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fresh source installations use `riscontro.config.json` and
+  `.riscontro/riscontro.db`. The starter project is now `riscontro`.
+  Existing local files are detected in place. For older managed pilots,
+  set `RISCONTRO_PILOT_LAYOUT=pulse` when upgrading the Compose template.
+
 - Spot social referrals even without a tracked post. Project briefings
   show dated GitHub, Cloudflare and Matomo readings separately. The
   evidence demo includes a LinkedIn example.

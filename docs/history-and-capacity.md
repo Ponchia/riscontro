@@ -94,7 +94,7 @@ Start with a [reviewed configuration](configuration.md) and a backup.
 For a fresh, disposable example, create all three sources with
 `node dist/cli.js init --project sample --package example-library --repository example/library --pypi example-lib`.
 Before the first import, add `"views"` to the GitHub resource's `groups`
-array in `pulse.config.json`. The default setup selects only public
+array in `riscontro.config.json`. The default setup selects only public
 repository and release data. Keep the same configuration for all three files.
 The example resource IDs are `package`, `repository` and `pypi`.
 Run `node dist/cli.js validate`. No provider token is required for file imports.
@@ -309,8 +309,8 @@ node dist/cli.js digest-batch weekly --root /srv/riscontro --input /private/owne
 node dist/cli.js digest-batch weekly --root /srv/riscontro --input /private/owners.json --compact --apply
 ```
 
-Each installation must already contain a matching `pulse.config.json`,
-a readable `data/pulse.db` and a private `digests/` directory. A read-only
+Each installation must already contain a matching `riscontro.config.json`,
+a readable `data/riscontro.db` and a private `digests/` directory. A read-only
 mount may require the running dashboard to maintain SQLite WAL sidecars.
 Preview computes the reviews without writing reports. Apply publishes each
 file under its own installation with [archive retry rules](reporting.md#recurring-private-reviews).

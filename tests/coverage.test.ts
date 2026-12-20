@@ -112,7 +112,7 @@ test('coverage CLI reports gaps with exit 2 and never opens its database path', 
   try {
     const config = join(dir, 'config.json');
     const inventory = join(dir, 'inventory.json');
-    const db = join(dir, '.pulse');
+    const db = join(dir, '.riscontro');
     writeFileSync(config, JSON.stringify(base()));
     writeFileSync(inventory, JSON.stringify(input));
     const result = spawnSync(
@@ -133,7 +133,7 @@ test('coverage CLI bounds input bytes and rejects unsupported private output wit
   try {
     const config = join(dir, 'config.json');
     const inventory = join(dir, 'inventory.json');
-    const db = join(dir, '.pulse');
+    const db = join(dir, '.riscontro');
     const out = join(dir, 'never-written.json');
     writeFileSync(config, JSON.stringify(base()));
     const run = (extra: string[] = []) =>

@@ -9,11 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 const file = fileURLToPath(new URL('../compose.pilot.yaml', import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'riscontro-compose-'));
-function render(id, port) {
+function render(id, port, layout = 'riscontro') {
   const dir = join(root, id);
   mkdirSync(dir, { mode: 0o700 });
   for (const name of ['data', 'digests']) mkdirSync(join(dir, name), { mode: 0o700 });
-  writeFileSync(join(dir, 'pulse.config.json'), '{}');
+  writeFileSync(join(dir, layout + '.config.json'), '{}');
   for (const name of ['dashboard', 'collector']) {
     writeFileSync(join(dir, name + '.env'), 'TEST_' + name.toUpperCase() + '=' + id + '\n', {
       mode: 0o600,
@@ -24,6 +24,7 @@ function render(id, port) {
     HOME: root,
     RISCONTRO_PILOTS: root,
     RISCONTRO_PILOT_ID: id,
+    ...(layout === 'pulse' ? { RISCONTRO_PILOT_LAYOUT: layout } : {}),
     RISCONTRO_PORT: String(port),
     RISCONTRO_IMAGE: 'riscontro:synthetic',
     RISCONTRO_ORIGIN: 'https://' + id + '.invalid',
@@ -63,17 +64,19 @@ function render(id, port) {
     assert.equal(service.read_only, true);
     const mounts = Object.fromEntries(service.volumes.map((v) => [v.target, v]));
     assert.equal(service.volumes.length, service === digest ? 3 : 2);
-    assert.equal(mounts['/run/pulse/config.json'].source, join(dir, 'pulse.config.json'));
-    assert.ok(mounts['/run/pulse/config.json'].read_only);
-    assert.equal(mounts['/app/.pulse'].source, join(dir, 'data'));
-    assert.equal(Boolean(mounts['/app/.pulse'].read_only), service === digest);
+    assert.equal(mounts['/run/riscontro/config.json'].source, join(dir, layout + '.config.json'));
+    assert.ok(mounts['/run/riscontro/config.json'].read_only);
+    assert.equal(mounts['/app/.riscontro'].source, join(dir, 'data'));
+    assert.equal(Boolean(mounts['/app/.riscontro'].read_only), service === digest);
+    if (service === collector) assert.deepEqual(service.command, [layout]);
+    else assert.ok(service.command.includes('/app/.riscontro/' + layout + '.db'));
     if (service === digest) assert.equal(mounts['/archive'].source, join(dir, 'digests'));
   }
 }
 try {
   writeFileSync(join(root, 'empty.env'), '');
   render('studio-a', 14821);
-  render('studio-b', 14822);
+  render('studio-b', 14822, 'pulse');
   console.log(
     'Verified two separate Compose projects, roots, credentials, ports and network-free review jobs. Configuration only.',
   );

@@ -109,6 +109,7 @@ test('riscontro graph is an offline configuration projection and does not create
     assert.deepEqual(JSON.parse(output), projectGraph(config, 'project'));
     assert.doesNotMatch(output, /TEST_TOKEN|synthetic-graph-secret|connection/);
     await assert.rejects(access(join(directory, '.pulse')));
+    await assert.rejects(access(join(directory, '.riscontro')));
     assert.throws(() =>
       run('graph', 'project', '--config', configPath, '--db', join(directory, 'forbidden.db')),
     );

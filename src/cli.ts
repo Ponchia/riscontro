@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { validateCliInput } from './cli-options.js';
+import { localConfig, localDatabase } from './local-paths.js';
 import { readFileSync, realpathSync } from 'node:fs';
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -123,7 +124,7 @@ riscontro serve-pilot --root DIR --input FILE [--check | --port 4177]
                                          Check or serve private dashboards behind a TLS proxy
 riscontro demo [--serve --scenario evidence]  Seed isolated SYNTHETIC portfolio or cross-source evidence data
 
-Options: --config FILE (pulse.config.json), --db FILE (.pulse/pulse.db),
+Options: --config FILE (riscontro.config.json), --db FILE (.riscontro/riscontro.db),
  --from YYYY-MM-DD --to YYYY-MM-DD, --resource ID, --group GROUP,
  --max-jobs N --chunk-days N --rotate --dry-run, --json, --format FORMAT,
  Sync/reconcile: --ready-only and --execution-profile free for bounded provider requests.
@@ -307,9 +308,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       ? range(v.from, v.to, MAX_PROBE_DAYS)
       : undefined;
   const now = new Date();
-  const configPath = resolve(v.config ?? 'pulse.config.json');
+  const configFile = () => (v.config === undefined ? localConfig() : resolve(v.config));
   if (command === 'history-template') {
-    const output = archiveTemplate(await configFrom(configPath), v.resource!, v.group, now, v);
+    const output = archiveTemplate(await configFrom(configFile()), v.resource!, v.group, now, v);
     if (v.out)
       await writeFile(v.out, output + (v.format === 'csv' ? '\r\n' : '\n'), {
         flag: 'wx',
@@ -391,7 +392,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (command === 'pilot-init') {
-    const config = parseConfig(await privateJson(configPath, 1024 * 1024));
+    const config = parseConfig(await privateJson(configFile(), 1024 * 1024));
     const result = await prepareInstallation(v.root!, positionals[1]!, config, !!v.apply);
     console.log(JSON.stringify(result));
     return 0;
@@ -451,21 +452,21 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         'CONFIG',
         'Use riscontro graph PROJECT --config FILE --json; graph reads configuration only.',
       );
-    const config = await configFrom(configPath);
+    const config = await configFrom(configFile());
     console.log(JSON.stringify(projectGraph(config, positionals[1]!), null, 2));
     return 0;
   }
   if (command === 'coverage') {
     if (!v.input || positionals.length !== 1)
       throw new PulseError('CONFIG', 'Use riscontro coverage --input inventory.json.');
-    const config = await configFrom(configPath);
+    const config = await configFrom(configFile());
     const input = await privateJson(resolve(v.input), 256 * 1024);
     const result = auditCoverage(config, input);
     console.log(JSON.stringify(result, null, 2));
     return result.configured ? 0 : 2;
   }
   if (command === 'probe') {
-    const config = await configFrom(configPath);
+    const config = await configFrom(configFile());
     const result = await probe(config, process.env, {
       ...selection,
       now,
@@ -478,7 +479,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
 
   if (command === 'plan' || command === 'validate' || v['dry-run']) {
-    const config = await configFrom(configPath);
+    const config = await configFrom(configFile());
     if (v.rotate && v['dry-run'])
       throw new PulseError(
         'CONFIG',
@@ -502,6 +503,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
 
   if (command === 'init') {
+    const configPath = configFile();
     let example: string;
     if (v['npm-versions'] && !v.package)
       throw new PulseError('CONFIG', '--npm-versions requires --package.');
@@ -639,21 +641,19 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   }
   const isDemo = command === 'demo';
   const scenario: DemoScenario = v.scenario === 'evidence' ? 'evidence' : 'portfolio';
-  const dbPath = resolve(
-    v.db ??
-      (isDemo
-        ? scenario === 'evidence'
-          ? '.pulse/demo-evidence.db'
-          : '.pulse/demo.db'
-        : '.pulse/pulse.db'),
-  );
+  const dbPath =
+    v.db !== undefined
+      ? resolve(v.db)
+      : v.demo || v['remote-d1']
+        ? ':memory:'
+        : localDatabase(isDemo ? scenario : undefined);
   if (command === 'mentions-watch') {
     const result = await watchMentions(
       dbPath,
       await privateJson(v.input, 64 * 1024),
       v,
       now,
-      v.config ? await configFrom(configPath) : undefined,
+      v.config ? await configFrom(configFile()) : undefined,
     );
     console.log(JSON.stringify(result, null, 2));
     return result.outcomes.some((row) => row.status === 'failed') ? 2 : 0;
@@ -664,7 +664,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       positionals[1]!,
       v,
       now,
-      v.config ? await configFrom(configPath) : undefined,
+      v.config ? await configFrom(configFile()) : undefined,
     );
     console.log(v.json ? JSON.stringify(result, null, 2) : formatMentions(result));
     return 0;
@@ -673,7 +673,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   // private JSON file must not create a database or echo its contents.
   const archive = command === 'import' ? await privateJson(v.input, 100 * 1024 * 1024) : undefined;
   if (command === 'history-next') {
-    const config = await configFrom(configPath);
+    const config = await configFrom(configFile());
     if (config.demo)
       throw new PulseError('CONFIG', 'History collection requires a non-demo installation.');
     await stat(dbPath).catch(() => {
@@ -719,7 +719,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     }
   }
   if (command === 'import-history') {
-    const config = await configFrom(configPath);
+    const config = await configFrom(configFile());
     const result = await importHistory(
       config,
       v.resource!,
@@ -773,7 +773,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const config = await store.getConfig();
       if (!config)
         throw new PulseError('CONFIG', 'Coverage requires an existing registered database.');
-      if (v.config && JSON.stringify(await configFrom(configPath)) !== JSON.stringify(config))
+      if (v.config && JSON.stringify(await configFrom(configFile())) !== JSON.stringify(config))
         throw new PulseError(
           'CONFLICT',
           'Coverage configuration differs from the registered database. Reconcile it explicitly before reading evidence.',
@@ -819,7 +819,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           'CONFIG',
           'Read-only access requires an existing registered database. Run an explicit setup or collection first.',
         );
-      if (v.config && JSON.stringify(await configFrom(configPath)) !== JSON.stringify(config))
+      if (v.config && JSON.stringify(await configFrom(configFile())) !== JSON.stringify(config))
         throw new PulseError(
           'CONFLICT',
           'Configuration differs from the registered database. Reconcile it explicitly before reading evidence.',
@@ -895,7 +895,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           );
         const args = v.demo
           ? ['--demo']
-          : ['--db', dbPath, ...(v.config ? ['--config', configPath] : [])];
+          : ['--db', dbPath, ...(v.config ? ['--config', configFile()] : [])];
         console.log(
           JSON.stringify(
             {
@@ -938,6 +938,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     command === 'review-record'
       ? validateReviewInput(await privateJson(v.input, 65536))
       : undefined;
+  // Resolve configuration before opening SQLite, including ambiguous upgrade paths.
+  const local =
+    !isDemo && !v['remote-d1'] && command !== 'import' ? await configFrom(configFile()) : undefined;
   const store = new Store(
     v['remote-d1'] ? d1OperatorDriver(process.env) : new SqliteDriver(dbPath),
   );
@@ -956,7 +959,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     if (isDemo) {
       config = await seedDemo(store, now, scenario);
       const path = resolve(
-        scenario === 'evidence' ? '.pulse/demo-evidence.config.json' : '.pulse/demo.config.json',
+        dirname(dbPath) === resolve('.pulse') ? '.pulse' : '.riscontro',
+        scenario === 'evidence' ? 'demo-evidence.config.json' : 'demo.config.json',
       );
       await mkdir(dirname(path), { recursive: true, mode: 0o700 });
       await writeFile(path, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
@@ -970,7 +974,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       if (!registered)
         throw new PulseError('CONFIG', 'The remote database has no registered configuration.');
       config = registered;
-    } else config = await configFrom(configPath);
+    } else config = local!;
     if (!v['remote-d1']) await store.register(config);
     if (command === 'review-record') {
       const record = await recordReview(config, store, reviewInput, now, v['expected-revision']);

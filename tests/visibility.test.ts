@@ -317,6 +317,7 @@ test('operator CLI works without project config/database, writes privately and r
     );
     assert.equal((await stat(out)).mode & 0o777, 0o600);
     await assert.rejects(stat(join(dir, '.pulse')), /ENOENT/);
+    await assert.rejects(stat(join(dir, '.riscontro')), /ENOENT/);
     assert.equal(
       await main(['visibility', 'report', '--suite', suitePath, '--input', out, '--out', report]),
       0,

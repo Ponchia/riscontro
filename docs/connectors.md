@@ -28,7 +28,7 @@ npx riscontro validate
 npx riscontro plan --json
 ```
 
-Review `pulse.config.json` and the plan before requesting any data. The
+Review `riscontro.config.json` and the plan before requesting any data. The
 generated Google and Bing connections reference `GSC_SERVICE_ACCOUNT_JSON` and
 `BING_WEBMASTER_API_KEY`. Grant the Google service account read access to that
 property. Keep API keys in the environment. Search query collection is off by

@@ -63,8 +63,8 @@ environment file, never in arguments, shell history, public logs or tracked conf
 ```sh
 umask 077
 CLI=/srv/pulse/dist/cli.js
-CONFIG=/private/pilot/pulse.config.json
-DB=/private/pilot/pulse.db
+CONFIG=/private/pilot/riscontro.config.json
+DB=/private/pilot/riscontro.db
 ENV=/private/pilot/provider.env
 FROM=2026-11-10
 TO=2026-11-11

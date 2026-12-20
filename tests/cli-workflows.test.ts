@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, readdirSync, renameSync, symlinkSync } from 'node:fs';
 import { fixture } from './helpers.js';
 import { Store } from '../src/storage/store.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
@@ -24,6 +24,46 @@ function run(dir: string, args: string[]) {
     timeout: 15000,
   });
 }
+test('new defaults use Riscontro and existing Pulse installations stay in place', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'riscontro-upgrade-'));
+  try {
+    const config = join(dir, 'riscontro.config.json'),
+      legacy = join(dir, 'pulse.config.json');
+    const currentDB = join(dir, '.riscontro', 'riscontro.db'),
+      oldDB = join(dir, '.pulse', 'pulse.db');
+    const init = run(dir, ['init']);
+    assert.equal(init.status, 0, init.stderr);
+    const setup = JSON.parse(readFileSync(config, 'utf8'));
+    assert.equal(setup.projects[0].id, 'riscontro');
+    assert.equal(setup.projects[0].label, 'Riscontro');
+    assert.equal(run(dir, ['validate']).status, 0);
+    const fresh = run(dir, ['report', 'riscontro', '--json']);
+    assert.equal(fresh.status, 0, fresh.stderr);
+    assert.equal(existsSync(currentDB), true);
+    assert.equal(existsSync(oldDB), false);
+    mkdirSync(join(dir, '.pulse'));
+    renameSync(currentDB, oldDB);
+    renameSync(config, legacy);
+    assert.equal(run(dir, ['validate']).status, 0);
+    assert.match(run(dir, ['init']).stderr, /already exists/);
+    assert.equal(existsSync(config), false);
+    // An empty new directory must never hide the old database.
+    const report = run(dir, ['report', 'riscontro', '--json']);
+    assert.equal(report.status, 0, report.stderr);
+    assert.equal(JSON.parse(report.stdout).project.id, 'riscontro');
+    assert.equal(existsSync(currentDB), false);
+    writeFileSync(config, JSON.stringify(setup));
+    assert.match(run(dir, ['report', 'riscontro']).stderr, /--config/);
+    assert.equal(run(dir, ['validate', '--config', config]).status, 0);
+    writeFileSync(currentDB, '');
+    assert.match(run(dir, ['report', 'riscontro']).stderr, /--db/);
+    assert.equal(run(dir, ['report', 'riscontro', '--db', oldDB, '--config', legacy]).status, 0);
+    assert.equal(statSync(currentDB).size, 0);
+    assert.equal(run(dir, ['digest', 'weekly', '--demo']).status, 0);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('pilot CLI previews without files, provisions once, and checks routes without printing keys', () => {
   const dir = setup();
   try {
@@ -115,6 +155,7 @@ test('history CLI previews offline, applies explicitly and does not advance live
     assert.equal(template.package, '@example/package');
     assert.equal(runJson(args).newDays, 1);
     assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
     assert.equal(runJson([...args, '--apply']).mode, 'apply');
     assert.equal(runJson(args).skippedPublishedDays, 1);
     assert.equal(runJson(args).matchingDays, 1);
@@ -236,7 +277,7 @@ test('invalid digest options are rejected before opening a database or writing a
       assert.equal(result.stdout, '');
       assert.doesNotMatch(result.stderr, /cannot open/i);
     }
-    for (const path of ['.pulse', 'reports', 'other.db'])
+    for (const path of ['.pulse', '.riscontro', 'reports', 'other.db'])
       assert.equal(existsSync(join(dir, path)), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -255,6 +296,7 @@ for (const command of [
       assert.equal(r.status, 0, r.stderr);
       assert.doesNotThrow(() => JSON.parse(r.stdout));
       assert.equal(existsSync(join(dir, '.pulse')), false);
+      assert.equal(existsSync(join(dir, '.riscontro')), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -274,6 +316,7 @@ for (const args of [
       const r = run(dir, args);
       assert.equal(r.status, 1);
       assert.equal(existsSync(join(dir, '.pulse')), false);
+      assert.equal(existsSync(join(dir, '.riscontro')), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -348,6 +391,7 @@ test('probe validates its source selection before opening a database or making r
     const r = run(dir, ['probe', '--resource', 'nonexistent', '--json']);
     assert.equal(r.status, 1);
     assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -473,6 +517,7 @@ test('dry-run and real sync use the same custom lookback anchored to --to', () =
       to: '2026-10-05',
     });
     assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
     const stub = join(dir, 'matching-window.mjs');
     writeFileSync(
       stub,

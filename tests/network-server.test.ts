@@ -62,7 +62,7 @@ test('pilot host routing, session separation, credential rotation and hot remova
     config.demo = true;
     config.projects[0]!.label = 'Studio ' + id;
     await prepareInstallation(root, id, config, true);
-    const driver = new SqliteDriver(join(root, id, 'data', 'pulse.db'));
+    const driver = new SqliteDriver(join(root, id, 'data', 'riscontro.db'));
     try {
       await publish(new Store(driver), config, [
         sample(window.from, 17 + index),
@@ -159,7 +159,7 @@ test('pilot host routing, session separation, credential rotation and hot remova
     await writeFile(manifest, JSON.stringify([routes[1]]));
     assert.equal(await reload(), 1);
     assert.equal((await call(port, a, report, bearer(replacement))).status, 403);
-    const configPath = join(root, 'b', 'pulse.config.json');
+    const configPath = join(root, 'b', 'riscontro.config.json');
     await writeFile(configPath, '{}');
     await assert.rejects(checkPilot(root, manifest), { code: 'CONFIG' });
     assert.equal((await call(port, b, report)).status, 401);

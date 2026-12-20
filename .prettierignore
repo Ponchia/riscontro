@@ -1,6 +1,11 @@
 node_modules/
 dist/
 .pulse/
+.riscontro/
+riscontro.config.json
+riscontro.private.json
+pulse.config.json
+pulse.private.json
 .wrangler/
 artifacts/
 coverage/

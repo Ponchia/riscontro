@@ -10,7 +10,7 @@
   ],
   "resources": [
     {
-      "id": "pulse-repository",
+      "id": "riscontro-repository",
       "provider": "github",
       "repository": "Ponchia/riscontro",
       "connection": "github"
@@ -23,12 +23,12 @@
   ],
   "projects": [
     {
-      "id": "pulse",
-      "label": "Bronto Pulse",
+      "id": "riscontro",
+      "label": "Riscontro",
       "description": "Repository discovery and distribution signals.",
       "resources": [
         {
-          "resource": "pulse-repository"
+          "resource": "riscontro-repository"
         }
       ]
     },

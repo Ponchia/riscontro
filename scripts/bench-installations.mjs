@@ -26,8 +26,8 @@ try {
       resources: [{ id: 'pkg', provider: 'npm', package: id }],
       projects: [{ id: 'project', label: id, resources: [{ resource: 'pkg' }] }],
     });
-    writeFileSync(join(dir, 'pulse.config.json'), JSON.stringify(config), { mode: 0o600 });
-    const driver = new SqliteDriver(join(dir, 'data', 'pulse.db'));
+    writeFileSync(join(dir, 'riscontro.config.json'), JSON.stringify(config), { mode: 0o600 });
+    const driver = new SqliteDriver(join(dir, 'data', 'riscontro.db'));
     try {
       const store = new Store(driver);
       await store.migrate();
@@ -64,7 +64,7 @@ try {
     await Promise.all(
       ids.slice(offset, offset + concurrency).map(async (id, i) => {
         const start = performance.now();
-        const db = new SqliteDriver(join(root, id, 'data', 'pulse.db'), { readOnly: true });
+        const db = new SqliteDriver(join(root, id, 'data', 'riscontro.db'), { readOnly: true });
         try {
           const store = new Store(db);
           const config = await store.getConfig();

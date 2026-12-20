@@ -8,11 +8,11 @@ const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: '
   .filter(Boolean);
 for (const path of tracked) {
   if (
-    /(^|\/)(\.pulse|\.wrangler|node_modules|reports|artifacts|test-results|playwright-report)(\/|$)/.test(
+    /(^|\/)(\.riscontro|\.pulse|\.wrangler|node_modules|reports|artifacts|test-results|playwright-report)(\/|$)/.test(
       path,
     ) ||
     (/(^|\/)\.env(?:\.|$)/.test(path) && path !== '.env.example') ||
-    /(^|\/)pulse\.(?:config|private)\.json$/.test(path) ||
+    /(^|\/)(?:riscontro|pulse)\.(?:config|private)\.json$/.test(path) ||
     /(^|\/)(?:dashboard\.env(?:\.next)?|collector\.env|pilot\.(?:routes|collection)\.json|digests)(?:\/|$)/.test(
       path,
     ) ||

@@ -14,8 +14,8 @@ npm run demo -- --scenario evidence --serve
 ```
 
 The CLI creates an ignored local SQLite database at
-\`.pulse/demo-evidence.db\` and a private configuration at
-\`.pulse/demo-evidence.config.json\`. It binds the dashboard to
+\`.riscontro/demo-evidence.db\` and a private configuration at
+\`.riscontro/demo-evidence.config.json\`. It binds the dashboard to
 \`127.0.0.1:4177\` by default, printing an ephemeral reporting token.
 Open the printed local URL and use that token to sign in. The dashboard
 is marked **SYNTHETIC DEMO** and must not be mistaken for production
@@ -23,7 +23,7 @@ measurements. It does not send or receive real visitor information.
 
 This is independent of the original \`npm run demo -- --serve\` scenario.
 The standard demonstration still has the same four projects and resources
-and uses \`.pulse/demo.db\`. You can reset either **synthetic** installation
+and uses \`.riscontro/demo.db\`. You can reset either **synthetic** installation
 without affecting the other. Never mix either demo with a live Riscontro
 database.
 
@@ -81,11 +81,11 @@ Instead of starting a dashboard:
 ```sh
 npm run demo -- --scenario evidence
 node dist/cli.js report sense6 --days 28 --format json \
-  --config .pulse/demo-evidence.config.json \
-  --db .pulse/demo-evidence.db
+  --config .riscontro/demo-evidence.config.json \
+  --db .riscontro/demo-evidence.db
 node dist/cli.js brief sense6 --days 28 --format markdown \
-  --config .pulse/demo-evidence.config.json \
-  --db .pulse/demo-evidence.db
+  --config .riscontro/demo-evidence.config.json \
+  --db .riscontro/demo-evidence.db
 ```
 
 After building (\`npm run build\`), those commands read the existing

@@ -102,7 +102,7 @@ Use the source checkout. Start with a post you can verify is public.
 3. Choose **Download LinkedIn JSON** before filtering, refreshing or
    leaving the inbox. The draft stays in this view. The dashboard reads
    your catalog once on opening and never sends the links to a server.
-4. Move `linkedin.json` into the ignored `.pulse/` directory and preview
+4. Move `linkedin.json` into the ignored `.riscontro/` directory and preview
    with the command shown. Check the database path, especially for a
    custom installation. The draft contains no project or resource IDs.
    Import on the matching SQLite installation with the CLI.

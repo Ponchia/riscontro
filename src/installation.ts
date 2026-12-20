@@ -76,9 +76,29 @@ export async function openInstallation(
   mode: 'read' | 'collect' | 'maintenance' = 'read',
 ) {
   const data = join(dir, 'data');
-  const path = join(data, 'pulse.db');
-  const file = join(dir, 'pulse.config.json');
   for (const folder of [dir, data]) await checkPath(folder, true);
+  const present = async (target: string) => {
+    try {
+      await lstat(target);
+      return true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      return false;
+    }
+  };
+  const layout = async (name: string) => {
+    const path = join(data, name + '.db');
+    const file = join(dir, name + '.config.json');
+    return { path, file, found: (await present(file)) || (await present(path)) };
+  };
+  const current = await layout('riscontro'),
+    legacy = await layout('pulse');
+  if (current.found && legacy.found)
+    throw new PulseError(
+      'CONFIG',
+      'Mixed installation files. Keep one matching configuration and database.',
+    );
+  const { path, file } = legacy.found ? legacy : current;
   await checkPath(file);
   // Sample sizes before SQLite opens the database and creates any sidecars.
   const databaseBytes = (await checkPath(path)).size;
@@ -135,8 +155,8 @@ export async function prepareInstallation(
     try {
       await writeFile(join(dir, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 });
       await mkdir(join(dir, 'digests'), { mode: 0o700 });
-      await writeFile(join(dir, 'pulse.config.json'), encoded, { flag: 'wx', mode: 0o600 });
-      const driver = new SqliteDriver(join(dir, 'data', 'pulse.db'));
+      await writeFile(join(dir, 'riscontro.config.json'), encoded, { flag: 'wx', mode: 0o600 });
+      const driver = new SqliteDriver(join(dir, 'data', 'riscontro.db'));
       try {
         const store = new Store(driver);
         await store.migrate();

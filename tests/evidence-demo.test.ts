@@ -113,11 +113,11 @@ test('evidence CLI scenario is offline, private, stable and isolated from the st
     const invalid = run(['demo', '--scenario', 'unknown']);
     assert.equal(invalid.status, 1);
     assert.match(invalid.stderr, /Unknown demo scenario/);
-    assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
     const unrelated = run(['validate', '--scenario', 'evidence']);
     assert.equal(unrelated.status, 1);
     assert.match(unrelated.stderr, /applies only/);
-    assert.equal(existsSync(join(dir, '.pulse')), false);
+    assert.equal(existsSync(join(dir, '.riscontro')), false);
 
     for (let pass = 0; pass < 2; pass++) {
       const result = run(['demo', '--scenario', 'evidence']);
@@ -125,12 +125,12 @@ test('evidence CLI scenario is offline, private, stable and isolated from the st
       assert.match(result.stdout, /SYNTHETIC demo data seeded/);
       assert.doesNotMatch(result.stderr, /NO_PROVIDER_NETWORK_PERMITTED/);
     }
-    const db = join(dir, '.pulse', 'demo-evidence.db');
-    const configFile = join(dir, '.pulse', 'demo-evidence.config.json');
+    const db = join(dir, '.riscontro', 'demo-evidence.db');
+    const configFile = join(dir, '.riscontro', 'demo-evidence.config.json');
     assert.equal(existsSync(db), true);
     assert.equal(existsSync(configFile), true);
-    assert.equal(existsSync(join(dir, '.pulse', 'demo.db')), false);
-    assert.equal(existsSync(join(dir, '.pulse', 'demo.config.json')), false);
+    assert.equal(existsSync(join(dir, '.riscontro', 'demo.db')), false);
+    assert.equal(existsSync(join(dir, '.riscontro', 'demo.config.json')), false);
     const json = JSON.parse(readFileSync(configFile, 'utf8'));
     assert.equal(json.demo, true);
     assert.equal(json.projects.find((p: { id: string }) => p.id === 'sense6').websites.length, 1);

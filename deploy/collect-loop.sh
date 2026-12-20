@@ -28,7 +28,11 @@ if [ -n "$reconcile" ]; then
   fi
   reconcile=$(expr "$reconcile" + 0)
 fi
-set -- --config /run/pulse/config.json --db /app/.pulse/pulse.db
+case "${1:-}" in
+  '') set -- --config /run/pulse/config.json --db /app/.pulse/pulse.db ;;
+  riscontro|pulse) set -- --config /run/riscontro/config.json --db "/app/.riscontro/$1.db" ;;
+  *) echo "Invalid pilot layout" >&2; exit 2 ;;
+esac
 if [ "$ready" = "true" ]; then
   set -- "$@" --ready-only
 fi
@@ -67,13 +71,13 @@ while :; do
   if run_child node /app/dist/cli.js sync "$@" --max-jobs "$jobs" "$regular_mode"; then
     : # Failed source jobs keep previously published history and return nonzero.
   else
-    echo "Pulse collector cycle failed; inspect the private doctor and run history." >&2
+    echo "Riscontro collector cycle failed. Inspect the private doctor and run history." >&2
   fi
   if [ -n "$reconcile" ] && [ "$(date +%s)" -ge "$next_reconcile" ]; then
     if run_child node /app/dist/cli.js reconcile "$@"; then
       :
     else
-      echo "Pulse reconciliation cycle failed; inspect the private doctor and run history." >&2
+      echo "Riscontro reconciliation cycle failed. Inspect the private doctor and run history." >&2
     fi
     # A minimum gap after the last attempt, checked after regular collection.
     # Restarting may run a correction immediately; its durable cursor is retained.

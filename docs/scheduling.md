@@ -58,7 +58,7 @@ remain unknown, not confirmed zero.
 For an existing Node installation, run a bounded one-shot collector:
 
 ```sh
-riscontro sync --config /private/pulse.config.json --db /private/pulse.db --due-only --max-jobs 1
+riscontro sync --config /private/riscontro.config.json --db /private/riscontro.db --due-only --max-jobs 1
 ```
 
 `--due-only` cannot combine with `--rotate`, explicit date windows or
@@ -190,7 +190,7 @@ Normal regular collection still uses its own implicit lookback.
 Run one bounded correction from the same private configuration and SQLite database:
 
 ```sh
-riscontro reconcile --config /private/pulse.config.json --db /private/pulse.db --ready-only --execution-profile free --json
+riscontro reconcile --config /private/riscontro.config.json --db /private/riscontro.db --ready-only --execution-profile free --json
 ```
 
 This command processes one opted-in dataset and one complete Pacific source day.

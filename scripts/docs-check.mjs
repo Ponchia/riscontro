@@ -10,6 +10,7 @@ async function walk(dir) {
         '.git',
         'dist',
         '.pulse',
+        '.riscontro',
         'artifacts',
         'test-results',
         'playwright-report',

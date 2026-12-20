@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { mkdtemp, readdir, rm, symlink, unlink } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, symlink, unlink, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { collectBatch } from '../src/collect-batch.js';
@@ -224,7 +224,7 @@ test('strict policy and private paths fail closed and one broken owner does not 
     ['failed', 'failed', 'success'],
   );
   assert.doesNotMatch(JSON.stringify(result), /linked|absent|beta/);
-  await symlink(join(root, 'alpha', 'pulse.config.json'), join(root, '.collection.db-wal'));
+  await symlink(join(root, 'alpha', 'riscontro.config.json'), join(root, '.collection.db-wal'));
   await assert.rejects(
     collectBatch(root, input, { apply: true, fetcher }),
     /private installation path/,
@@ -418,4 +418,18 @@ test('public read pool rejects credential headers, never substitutes a different
   for (let i = 0; i < 128; i++) record('job' + i);
   assert.equal(pool.size, 128);
   assert.equal(pool.start('first').replaying, false);
+});
+
+test('managed readers accept an intact old layout and never mix two generations', async (t) => {
+  const { root } = await setup(t);
+  const dir = join(root, 'alpha');
+  await rename(join(dir, 'riscontro.config.json'), join(dir, 'pulse.config.json'));
+  await assert.rejects(openInstallation(dir), { code: 'CONFIG' });
+  await rename(join(dir, 'data', 'riscontro.db'), join(dir, 'data', 'pulse.db'));
+  const { store } = await openInstallation(dir);
+  try {
+    assert.equal((await store.getConfig())?.projects[0]?.id, 'project');
+  } finally {
+    store.driver.close?.();
+  }
 });

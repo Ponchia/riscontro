@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .pulse/
+.riscontro/
 .wrangler/
 coverage/
 playwright-report/
@@ -16,6 +17,8 @@ test-results/
 *.key
 pulse.config.json
 pulse.private.json
+riscontro.config.json
+riscontro.private.json
 reports/
 artifacts/
 
