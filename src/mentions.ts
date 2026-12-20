@@ -8,9 +8,14 @@ import type { Annotation } from './model.js';
 import { privateJson } from './private-input.js';
 import { SqliteDriver } from './storage/sqlite.js';
 import { Store } from './storage/store.js';
-import { dateInZone } from './time.js';
+import { dateInZone, day } from './time.js';
 import { stackRead } from './stack-quota.js';
-import { discussionChange, describeChange, type DiscussionChange } from './discussion-changes.js';
+import {
+  canReviewLinkedin,
+  discussionChange,
+  describeChange,
+  type DiscussionChange,
+} from './discussion-changes.js';
 
 interface Options {
   source?: string;
@@ -23,6 +28,7 @@ interface Options {
   forget?: string;
   only?: string;
   'quota-root'?: string;
+  'observed-on'?: string;
 }
 const bytes = 2 * 1024 * 1024;
 const maximum = 500;
@@ -94,6 +100,7 @@ export function discussionEntries(
   result: ReturnType<typeof discussionPosts> | ReturnType<typeof linkedinPosts>,
   now: Date,
   live: boolean,
+  observedOn?: string,
 ) {
   const posts: Annotation[] = [];
   for (const post of result.posts) {
@@ -105,7 +112,7 @@ export function discussionEntries(
       post.label,
       target,
       ...post.counts,
-      live ? 'Checked ' + dateInZone(now) : 'Saved file',
+      observedOn ? 'Reviewed ' + observedOn : live ? 'Checked ' + dateInZone(now) : 'Saved file',
     ].join(' · ');
     invariant(title.length <= 160, 'Discussion summary exceeds its storage limit.');
     posts.push({
@@ -158,6 +165,20 @@ export async function mentions(
   expected?: Config,
   fetcher?: Fetcher,
 ) {
+  const observedOn = options['observed-on'];
+  if (
+    observedOn !== undefined &&
+    (options.source !== 'linkedin' ||
+      !options.input ||
+      options.fetch ||
+      options.account !== undefined ||
+      options.tag !== undefined ||
+      day(observedOn) > dateInZone(now))
+  )
+    throw new RiscontroError(
+      'CONFIG',
+      'Use --observed-on for reviewed LinkedIn links with a UTC day no later than today.',
+    );
   const searching = !!(
     options.source ||
     options.resource ||
@@ -210,8 +231,13 @@ export async function mentions(
       now,
       config.settings.maxRows,
     );
+    if (observedOn && page.posts.some((post) => post.date > observedOn || !post.counts.length))
+      throw new RiscontroError(
+        'CONFIG',
+        'Include at least one count per post and observe it on or after publication.',
+      );
     discovery = {
-      posts: discussionEntries({ project, resource }, page, now, false),
+      posts: discussionEntries({ project, resource }, page, now, false, observedOn),
       scanned: page.scanned,
       requests: 0,
     };
@@ -248,6 +274,7 @@ export async function discussionTimeline(
   discovery?: { posts: Annotation[]; requests: number; scanned: number },
 ) {
   const projectId = project.id;
+  const observedOn = options['observed-on'];
   const prefix = 'mention:' + projectId + ':';
   const driver = new SqliteDriver(path, { readOnly: !options.apply });
   const db = driver.database;
@@ -311,7 +338,21 @@ export async function discussionTimeline(
           'CONFLICT',
           'A known post has a different date or link. Check its source.',
         );
-      if (old && (!options.fetch || old.resourceId !== post.resourceId || old.title === post.title))
+      if (
+        old &&
+        observedOn &&
+        (old.resourceId !== post.resourceId || !canReviewLinkedin(old.title, post.title))
+      )
+        throw new RiscontroError(
+          'CONFLICT',
+          'Use the same resource and post type, include all known counters and choose a newer observation day.',
+        );
+      if (
+        old &&
+        ((!options.fetch && !observedOn) ||
+          old.resourceId !== post.resourceId ||
+          old.title === post.title)
+      )
         return { ...old, action: 'unchanged' };
       if (!old) return { ...post, action: 'add' };
       const change = discussionChange(old.title, post.title);

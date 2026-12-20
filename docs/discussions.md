@@ -141,6 +141,35 @@ parameters, slugs and fragments are discarded. Keep a consistent identifier
 type across files. The same post may have a share ID and a different
 activity ID. Riscontro cannot join them reliably.
 
+### Update comment and reaction counts
+
+Open the public post again, check its visibility and record the counts
+you can see. Keep its original publication date, link type, resource and
+classification. In the draft, fill **Counts checked (UTC, optional)**
+after adding all the posts. This extra date goes into the command only.
+It resets when you add or remove a post. Leave it blank for an ordinary
+import.
+
+For example, to compare a file of counts reviewed on March 10, run
+
+```sh
+node dist/cli.js mentions sample --resource repository --source linkedin --input .riscontro/linkedin.json --observed-on 2026-03-10
+```
+
+Verify the preview. For one post, repeat with `--only DISCUSSION_ID --apply`.
+The original publication day stays on the project timeline. A change such
+as `Comments 2 → 5 (+3)` is a net difference. The new snapshot replaces
+the previous one. Save the private preview if you need earlier comparisons.
+
+Use one observation day for the whole file, from the last publication
+through today in UTC. Include at least one counter per post and all counts
+previously saved for a post. Zero is valid. An identical replay leaves
+the entry unchanged. Older observations, conflicting counts on the same
+day and changes to an existing classification stop the batch before
+writes. A first dated check can replace an undated reviewed link. Only
+use a newer reading for that first comparison. This option is unavailable
+for API responses and live searches.
+
 ### Match an organization or hashtag
 
 If you already have authorized [LinkedIn Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api)
@@ -164,7 +193,7 @@ still identify an author. Original links may require a sign-in.
 Briefs count Page posts and marked promotions as a subset of tracked
 posts. This count does not classify spam or establish independent adoption.
 Files are limited to 2 MiB and 100 records or the lower configured limit.
-Reimporting a file leaves a tracked entry unchanged. An offline import
+Reimporting without `--observed-on` leaves a tracked entry unchanged. An offline import
 cannot verify the contents or later visibility changes. Keep inputs private.
 LinkedIn uses saved input only. It cannot run in a watchlist or with
 `--fetch`. Riscontro never signs in, scrapes a feed or posts a reply.
@@ -306,7 +335,8 @@ the result or use `--only` as you approach the limit.
 Run the search again with `--apply` to refresh counts for posts still in the
 results. A post appears once per project even when several searches match.
 Its first resource and original date remain fixed. A later live match on
-that resource can refresh the summary. Saved files only fill new matches.
+that resource can refresh the summary. Saved files only fill new matches
+unless you [explicitly date a LinkedIn review](#update-comment-and-reaction-counts).
 An absent post stays recorded until removed. The current record is a
 snapshot, not an engagement time series.
 

@@ -391,6 +391,11 @@ test('a LinkedIn draft strips tracking, stays local and exports reviewed posts a
   await expect(draft.locator('code')).toHaveText(
     'node dist/cli.js mentions bronto-ui --resource ui-repo --source linkedin --input .riscontro/linkedin.json --db .riscontro/demo.db',
   );
+  const checked = draft.getByLabel('Counts checked (UTC, optional)');
+  await checked.fill('2026-03-04');
+  await expect(draft.locator('code')).toContainText('Choose a valid date');
+  await checked.fill('2026-03-06');
+  await expect(draft.locator('code')).toContainText('--observed-on 2026-03-06');
   await link.fill(url);
   await date.fill('2026-03-05');
   await reviewed.check();
@@ -400,10 +405,13 @@ test('a LinkedIn draft strips tracking, stays local and exports reviewed posts a
   await reviewed.check();
   await add.click();
   await expect(draft.getByRole('listitem')).toHaveCount(2);
+  await expect(checked).toBeHidden();
+  await expect(draft.locator('code')).not.toContainText('--observed-on');
   await draft.getByRole('button', { name: /Remove .*45$/ }).click();
   await open.click();
   await open.click();
   await expect(draft.getByRole('listitem')).toHaveCount(1);
+  await expect(checked).toHaveValue('');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const pending = page.waitForEvent('download');
   await save.click();
