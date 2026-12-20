@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Import public LinkedIn posts from reviewed links or authorized Posts API
+  files. Compare activity around a post and see how many tracked LinkedIn
+  entries are Page posts or promotions in project briefs.
+
 - Group tracked posts by source in project briefings and MCP. Highlight
   questions that need an answer. Individual matches now appear in the
   project report instead of the brief’s annotation list.

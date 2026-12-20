@@ -305,6 +305,9 @@ function publicThread(url) {
     typeof url === 'string' &&
     (/^https:\/\/bsky\.app\/profile\/did:plc:[a-z2-7]{24}\/post\/[a-z0-9]{1,32}$/.test(url) ||
       /^https:\/\/news\.ycombinator\.com\/item\?id=[1-9]\d{0,15}$/.test(url) ||
+      /^https:\/\/www\.linkedin\.com\/feed\/update\/urn:li:(?:activity|share|ugcPost):[1-9]\d{0,19}\/$/.test(
+        url,
+      ) ||
       /^https:\/\/mastodon\.social\/@[A-Za-z0-9_]{1,64}\/[1-9]\d{0,19}$/.test(url) ||
       /^https:\/\/dev\.to\/[a-zA-Z0-9_-]{1,64}\/[a-z0-9][a-z0-9-]{0,249}$/.test(url) ||
       /^https:\/\/stackoverflow\.com\/questions\/[1-9]\d{0,15}$/.test(url))

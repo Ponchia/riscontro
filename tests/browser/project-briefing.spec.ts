@@ -241,6 +241,13 @@ test('discussion comparison shows overlapping releases, withheld evidence and sa
       { ...post, url: 'https://mastodon.social/@demo/123' },
       { ...post, url: 'https://mastodon.social.invalid/@demo/123' },
       { ...post, url: 'https://mastodon.social/@demo/123?unexpected' },
+      {
+        ...post,
+        title: 'LinkedIn · Promotion · Comments 1 · Saved file',
+        url: 'https://www.linkedin.com/feed/update/urn:li:activity:123/',
+      },
+      { ...post, url: 'https://www.linkedin.com.invalid/feed/update/urn:li:activity:123/' },
+      { ...post, url: 'https://www.linkedin.com/feed/update/urn:li:activity:123/?tracking' },
     );
     await route.fulfill({ response, json: data });
   });
@@ -248,7 +255,15 @@ test('discussion comparison shows overlapping releases, withheld evidence and sa
   const link = panel.locator('a[href^="https://news.ycombinator.com/"]');
   await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(2);
   await panel.getByRole('button', { name: 'Show more discussions' }).click();
-  await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(3);
+  await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(4);
+  await panel.getByRole('button', { name: 'Show more discussions' }).click();
+  await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(4);
+  const linkedin = panel.locator('a[href^="https://www.linkedin.com/"]');
+  await expect(linkedin).toHaveAttribute(
+    'href',
+    'https://www.linkedin.com/feed/update/urn:li:activity:123/',
+  );
+  await expect(linkedin).toHaveAttribute('referrerpolicy', 'no-referrer');
   await expect(panel.locator('a[href^="https://mastodon.social/"]')).toHaveAttribute(
     'href',
     'https://mastodon.social/@demo/123',

@@ -113,6 +113,8 @@ The source build also lets you [track public discussions](docs/discussions.md)
 on Bluesky, mastodon.social and Hacker News, find tagged DEV articles and follow up on
 Stack Overflow questions with no answers. Compare activity around a post
 and check whether a release happened around the same time.
+Import [reviewed LinkedIn posts](docs/discussions.md#track-linkedin-posts)
+and distinguish promotion from other mentions.
 Use a [saved watchlist](docs/discussions.md#check-several-projects-together)
 to check multiple projects within a request budget. Weekly and monthly
 reviews highlight tracked posts without including their permalinks.
