@@ -6,6 +6,9 @@ import type { SqlDriver } from './driver.js';
 const networks = new Map([
   ['bluesky', 'Bluesky'],
   ['linkedin', 'LinkedIn'],
+  ['reddit', 'Reddit'],
+  ['x', 'X'],
+  ['youtube', 'YouTube'],
   ['mastodon', 'Mastodon'],
   ['hacker-news', 'Hacker News'],
   ['devto', 'DEV'],
@@ -35,7 +38,9 @@ export function inboxSelection(params: URLSearchParams) {
 // Only the requested page needs its individual titles and URLs returned.
 const inboxSQL = `WITH scoped AS (
  SELECT a.rowid AS rid, a.id, a.date, p.key AS project_index,
-   CASE WHEN a.title GLOB 'LinkedIn · Promotion · *' OR a.title GLOB 'LinkedIn · Page post · *' THEN 1 ELSE 0 END AS promotion,
+   CASE WHEN a.title GLOB 'LinkedIn · Page post · *' OR
+     (a.title GLOB '* · Promotion · *' AND substr(a.title,1,instr(a.title,' · Promotion · ')-1) IN ('LinkedIn','Reddit','X','YouTube'))
+     THEN 1 ELSE 0 END AS promotion,
    CASE WHEN a.title GLOB 'Stack Overflow · #* · No answers · *'
       AND length(substr(a.title, length('Stack Overflow · #')+1, instr(a.title,' · No answers · ')-length('Stack Overflow · #')-1)) BETWEEN 1 AND 35
       AND substr(a.title, length('Stack Overflow · #')+1, instr(a.title,' · No answers · ')-length('Stack Overflow · #')-1) NOT GLOB '*[^a-z0-9.+#-]*'

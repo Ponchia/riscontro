@@ -1724,7 +1724,7 @@ code {
   font-weight: 600;
 }
 .inbox-filters select,
-.linkedin-draft .inbox-filters input {
+.post-draft .inbox-filters input {
   width: 100%;
   min-width: 0;
   min-height: 44px;
@@ -1750,38 +1750,47 @@ code {
 .social-reading strong {
   color: var(--accent);
 }
-.linkedin-draft summary {
+.post-draft [hidden] {
+  display: none;
+}
+.post-source {
+  display: block;
+  color: var(--accent);
+  margin: -0.8rem 0 1rem;
+  font-weight: 600;
+}
+.post-draft summary {
   color: var(--accent);
   font-weight: 600;
   cursor: pointer;
 }
-.linkedin-draft code {
+.post-draft code {
   display: block;
   background: var(--wash);
   padding: 0.8rem;
   border-radius: 8px;
   user-select: all;
 }
-.linkedin-draft ol {
+.post-draft ol {
   padding: 0;
   max-height: 16rem;
   overflow: auto;
 }
-.linkedin-draft li,
-.linkedin-confirm {
+.post-draft li,
+.post-confirm {
   display: flex;
   align-items: center;
   gap: 0.6rem;
   margin-bottom: 0.75rem;
   font-size: 0.9rem;
 }
-.linkedin-draft li {
+.post-draft li {
   flex-wrap: wrap;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
   padding-bottom: 0.5rem;
 }
-.linkedin-draft input[type='checkbox'] {
+.post-draft input[type='checkbox'] {
   width: 1.2rem;
   height: 1.2rem;
   accent-color: var(--accent);

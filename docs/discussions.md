@@ -90,24 +90,54 @@ coverage, the report detail cap or a stripped referrer. Post counts use
 UTC publication days across the selected project window. Multiple rows
 for one network share that count.
 
-## Track LinkedIn posts
+## Save public posts and videos
 
 Use the source checkout. Start with a post you can verify is public.
 
 1. In the private dashboard, open **Discussions** and expand **Prepare
-   LinkedIn posts for import**. Choose one project and resource.
+   posts for import**. Choose one project and resource.
 2. Paste a public post link, enter the original UTC publication day,
    select the type and confirm visibility. Choose **Add to draft**.
    Repeat for up to 100 posts within your configured row limit.
-3. Choose **Download LinkedIn JSON** before filtering, refreshing or
+3. Choose **Download posts JSON** before filtering, refreshing or
    leaving the inbox. The draft stays in this view. The dashboard reads
    your catalog once on opening and never sends the links to a server.
-4. Move `linkedin.json` into the ignored `.riscontro/` directory and preview
+4. Move `posts.json` into the ignored `.riscontro/` directory and preview
    with the command shown. Check the database path, especially for a
    custom installation. The draft contains no project or resource IDs.
    Import on the matching SQLite installation with the CLI.
 
-You can also write a private JSON array like this example as `linkedin.json`. Use
+The form detects the network from the pasted link. One file can mix
+networks. Leave unknown counts blank. A zero is a measured value.
+
+| Network  | Accepted links                          | Optional fields                        |
+| -------- | --------------------------------------- | -------------------------------------- |
+| LinkedIn | Feed update or public activity post     | `comments`, `reactions`                |
+| Reddit   | Thread permalink or `redd.it` post link | `comments`                             |
+| X        | Status on `x.com` or `twitter.com`      | `replies`, `likes`, `reposts`, `views` |
+| YouTube  | Watch, Shorts, live or `youtu.be` link  | `comments`, `likes`, `views`           |
+
+Use the thread URL for Reddit. Individual comment links and share links
+that require a redirect are skipped by the form and refused by the CLI.
+Riscontro keeps the platform ID and discards usernames, titles and tracking
+parameters. The link can still reveal an author. Mark your own campaign
+as a promotion to separate it from other mentions.
+
+```sh
+node dist/cli.js mentions sample --resource repository --source reviewed --input .riscontro/posts.json
+```
+
+Inspect the preview. Add `--only DISCUSSION_ID --apply` to save a single
+match or `--apply` to save the batch. Use the same command with a later
+[observation day](#update-comment-and-reaction-counts) to compare counts.
+These reviewed imports use no provider requests, accounts or recurring
+searches. Keep the files private and verify visibility yourself.
+
+## Track LinkedIn posts
+
+The [mixed draft](#save-public-posts-and-videos) accepts LinkedIn links.
+The LinkedIn-only importer still accepts older files and saved Posts API
+responses. You can also write a private JSON array as `linkedin.json`. Use
 the original publication date in UTC. Mark your own campaign or another
 promotional post as `promotion`. For other relevant posts use `mention`.
 Comments and reactions are optional. Omit unknown counts.
@@ -153,7 +183,7 @@ import.
 For example, to compare a file of counts reviewed on March 10, run
 
 ```sh
-node dist/cli.js mentions sample --resource repository --source linkedin --input .riscontro/linkedin.json --observed-on 2026-03-10
+node dist/cli.js mentions sample --resource repository --source reviewed --input .riscontro/posts.json --observed-on 2026-03-10
 ```
 
 Verify the preview. For one post, repeat with `--only DISCUSSION_ID --apply`.
@@ -336,7 +366,7 @@ Run the search again with `--apply` to refresh counts for posts still in the
 results. A post appears once per project even when several searches match.
 Its first resource and original date remain fixed. A later live match on
 that resource can refresh the summary. Saved files only fill new matches
-unless you [explicitly date a LinkedIn review](#update-comment-and-reaction-counts).
+unless you [explicitly date a manual review](#update-comment-and-reaction-counts).
 An absent post stays recorded until removed. The current record is a
 snapshot, not an engagement time series.
 
@@ -510,7 +540,7 @@ spends a new request and remains subject to provider waits.
 Select **Discussions** to scan the selected publication dates across all
 projects. Choose a project or source and select **Filter posts**. The four
 counts show all matches, unanswered Stack Overflow questions, marked
-LinkedIn promotions and Page posts, and the remaining matches. Select
+promotions and LinkedIn Page posts, and the remaining matches. Select
 **Hide promotions** to focus on other conversations. The filter cannot
 identify unmarked advertising.
 

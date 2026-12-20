@@ -348,14 +348,14 @@ test('discussion inbox filters across projects and opens the exact post without 
   expect(requests.every((r) => r.startsWith('http://127.0.0.1:4177/'))).toBe(true);
 });
 
-test('a LinkedIn draft strips tracking, stays local and exports reviewed posts at phone width', async ({
+test('a public post draft strips tracking, stays local and exports reviewed posts at phone width', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.getByRole('button', { name: 'Discussions', exact: true }).click();
-  const open = page.getByText('Prepare LinkedIn posts for import');
+  const open = page.getByText('Prepare posts for import');
   await open.press('Enter');
-  const draft = page.getByRole('form', { name: 'LinkedIn draft' });
+  const draft = page.getByRole('form', { name: 'Public post draft' });
   const project = draft.getByLabel('Project');
   await project.selectOption('bronto-ui');
   await draft.getByLabel('Resource').selectOption('ui-repo');
@@ -366,7 +366,7 @@ test('a LinkedIn draft strips tracking, stays local and exports reviewed posts a
   const date = draft.getByLabel('Published (UTC)');
   const reviewed = draft.getByRole('checkbox');
   const add = draft.getByRole('button', { name: 'Add to draft' });
-  const save = draft.getByRole('button', { name: 'Download LinkedIn JSON' });
+  const save = draft.getByRole('button', { name: 'Download posts JSON' });
   const url = 'https://www.linkedin.com/feed/update/urn:li:activity:7123456789123456789/';
   await link.fill(
     'https://www.linkedin.com.example.org/posts/slug-activity-7123456789123456789-abc',
@@ -389,7 +389,7 @@ test('a LinkedIn draft strips tracking, stays local and exports reviewed posts a
   await expect(reviewed).not.toBeChecked();
   await expect(project).toBeDisabled();
   await expect(draft.locator('code')).toHaveText(
-    'node dist/cli.js mentions bronto-ui --resource ui-repo --source linkedin --input .riscontro/linkedin.json --db .riscontro/demo.db',
+    'node dist/cli.js mentions bronto-ui --resource ui-repo --source reviewed --input .riscontro/posts.json --db .riscontro/demo.db',
   );
   const checked = draft.getByLabel('Counts checked (UTC, optional)');
   await checked.fill('2026-03-04');
@@ -412,17 +412,38 @@ test('a LinkedIn draft strips tracking, stays local and exports reviewed posts a
   await open.click();
   await expect(draft.getByRole('listitem')).toHaveCount(1);
   await expect(checked).toHaveValue('');
+  await link.fill('https://x.com/private_user/status/123456789?ref=private');
+  await draft.getByLabel('Replies').fill('12');
+  await link.fill('https://old.reddit.com/r/demo/comments/abc123/private_slug/');
+  await expect(draft.getByLabel('Replies')).toHaveCount(0);
+  await expect(draft.getByLabel('Comments')).toHaveValue('');
+  await link.fill('https://youtu.be/abcd1234_-Z?si=private');
+  await draft.getByLabel('Views').fill('101');
+  await date.fill('2026-03-06');
+  await reviewed.check();
+  await add.click();
+  await expect(draft.getByRole('listitem')).toHaveCount(2);
+  await expect(draft).toContainText('YouTube');
+  await expect(checked).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   const pending = page.waitForEvent('download');
   await save.click();
   const downloaded = await pending;
-  expect(downloaded.suggestedFilename()).toBe('linkedin.json');
+  expect(downloaded.suggestedFilename()).toBe('posts.json');
   expect(JSON.parse(await readFile(await downloaded.path(), 'utf8'))).toEqual([
     { visibility: 'PUBLIC', kind: 'promotion', date: '2026-03-05', url, comments: 0 },
+    {
+      visibility: 'PUBLIC',
+      kind: 'mention',
+      date: '2026-03-06',
+      url: 'https://www.youtube.com/watch?v=abcd1234_-Z',
+      views: 101,
+    },
   ]);
   await expect(page).toHaveURL(before);
   expect(requests).toEqual([]);
-  await draft.getByRole('button', { name: /Remove / }).click();
+  await draft.getByRole('button', { name: /Remove YouTube/ }).click();
+  await draft.getByRole('button', { name: /Remove LinkedIn/ }).click();
   await expect(project).toBeEnabled();
   await expect(save).toBeHidden();
 });

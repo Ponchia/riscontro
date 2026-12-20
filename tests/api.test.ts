@@ -365,6 +365,16 @@ test('discussion inbox is authenticated, strictly selected, bounded and isolated
     assert.equal((await read('&project=a&filter=promotions')).matching, 1);
     assert.equal((await read('&project=ab&filter=unanswered')).items[0].projectId, 'ab');
     assert.equal((await read('&project=a&filter=unanswered')).matching, 0);
+    for (const [source, label] of [
+      ['x', 'X'],
+      ['reddit', 'Reddit'],
+      ['youtube', 'YouTube'],
+    ] as const) {
+      await add('mention:a:' + source, '2026-10-13', label + ' · Promotion · Saved file');
+      assert.equal((await read('&source=' + source + '&filter=promotions')).matching, 1);
+      assert.equal((await read('&source=' + source + '&filter=exclude-promotions')).matching, 0);
+    }
+    assert.equal((await read('&project=a&filter=promotions')).matching, 4);
   } finally {
     c.store.driver.close?.();
   }

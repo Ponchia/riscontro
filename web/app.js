@@ -515,8 +515,8 @@ function renderInbox(data) {
     });
     tabs.append(tab);
   }
-  const draft = el('details', { class: 'inbox-list linkedin-draft' }, [
-    el('summary', { text: 'Prepare LinkedIn posts for import' }),
+  const draft = el('details', { class: 'inbox-list post-draft' }, [
+    el('summary', { text: 'Prepare posts for import' }),
   ]);
   const body = el('div');
   draft.append(body);
@@ -526,12 +526,12 @@ function renderInbox(data) {
     started = true;
     body.textContent = 'Loading project resources…';
     try {
-      const [{ linkedinDraft }, catalog] = await Promise.all([
-        import('./linkedin-draft.js'),
+      const [{ postDraft }, catalog] = await Promise.all([
+        import('./post-draft.js'),
         api('/projects'),
       ]);
       if (draft.isConnected)
-        body.replaceChildren(linkedinDraft(el, download, catalog, selection.project));
+        body.replaceChildren(postDraft(el, download, catalog, selection.project));
     } catch {
       started = false;
       body.textContent = 'Could not load the draft. Close and reopen to retry.';
@@ -594,7 +594,7 @@ function renderInbox(data) {
     panel,
     el('p', {
       class: 'small muted',
-      text: 'Unanswered questions reflect the last Stack Overflow check. Promotions include marked LinkedIn promotions and Page posts. Dates use UTC publication days. A post counts once per tracked project. Refresh reads saved results only.',
+      text: 'Unanswered questions reflect the last Stack Overflow check. Promotions include posts you marked and LinkedIn Page posts. Dates use UTC publication days. A post counts once per tracked project. Refresh reads saved results only.',
     }),
   );
 }
@@ -1768,13 +1768,11 @@ function renderBrief(data) {
           class: 'small muted',
           text: brief.discussions.sources.map((s) => s.name + ' ' + s.tracked).join(' · '),
         }),
-        ...(brief.discussions.linkedinPageOrPromotion
+        ...(brief.discussions.promotions
           ? [
               el('p', {
                 class: 'small',
-                text:
-                  'Includes LinkedIn Page posts or promotions · ' +
-                  brief.discussions.linkedinPageOrPromotion,
+                text: 'Includes promotions or Page posts · ' + brief.discussions.promotions,
               }),
             ]
           : []),

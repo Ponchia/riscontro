@@ -975,3 +975,109 @@ test('dated LinkedIn rechecks are selective, chronological and preserve known co
   assert.equal((await mentions(path, 'a', {}, now)).posts.length, 1);
   assert.equal((await mentions(path, 'b', {}, now)).posts.length, 0);
 });
+
+test('reviewed links merge aliases, preserve native counts and refresh only the chosen project', async (t) => {
+  const { path, input, store, config } = await setup(t);
+  const save = (...items: unknown[]) => writeFileSync(input, JSON.stringify(items));
+  const common = { date: window.from, visibility: 'PUBLIC', kind: 'mention' };
+  const reddit = {
+    ...common,
+    url: 'https://old.reddit.com/r/private/comments/AbC123/private_title/?ref=private',
+    comments: 3,
+  };
+  const tweet = {
+    ...common,
+    kind: 'promotion',
+    url: 'https://twitter.com/private_name/status/98765?s=private',
+    likes: 20,
+    replies: 0,
+    reposts: 3,
+  };
+  const video = {
+    ...common,
+    url: 'https://youtu.be/demo_vid-01?si=private',
+    comments: 4,
+    views: 400,
+  };
+  const cfg = { source: 'reviewed', resource: 'source', input, 'observed-on': window.from };
+  save(
+    reddit,
+    tweet,
+    video,
+    { ...reddit, url: 'https://redd.it/abc123' },
+    { ...tweet, url: 'https://x.com/i/status/98765' },
+    { ...video, url: 'https://youtube.com/shorts/demo_vid-01' },
+  );
+  const preview = await mentions(path, 'a', cfg, now);
+  assert.equal(preview.requests, 0);
+  assert.equal(preview.scanned, 6);
+  assert.equal(preview.posts.length, 3);
+  assert.deepEqual(
+    preview.posts.map((p) => p.url),
+    [
+      'https://www.reddit.com/comments/abc123/',
+      'https://x.com/i/status/98765',
+      'https://www.youtube.com/watch?v=demo_vid-01',
+    ],
+  );
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 0);
+  const applied = await mentions(path, 'a', { ...cfg, apply: true }, now);
+  assert.equal(applied.posts.length, 3);
+  assert.equal((await mentions(path, 'b', {}, now)).posts.length, 0);
+  assert.doesNotMatch(
+    JSON.stringify(await store.export()),
+    /private_title|private_name|=private|r\/private/,
+  );
+  const brief = projectBrief(await projectReport(config, store, 'a', window, now));
+  assert.deepEqual(
+    brief.discussions?.sources.map((s) => s.name),
+    ['Reddit', 'X', 'YouTube'],
+  );
+  assert.equal(brief.discussions?.promotions, 1);
+  assert.equal(brief.discussions?.linkedinPageOrPromotion, undefined);
+  assert.doesNotMatch(markdownBrief(brief), /x\.com|demo_vid|98765|abc123/);
+  save({ ...tweet, replies: 5 }, { ...video, views: 412 }, { ...reddit, comments: 1 });
+  const updates = await mentions(path, 'a', { ...cfg, 'observed-on': window.to, apply: true }, now);
+  assert.deepEqual(
+    updates.posts.map((row) => row.change?.counters[0]?.delta),
+    [5, 12, -2],
+  );
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 3);
+});
+test('reviewed import refuses unsupported links, counters and conflicting duplicates before writes', async (t) => {
+  const { path, input } = await setup(t);
+  const post = {
+    date: window.from,
+    visibility: 'PUBLIC',
+    kind: 'mention',
+    url: 'https://x.com/example/status/456',
+    likes: 2,
+  };
+  const cfg = { source: 'reviewed', input, resource: 'source', apply: true };
+  for (const value of [
+    { url: 'https://twitter.com.bad.example/foo/status/9' },
+    { url: 'https://x.com@example.com/foo/status/9' },
+    { url: 'https://www.youtube.com/watch?v=demo_vid-01&v=demo_vid-02' },
+    { url: 'https://www.youtube.com/watch?v=short' },
+    { url: 'https://www.reddit.com/r/demo/comments/abc/private/comment', likes: undefined },
+    { url: 'https://www.reddit.com/r/demo/s/opaque', likes: undefined },
+    { url: 'https://reddit.com/comments/demo/', likes: 3 },
+    { url: 'https://x.com/i/status/456', likes: 3 },
+    { visibility: 'PRIVATE' },
+    { views: -1 },
+    { text: 'should never be included' },
+  ]) {
+    writeFileSync(input, JSON.stringify([post, { ...post, ...value }]));
+    await assert.rejects(mentions(path, 'a', cfg, now));
+  }
+  writeFileSync(input, JSON.stringify([post]));
+  await assert.rejects(mentions(path, 'a', { ...cfg, source: 'linkedin' }, now));
+  await assert.rejects(mentions(path, 'a', { ...cfg, tag: 'demo' }, now));
+  await assert.rejects(
+    mentions(path, 'a', { ...cfg, input: undefined, fetch: true }, now, undefined, async () =>
+      assert.fail('offline only'),
+    ),
+    { code: 'CONFIG' },
+  );
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 0);
+});
