@@ -90,6 +90,8 @@ const allowed = new Set([
   '/release-review.js',
   '/reviewed-link.js',
   '/post-draft.js',
+  '/watch-rules.js',
+  '/watch-draft.js',
   '/favicon.svg',
 ]);
 export async function asset(path: string) {

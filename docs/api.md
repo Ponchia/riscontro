@@ -10,6 +10,7 @@ liveness check with no project information.
 | Route                                                           | Result                                                        |
 | --------------------------------------------------------------- | ------------------------------------------------------------- |
 | `GET /api/v1/projects`                                          | Project catalog without provider credentials                  |
+| `GET /api/v1/discussion-targets`                                | Private watchlist choices and eligible link targets           |
 | `GET /api/v1/projects/:id/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | Project report, quality, series, source details, annotations  |
 | `GET /api/v1/portfolio?from=...&to=...`                         | Separate project reports; no cross-source adoption sum        |
 | `GET /api/v1/portfolio?view=cards&days=30`                      | Dashboard overview with project metrics and discussion counts |
@@ -189,6 +190,13 @@ Refresh the screen to see it there too. Changing views while an export is
 loading discards the pending download.
 
 ## Discussion inbox
+
+`GET /api/v1/discussion-targets` takes no parameters. It returns the
+installation name, demo flag, projects with currently enabled resources,
+and a map of eligible link terms by resource ID. Each project resource
+has an `id` and a `linkAllowed` flag. Only offer a link when that flag is
+true for the selected project. A term can identify a repository, package
+or website. Keep the response private. This route never contacts a provider.
 
 `GET /api/v1/discussions` reads stored project matches for the requested
 dates without contacting providers. Use a configured `project` ID or omit

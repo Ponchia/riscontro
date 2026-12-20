@@ -428,6 +428,42 @@ installation. Start with `mentions` to check the match quality of each
 search. Watchlist apply tracks every matching post except ignored IDs. Use individual searches
 and `--only` when you need to choose each result yourself.
 
+### Build a watchlist in the dashboard
+
+1. In **Discussions**, open **Build a search watchlist**. Choose a project
+   and resource, then choose what to match. The builder offers enabled
+   resources mapped today in UTC. Link searches require an unscoped GitHub,
+   npm, PyPI or Plausible resource.
+2. Check the displayed link or enter a tag or Bluesky DID. Choose **Add
+   search**. Repeat for other projects. Identical provider queries across
+   projects share a request. The file sets the request budget to exactly
+   the number of distinct queries shown.
+3. Review the search terms before confirming. A repository or site may be
+   private even when its link is eligible. A live search sends the term to
+   the public provider. Download **watch.json** before refreshing, filtering
+   or leaving this view. The browser keeps your entries in this tab only.
+4. Put the file in the private `.riscontro/` directory. Run the displayed
+   command against the same SQLite installation to check the plan offline.
+   The demo can plan searches but refuses live requests.
+
+```sh
+node dist/cli.js mentions-watch --input .riscontro/watch.json
+```
+
+The file contains project and resource IDs and any tags or account IDs
+you entered. The CLI resolves links from the registered catalog at run
+time. Check the current mapping before fetching.
+
+To edit a saved file, choose **Open an existing watch.json** in an empty
+builder. The browser validates the file locally against today's catalog.
+It preserves the file's request limit unless you explicitly change
+**Provider request limit**. Ignore IDs stay in the file. If a project has
+ignored posts, add its replacement search before removing its last one.
+An unsupported or stale file leaves the draft empty. Keep the original
+until you have verified the new download with the CLI.
+
+### Write a watchlist by hand
+
 Save this example as `watch.json` in a private directory. Use resource
 and project IDs from the installed catalog. This example looks for a
 Bluesky tag and Hacker News links to one repository.

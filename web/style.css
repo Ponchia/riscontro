@@ -1785,6 +1785,35 @@ code {
   max-height: 16rem;
   overflow: auto;
 }
+.watch-target {
+  margin-top: -0.5rem;
+  color: var(--accent);
+}
+.watch-open {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 1.2rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+.watch-open input {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+.watch-open input::file-selector-button {
+  padding: 0.65rem;
+  margin-right: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+.post-draft .post-confirm input {
+  flex-shrink: 0;
+}
 .post-draft li,
 .post-confirm {
   display: flex;
@@ -1842,6 +1871,12 @@ code {
   }
   .inbox-filters label {
     flex-basis: 40%;
+  }
+  .watch-draft .inbox-filters label {
+    flex-basis: 100%;
+  }
+  .watch-draft ol {
+    max-height: 23rem;
   }
   .inbox-filters .button {
     flex: 1;

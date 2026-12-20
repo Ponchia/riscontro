@@ -515,29 +515,42 @@ function renderInbox(data) {
     });
     tabs.append(tab);
   }
-  const draft = el('details', { class: 'inbox-list post-draft' }, [
-    el('summary', { text: 'Prepare posts for import' }),
-  ]);
-  const body = el('div');
-  draft.append(body);
-  let started = false;
-  draft.addEventListener('toggle', async () => {
-    if (!draft.open || started) return;
-    started = true;
-    body.textContent = 'Loading project resources…';
-    try {
-      const [{ postDraft }, catalog] = await Promise.all([
-        import('./post-draft.js'),
-        api('/projects'),
-      ]);
-      if (draft.isConnected)
-        body.replaceChildren(postDraft(el, download, catalog, selection.project));
-    } catch {
-      started = false;
-      body.textContent = 'Could not load the draft. Close and reopen to retry.';
-    }
+  function draftPanel(title, prepare) {
+    const body = el('div');
+    const draft = el('details', { class: 'inbox-list post-draft' }, [
+      el('summary', { text: title }),
+      body,
+    ]);
+    let started = false;
+    draft.addEventListener('toggle', async () => {
+      if (!draft.open || started) return;
+      started = true;
+      body.textContent = 'Loading project resources…';
+      try {
+        const form = await prepare();
+        if (draft.isConnected) body.replaceChildren(form);
+      } catch {
+        started = false;
+        body.textContent = 'Could not load the draft. Close and reopen to retry.';
+      }
+    });
+    return draft;
+  }
+  const draft = draftPanel('Prepare posts for import', async () => {
+    const [{ postDraft }, catalog] = await Promise.all([
+      import('./post-draft.js'),
+      api('/projects'),
+    ]);
+    return postDraft(el, download, catalog, selection.project);
   });
-  content.append(controls, tabs, draft);
+  const watch = draftPanel('Build a search watchlist', async () => {
+    const [{ watchDraft }, catalog] = await Promise.all([
+      import('./watch-draft.js'),
+      api('/discussion-targets'),
+    ]);
+    return watchDraft(el, download, catalog, selection.project);
+  });
+  content.append(controls, tabs, draft, watch);
   const start = (selection.page - 1) * pageSize;
   const panel = el('section', { class: 'inbox-list', 'aria-label': 'Matching posts' });
   const range = items.length
