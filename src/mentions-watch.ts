@@ -5,7 +5,7 @@ import { discussionSources } from './collectors/discussions.js';
 import type { Fetcher } from './http.js';
 import type { Annotation } from './model.js';
 import { quotaDirectory } from './stack-quota.js';
-import { summarizeChanges } from './discussion-changes.js';
+import { summarizeChanges, watchChanges } from './discussion-changes.js';
 import {
   discussionConfig,
   discussionEntries,
@@ -22,6 +22,7 @@ const selector = z.strictObject({
   account: z.optional(z.string()),
 });
 const policy = z.strictObject({
+  ignore: z.optional(z.array(z.string()).check(z.maxLength(500))),
   maxRequests: z.int().check(z.gte(1), z.lte(20)),
   searches: z.array(selector).check(z.minLength(1), z.maxLength(100)),
 });
@@ -36,13 +37,18 @@ type Outcome = {
   adds?: number;
   refreshes?: number;
   activity?: ReturnType<typeof summarizeChanges>;
+  changes?: ReturnType<typeof watchChanges>;
+  ignored?: number;
   unchanged?: number;
   published?: number;
 };
 function plan(config: Config, input: unknown) {
   const parsed = policy.safeParse(input);
   if (!parsed.success)
-    throw new PulseError('CONFIG', 'Use 1–100 project searches and a maxRequests limit of 1–20.');
+    throw new PulseError(
+      'CONFIG',
+      'Use 1–100 project searches, a maxRequests limit of 1–20 and up to 500 optional ignore IDs.',
+    );
   const { searches, maxRequests } = parsed.data;
   const queries = new Map<string, ReturnType<typeof prepareSearch>['search']>();
   const projects = new Map<string, (ReturnType<typeof prepareSearch> & { index: number })[]>();
@@ -62,7 +68,14 @@ function plan(config: Config, input: unknown) {
       'ROW_LIMIT',
       'Planned searches exceed maxRequests. Split the list or narrow its scope.',
     );
-  return { queries, projects, maxRequests };
+  const ignore = new Set<string>();
+  for (const id of parsed.data.ignore ?? []) {
+    const match = /^mention:([a-z][a-z0-9_-]{0,63}):[a-f0-9]{64}$/.exec(id);
+    if (!match || !projects.has(match[1]!) || ignore.has(id))
+      throw new PulseError('CONFIG', 'Use unique discussion IDs from projects in this watchlist.');
+    ignore.add(id);
+  }
+  return { queries, projects, maxRequests, ignore };
 }
 
 /** One SQLite installation. Validate the entire manifest before network
@@ -71,15 +84,17 @@ function plan(config: Config, input: unknown) {
 export async function watchMentions(
   path: string,
   input: unknown,
-  options: { fetch?: boolean; apply?: boolean; 'quota-root'?: string },
+  options: { fetch?: boolean; apply?: boolean; 'quota-root'?: string; changes?: boolean },
   now: Date,
   expected?: Config,
   fetcher?: Fetcher,
 ) {
   if (options.apply && !options.fetch)
     throw new PulseError('CONFIG', 'Applying a watchlist requires explicit --fetch.');
+  if (options.changes && !options.fetch)
+    throw new PulseError('CONFIG', 'Use --changes only with an explicit --fetch.');
   const config = await discussionConfig(path, expected);
-  const { queries, projects, maxRequests } = plan(config, input);
+  const { queries, projects, maxRequests, ignore } = plan(config, input);
   const stack = [...queries.values()].some((search) => search.source === 'stack-overflow');
   if (options['quota-root'] && !stack)
     throw new PulseError('CONFIG', 'Use --quota-root only with Stack Overflow searches.');
@@ -90,6 +105,7 @@ export async function watchMentions(
     projects: projects.size,
     maxRequests,
     plannedRequests: queries.size,
+    ...(ignore.size ? { ignoreRules: ignore.size } : {}),
   };
   if (!options.fetch)
     return {
@@ -156,10 +172,11 @@ export async function watchMentions(
           if (!previous) unique.set(post.id, post);
         }
       }
+      const selected = [...unique.values()].filter((p) => !ignore.has(p.id));
       const result = await discussionTimeline(path, config, project, options, {
         scanned,
         requests: 0,
-        posts: [...unique.values()],
+        posts: selected,
       });
       const adds = result.posts.filter((p) => p.action === 'add').length;
       const refreshes = result.posts.filter((p) => p.action === 'refresh').length;
@@ -167,10 +184,12 @@ export async function watchMentions(
         index,
         status: options.apply ? 'applied' : 'preview',
         matches: unique.size,
+        ...(ignore.size ? { ignored: unique.size - selected.length } : {}),
+        ...(options.changes ? { changes: watchChanges(result.posts) } : {}),
         adds,
         refreshes,
         activity: summarizeChanges(result.posts),
-        unchanged: unique.size - adds - refreshes,
+        unchanged: selected.length - adds - refreshes,
         published: options.apply ? adds + refreshes : 0,
       });
     } catch (error) {

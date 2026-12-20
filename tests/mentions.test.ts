@@ -482,7 +482,7 @@ test('developer discussions use explicit tags, supported links and trustworthy z
     markdownReview(await readOwnerReview(config, store, window, now), true),
     /Questions with no answers at last check.*1/,
   );
-  const live = { fetch: true, apply: true, 'quota-root': dirname(path) };
+  const live = { fetch: true, apply: true, 'quota-root': dirname(path), changes: true };
   const list = {
     maxRequests: 2,
     searches: [
@@ -516,6 +516,9 @@ test('developer discussions use explicit tags, supported links and trustworthy z
   assert.equal(result.requests, 2);
   assert.equal(result.outcomes[0]?.status, 'applied');
   const applied = result.outcomes[0]!;
+  assert.ok('changes' in applied && applied.changes);
+  assert.equal(applied.changes.items[0]?.reason, 'first-answer');
+  assert.equal(applied.changes.items[0]?.url, 'https://stackoverflow.com/questions/123');
   assert.deepEqual('activity' in applied && applied.activity, {
     changed: 1,
     moreResponses: 1,
@@ -826,4 +829,82 @@ test('saved LinkedIn API records match structured mentions and hashtags and use 
   save(post);
   await assert.rejects(mentions(path, 'a', { ...match, tag: 'Example' }, now));
   await assert.rejects(mentions(path, 'a', { ...base, account: 'urn:li:person:1234' }, now));
+});
+
+test('watchlist follow-up identifies changing threads and ignores one project without extra fetches or deletion', async (t) => {
+  const { path, config } = await setup(t);
+  const watch = { maxRequests: 1, searches: ['a', 'b'].map((project) => ({ project, ...blue })) };
+  const preview = { changes: true, fetch: true };
+  const apply = { ...preview, apply: true };
+  let calls = 0;
+  let replies = 0;
+  const fetcher = async () => {
+    calls++;
+    return Response.json({ posts: [{ ...post, replyCount: replies }] });
+  };
+  const id = 'mention:a:' + 'a'.repeat(64);
+  for (const ignore of [[id, id], ['bad'], [id.replace(':a:', ':c:')], Array(501).fill(id)])
+    await assert.rejects(watchMentions(path, { ...watch, ignore }, apply, now, config, fetcher));
+  await assert.rejects(watchMentions(path, watch, { changes: true }, now, config, fetcher));
+  assert.equal(calls, 0);
+  const initial = await watchMentions(path, watch, preview, now, config, fetcher);
+  const a = initial.outcomes[0]!;
+  assert.ok('changes' in a && a.changes);
+  const first = a.changes.items[0]!;
+  assert.equal(first.reason, 'new');
+  assert.match(first.id, /^mention:a:/);
+  assert.match(first.url!, /^https:\/\/bsky\.app\//);
+  assert.doesNotMatch(
+    JSON.stringify(initial),
+    /private-body|private-profile|private-query|#example/,
+  );
+  const muted = { ...watch, ignore: [first.id] };
+  const plan = await watchMentions(path, muted, {}, now, config, fetcher);
+  assert.equal(plan.ignoreRules, 1);
+  assert.doesNotMatch(JSON.stringify(plan), /mention:|https:/);
+  assert.equal(calls, 1);
+  const saved = await watchMentions(path, muted, apply, now, config, fetcher);
+  assert.deepEqual(
+    saved.outcomes.map((o) => 'ignored' in o && [o.matches, o.ignored, o.published]),
+    [
+      [1, 1, 0],
+      [1, 0, 1],
+    ],
+  );
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 0);
+  await watchMentions(path, watch, { fetch: true, apply: true }, now, config, fetcher);
+  replies = 3;
+  const changed = await watchMentions(path, muted, apply, now, config, fetcher);
+  const b = changed.outcomes[1]!;
+  assert.ok('changes' in b && b.changes);
+  assert.equal(b.changes.items[0]?.reason, 'more-responses');
+  assert.equal(b.changes.items[0]?.change?.counters[0]?.delta, 3);
+  assert.match((await mentions(path, 'a', {}, now)).posts[0]!.title, /Replies 0/);
+  assert.match((await mentions(path, 'b', {}, now)).posts[0]!.title, /Replies 3/);
+  const replay = await watchMentions(path, muted, apply, now, config, fetcher);
+  assert.ok(replay.outcomes.every((o) => 'changes' in o && o.changes?.items.length === 0));
+  const summary = await watchMentions(path, watch, { fetch: true }, now, config, fetcher);
+  assert.doesNotMatch(JSON.stringify(summary), /mention:|https:|did:|Replies|changes/);
+  assert.equal(calls, 6);
+});
+
+test('watchlist detail caps output while surfacing a late reply ahead of new posts', async (t) => {
+  const { path, config } = await setup(t);
+  const input = { maxRequests: 1, searches: [{ project: 'a', ...hn }] };
+  const get = (hits: unknown[]) =>
+    watchMentions(path, input, { fetch: true, apply: true, changes: true }, now, config, async () =>
+      Response.json({ hits }),
+    );
+  await get([story]);
+  const additions = Array.from({ length: 25 }, (_, i) => ({ ...story, objectID: String(i + 100) }));
+  const result = await get([...additions, { ...story, num_comments: 9 }]);
+  const outcome = result.outcomes[0]!;
+  assert.ok('changes' in outcome && outcome.changes);
+  assert.equal(outcome.published, 26);
+  assert.equal(outcome.changes.items.length, 10);
+  assert.equal(outcome.changes.omitted, 16);
+  assert.equal(outcome.changes.items[0]?.reason, 'more-responses');
+  assert.equal(outcome.changes.items[0]?.url, 'https://news.ycombinator.com/item?id=42');
+  assert.equal(outcome.changes.items[1]?.reason, 'new');
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 26);
 });
