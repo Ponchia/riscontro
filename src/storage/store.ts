@@ -750,9 +750,20 @@ export class Store {
       collectedAt: String(x.started_at),
     }));
   }
-  async annotations(resourceIds: string[], window: DateRange): Promise<Annotation[]> {
+  async annotations(
+    resourceIds: string[],
+    window: DateRange,
+    projectId?: string,
+  ): Promise<Annotation[]> {
     if (!resourceIds.length) return [];
-    return (await this.driver.all(reportStatements.annotations(resourceIds, window))).map((x) => ({
+    const rows = await this.driver.all(reportStatements.annotations(resourceIds, window));
+    // A snapshot can reuse one resource query across many projects. Avoid
+    // constructing every other project's private discussion objects.
+    const prefix = 'mention:' + projectId + ':';
+    const selected = projectId
+      ? rows.filter((x) => !String(x.id).startsWith('mention:') || String(x.id).startsWith(prefix))
+      : rows;
+    return selected.map((x) => ({
       id: String(x.id),
       resourceId: String(x.resource_id),
       date: String(x.date),

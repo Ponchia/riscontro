@@ -1639,3 +1639,42 @@ code {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+
+.discussion-shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  max-width: 100%;
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  text-align: left;
+  color: var(--accent);
+  background: var(--wash);
+  border: 1px solid #d6e5db;
+  border-radius: 8px;
+  line-height: 1.55;
+  font-size: 13px;
+}
+.project-card .discussion-shortcut {
+  margin-inline: 23px;
+  width: calc(100% - 46px);
+}
+.discussion-shortcut small {
+  display: block;
+  font-size: 12px;
+}
+.discussion-shortcut > span:last-child {
+  font-size: 20px;
+}
+.discussion-shortcut:hover {
+  border-color: var(--accent);
+}
+.discussion-panel {
+  scroll-margin-top: 5rem;
+}
+.discussion-panel:focus-visible {
+  outline: 3px solid #487cc1;
+  outline-offset: 3px;
+}

@@ -100,6 +100,12 @@ const contracts: Readonly<Record<string, Contract>> = {
     minimum: 1,
     maximum: 1,
   },
+  'mentions-watch': {
+    options: [...installation, 'input', 'fetch', 'apply'],
+    minimum: 0,
+    maximum: 0,
+    required: ['input'],
+  },
   mentions: {
     options: [
       ...installation,

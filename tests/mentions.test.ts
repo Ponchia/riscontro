@@ -4,6 +4,8 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mentions } from '../src/mentions.js';
+import { watchMentions } from '../src/mentions-watch.js';
+import { readOwnerReview, markdownReview } from '../src/review.js';
 import { discussionSearch, discussionPosts } from '../src/collectors/discussions.js';
 import { projectReport } from '../src/report.js';
 import { parseConfig } from '../src/config.js';
@@ -214,4 +216,108 @@ test('anonymous story requests stay bounded, fail closed on partial data and nev
     code: 'CONFIG',
   });
   assert.equal(client.requests, 0);
+});
+
+test('watchlist plans unique requests before dispatch, shares one response and keeps public post details out of reviews', async (t) => {
+  const { path, config, store } = await setup(t);
+  const a = { project: 'a', ...blue },
+    b = { project: 'b', ...blue };
+  const policy = { maxRequests: 2, searches: [a, { project: 'a', ...hn }, b] };
+  let called = 0;
+  const fetcher = async (url: RequestInfo | URL) => {
+    called++;
+    return Response.json(
+      String(url).includes('bsky.app') ? { posts: [post, post] } : { hits: [story] },
+    );
+  };
+  const apply = { fetch: true, apply: true };
+  const run = (input: unknown) => watchMentions(path, input, apply, now, config, fetcher);
+  for (const bad of [
+    { ...policy, maxRequests: 1 },
+    { ...policy, maxRequests: 21 },
+    { ...policy, extra: true },
+    { ...policy, searches: [a, a] },
+    { ...policy, searches: [a, { ...b, project: 'missing' }] },
+    { ...policy, searches: [a, { ...b, tag: 'input with spaces' }] },
+    { ...policy, searches: [a, { ...b, input: 'private.json' }] },
+  ])
+    await assert.rejects(run(bad));
+  await assert.rejects(watchMentions(path, policy, { apply: true }, now, config, fetcher));
+  const plan = await watchMentions(path, policy, {}, now, config, fetcher);
+  assert.equal(plan.plannedRequests, 2);
+  assert.equal(plan.requests, 0);
+  assert.equal(called, 0);
+  const preview = await watchMentions(path, policy, { fetch: true }, now, config, fetcher);
+  assert.equal(preview.requests, 2);
+  assert.equal(called, 2);
+  assert.equal((await store.annotations(['source'], window)).length, 0);
+  const result = await run(policy);
+  assert.equal(called, 4);
+  assert.equal(result.requests, 2);
+  assert.deepEqual(
+    result.outcomes.map((row) => [row.index, 'published' in row ? row.published : null]),
+    [
+      [0, 2],
+      [2, 1],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /did:|example|https:|mention:|private-/);
+  const again = await run(policy);
+  assert.ok(again.outcomes.every((row) => 'published' in row && row.published === 0));
+  const review = await readOwnerReview(config, store, window, now);
+  assert.deepEqual(review.projects[0]?.discussions, {
+    tracked: 2,
+    activeDates: 1,
+    latest: window.from,
+    releaseInPeriod: false,
+  });
+  assert.equal(review.projects[1]?.discussions?.tracked, 1);
+  for (const compact of [false, true]) {
+    const summary = markdownReview(review, compact);
+    assert.match(summary, /Public discussions.*Tracked 2.*Active dates 1/);
+    assert.doesNotMatch(
+      summary,
+      /did:plc|private-body|bsky\.app|mention:|news\.ycombinator|#example/i,
+    );
+  }
+  assert.equal(
+    (await readOwnerReview(config, store, { from: window.to, to: window.to }, now)).projects[0]
+      ?.discussions,
+    undefined,
+  );
+});
+
+test('one denied provider pauses its remaining searches and withholds only dependent projects', async (t) => {
+  const { path, config } = await setup(t);
+  const list = {
+    maxRequests: 3,
+    searches: [
+      { project: 'a', ...hn },
+      { project: 'a', ...blue },
+      { project: 'a', ...blue, tag: 'other' },
+      { project: 'b', ...hn },
+    ],
+  };
+  const result = await watchMentions(
+    path,
+    list,
+    { apply: true, fetch: true },
+    now,
+    config,
+    async (url) => {
+      if (String(url).includes('bsky.app'))
+        return new Response('private-response', { status: 429 });
+      return Response.json({ hits: [story] });
+    },
+  );
+  assert.equal(result.requests, 2);
+  assert.deepEqual(result.outcomes[0], {
+    index: 0,
+    status: 'failed',
+    failedSearch: 1,
+    code: 'RATE_LIMIT',
+  });
+  assert.equal(result.outcomes[1]?.status, 'applied');
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 0);
+  assert.equal((await mentions(path, 'b', {}, now)).posts.length, 1);
 });

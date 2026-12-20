@@ -39,6 +39,7 @@ export interface ReviewFocus {
 }
 export interface ReviewedProject {
   project: PortfolioSnapshot['reports'][number]['project'];
+  discussions?: ProjectReport['discussions'];
   /** Counts only the leads actually inspected (at most 100), not hidden leads. */
   counts: Record<ReviewLane, number>;
   otherLeads: number;
@@ -129,6 +130,7 @@ function reviewProject(report: ProjectReport): ReviewedProject {
   }
   return {
     project: report.project,
+    ...(report.discussions ? { discussions: { ...report.discussions } } : {}),
     counts: {
       investigate: grouped.investigate.length,
       change: grouped.change.length,
@@ -170,6 +172,19 @@ const headings: Record<ReviewLane, string> = {
   change: 'Supported comparison',
   qualify: 'Qualify missing or limited evidence',
 };
+/** Keep public links, post IDs, search terms and engagement snapshots out
+ * of scheduled digests. Reports carry the context for an intentional visit. */
+function discussionNote(project: ReviewedProject) {
+  const summary = project.discussions;
+  if (!summary) return [];
+  return [
+    `**Public discussions** · Tracked ${summary.tracked} · Active dates ${summary.activeDates} · Latest ${summary.latest} UTC`,
+    '',
+    'Coverage is partial. Compare activity around the latest post in the project dashboard.' +
+      (summary.releaseInPeriod ? ' Check the release in this period as another explanation.' : ''),
+    '',
+  ];
+}
 /** Start with the same investigation group as the dashboard, keeping source order within it. */
 function compactReview(review: OwnerReview, period: string): string {
   const lines = [
@@ -183,7 +198,7 @@ function compactReview(review: OwnerReview, period: string): string {
     (a, b) => Number(b.counts.investigate > 0) - Number(a.counts.investigate > 0),
   );
   for (const project of projects) {
-    lines.push('', `## ${prose(project.project.label)}`, '');
+    lines.push('', `## ${prose(project.project.label)}`, '', ...discussionNote(project));
     const item = project.focus[0];
     if (item) {
       const { lead } = item;
@@ -223,7 +238,7 @@ export function markdownReview(review: OwnerReview, compact = false): string {
     `Projects: ${review.totals.projects}; investigation signals: ${review.totals.withInvestigation} projects; supported changes: ${review.totals.withSupportedChange} projects; evidence limits: ${review.totals.withEvidenceLimits} projects.`,
   ];
   for (const project of review.projects) {
-    lines.push('', `## ${prose(project.project.label)}`, '');
+    lines.push('', `## ${prose(project.project.label)}`, '', ...discussionNote(project));
     if (!project.focus.length)
       lines.push(
         'No qualifying example from the listed evidence. This does not establish zero activity or independent adoption.',

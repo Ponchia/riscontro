@@ -111,6 +111,9 @@ dates for GitHub, npm, PyPI Stats, Plausible, Umami and Matomo.
 The source build also lets you [track public discussions](docs/discussions.md)
 on Bluesky and Hacker News. Compare project activity before and after a post
 and check whether a release happened around the same time.
+Use a [saved watchlist](docs/discussions.md#check-several-projects-together)
+to check multiple projects within a request budget. Weekly and monthly
+reviews highlight tracked posts without including their permalinks.
 
 ## Run the complete demo
 

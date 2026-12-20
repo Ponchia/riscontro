@@ -129,3 +129,90 @@ node dist/cli.js mentions sample --forget DISCUSSION_ID --apply
 Removing one entry changes the current timeline. It does not erase existing
 backups or frozen reviews, suppress future matches or delete anything at
 the source. Keep a [restorable backup](operations.md) before applying changes.
+
+## Check several projects together
+
+Use a private watchlist to repeat the same searches in one SQLite
+installation. Start with `mentions` to check the match quality of each
+search. Watchlist apply tracks every matching post. Use individual searches
+and `--only` when you need to choose each result yourself.
+
+Save this example as `watch.json` in a private directory. Use resource
+and project IDs from the installed catalog. This example looks for a
+Bluesky tag and Hacker News links to one repository.
+
+```json
+{
+  "maxRequests": 2,
+  "searches": [
+    { "project": "sample", "resource": "repository", "source": "bluesky", "tag": "ExampleLib" },
+    { "project": "sample", "resource": "repository", "source": "hacker-news" }
+  ]
+}
+```
+
+Plan offline first. The plan reads the registered configuration, validates
+all searches and prints the number of distinct requests. It sends nothing.
+
+```sh
+node dist/cli.js mentions-watch --input watch.json
+```
+
+Add `--fetch` to request public results and preview changes. The same
+public query disclosure and provider limits as individual searches apply.
+Review the counts. To keep the matches, run again with both flags.
+Each online run requests fresh results, which can differ between runs.
+
+```sh
+node dist/cli.js mentions-watch --input watch.json --fetch
+node dist/cli.js mentions-watch --input watch.json --fetch --apply
+node dist/cli.js mentions sample
+```
+
+### Request and publication limits
+
+- Use a file up to 64 KiB with 1–100 searches and a per-invocation budget of
+  1–20 provider requests. Plans exceeding the budget fail before any request.
+  The command does not create a schedule or enforce a daily limit across runs.
+- Use only the fields above. Bluesky can also use `account` instead of
+  `tag`, or omit both to search for links. Identical searches across projects
+  share one response. Repeating one search in the same project is an error.
+  No results are reused across installations or later invocations.
+- One failed search withholds all changes for that project. Other projects
+  can commit independently. Rate limiting pauses the remaining requests to
+  the affected source in this invocation. Check the provider before retrying.
+- The result has one row per project. `index` is the zero-based position of
+  its first search in the file. A search failure also gives `failedSearch`.
+  `matches` counts distinct posts after mapping and deduplication.
+  `adds` and `refreshes` describe the proposed changes. `published` counts
+  committed entries. The summary omits project identifiers and post details.
+  Exit code 2 means one or more projects failed. Exit code 1 indicates an
+  invalid command, plan or installation.
+- If a post matches several searches, the first match in file order wins
+  for a new entry. Existing posts retain their original resource. Changes
+  to a catalog during collection stop publication under the old mapping.
+
+### Find discussions in the portfolio
+
+Choose **Public discussions** on a project card or in the expanded owner
+review. The shortcut keeps the current dates and moves keyboard focus to
+the discussion panel. The latest post date refers to publication in UTC.
+A release in the same period is a reason to check timing. It does not show
+that a particular post concerns that release.
+
+[Private digests](reporting.md#recurring-private-reviews) include tracked
+post counts, the number of distinct posting dates, the latest date and
+whether there was a release during the period. They omit social links,
+tags and engagement counts from this summary. A missing section means
+there are no tracked matches in the report window. Coverage can be incomplete.
+Neither the dashboard nor digest refreshes the watchlist.
+
+### Rehearse on a small system
+
+Run `npm run bench:discussions` from the source checkout. The fixture shares
+one synthetic repository across 100 projects with 50 matching stories.
+It checks that one request per pass suffices, replay adds nothing, each
+project sees only its own timeline and three portfolio reviews keep original
+links private. The result gives CPU time, peak process memory and database
+size. This is a shared-source workload in one installation. Unique searches,
+concurrent installations and live providers have different costs.
