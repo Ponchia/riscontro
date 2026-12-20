@@ -877,3 +877,142 @@ dd {
     font-size: 41px;
   }
 }
+
+.explorer {
+  margin-top: 30px;
+}
+.explorer .switch {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 12px;
+}
+.explorer .switch button {
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 15px;
+}
+.explorer .switch small,
+.explorer .switch span {
+  display: block;
+  font: 12px/1.6 var(--mono);
+  letter-spacing: 0;
+}
+.explorer .switch [aria-pressed='true'] {
+  background: var(--green);
+  color: white;
+}
+.event {
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: clamp(16px, 3vw, 30px);
+  margin-bottom: 20px;
+}
+.event-line {
+  color: var(--green);
+  font: 600 13px/1.5 var(--mono);
+}
+.event-line b {
+  color: var(--orange);
+}
+.event h2 {
+  text-wrap: pretty;
+  margin: 8px 0 16px;
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.event table {
+  table-layout: fixed;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.event caption {
+  text-wrap: balance;
+  color: var(--muted);
+  font-size: 14px;
+}
+.event th,
+.event td {
+  padding: 10px 4px;
+  overflow-wrap: anywhere;
+}
+.event th:first-child {
+  width: 30%;
+}
+.event th:not(:first-child),
+.event tr:not(.reason) td {
+  text-align: right;
+}
+.event small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.event tr:not(.reason) td:last-child {
+  font-weight: bold;
+  color: var(--green);
+}
+.event i {
+  display: block;
+  height: 6px;
+  background: #92a9a2;
+  margin: 6px 0 2px auto;
+  border-radius: 2px;
+}
+.event td:nth-child(3) i {
+  background: var(--green);
+}
+.event .reason td {
+  color: var(--orange);
+  font-size: 14px;
+}
+.event aside {
+  background: #edf4ed;
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 20px;
+  font-size: 16px;
+}
+.event aside strong {
+  display: block;
+  color: var(--green);
+}
+@media (max-width: 740px) {
+  .explorer .switch {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .explorer .switch button {
+    padding: 8px;
+    line-height: 1.45;
+  }
+  .event table {
+    font-size: clamp(12px, 3.55vw, 15px);
+  }
+  .event small {
+    font-size: 12px;
+  }
+  .event th,
+  .event td {
+    padding: 9px 2px;
+  }
+  .event th:first-child {
+    width: 29%;
+  }
+  .event th:last-child {
+    width: 25%;
+  }
+  .event th small {
+    font-size: clamp(10px, 2.95vw, 12px);
+  }
+  .event caption,
+  .event .reason td {
+    font-size: 13px;
+  }
+}

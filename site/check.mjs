@@ -69,7 +69,7 @@ for (const path of ['README.md', 'docs/quickstart.md', 'docs/agent-review.md']) 
 const root = 'https://ponchia.github.io/riscontro/';
 assert.equal(pkg.homepage, root);
 assert.equal(server.websiteUrl, root + 'mcp/');
-const routes = ['', 'sources/', 'cli/', 'mcp/', 'release-review/'];
+const routes = ['', 'sources/', 'cli/', 'mcp/', 'release-review/', 'discussions/'];
 const canonical = routes.map((page) => root + page);
 const files = routes
   .map((route) => route + 'index.html')
@@ -144,6 +144,24 @@ assert.deepEqual(
     [134, null, null],
   ],
 );
+const discussionPage = await read('discussions/index.html');
+const events = [
+  ...discussionPage.matchAll(/<section id="event-(\d)" class="event">([\s\S]*?)<\/section>/g),
+];
+assert.deepEqual(
+  events.map(([, id]) => id),
+  ['0', '1', '2', '3'],
+);
+for (const [, id] of events) assert.ok(discussionPage.includes(`aria-controls="event-${id}"`));
+const [post, launch, article, question] = events.map((m) =>
+  m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '),
+);
+assert.match(post, /Bluesky .*12–18 May .*20–26 May .*npm downloads 1,685 2,198 \+513 \+30\.4%/);
+assert.match(post, /GitHub views 196 266 \+70 .*Cloudflare pageviews 376 455 \+79/);
+assert.match(launch, /v0\.3\.0 release .*npm downloads 1,483 2,155 \+672/);
+assert.match(article, /GitHub views 134 — Withheld .*Cloudflare pageviews 91 — Withheld/);
+assert.match(question, /Unanswered .*Stack Overflow .*Withheld .*window has not ended/);
+assert.doesNotMatch(discussionPage, /npx |mention:|https:\/\/bsky\.app/);
 const html = await read('mcp/index.html');
 const config = JSON.parse(
   html.match(/<pre><code>(.*?)<\/code><\/pre>/s)[1].replaceAll('&quot;', '"'),
