@@ -17,7 +17,7 @@ const mf = new Miniflare({
   workers: [
     {
       config: {
-        name: 'pulse',
+        name: 'riscontro',
         compatibilityDate: '2026-10-01',
         manifest: {
           mainModule: 'index.js',
@@ -30,15 +30,15 @@ const mf = new Miniflare({
           },
         },
         env: {
-          DB: { type: 'd1', id: 'pulse-contract' },
-          RESTORE: { type: 'd1', id: 'pulse-restoration' },
+          DB: { type: 'd1', id: 'riscontro-contract' },
+          RESTORE: { type: 'd1', id: 'riscontro-restoration' },
         },
       },
     },
   ],
 });
 try {
-  const db = await mf.getD1Database('DB', 'pulse');
+  const db = await mf.getD1Database('DB', 'riscontro');
   const store = new Store(new D1Driver(db));
   await store.migrate();
   const base = fixture();
@@ -133,7 +133,7 @@ try {
     savedReview,
   );
   const exported = await store.export();
-  const recovery = new Store(new D1Driver(await mf.getD1Database('RESTORE', 'pulse')));
+  const recovery = new Store(new D1Driver(await mf.getD1Database('RESTORE', 'riscontro')));
   await recovery.migrate();
   await recovery.import(exported);
   assert.deepEqual(
@@ -226,6 +226,24 @@ try {
   );
   assert.equal(inbox.totals.unanswered, 1);
   assert.equal(inbox.items[0]?.projectId, 'project');
+  const outside = await discussionInbox(
+    parseConfig({
+      ...config,
+      projects: config.projects.map((project) => ({
+        ...project,
+        resources: [
+          { resource: 'search', effectiveTo: window.from },
+          { resource: 'source', effectiveFrom: window.to },
+        ],
+      })),
+    }),
+    store.driver,
+    window,
+    inboxSelection(new URLSearchParams()),
+    now,
+  );
+  assert.equal(outside.totals.tracked, 0);
+  assert.deepEqual(outside.items, []);
   console.log(
     'REAL D1 CONTRACT PASSED: schema, JSON1, fenced publication, correction, replacement, reporting, normalized URL inspection history, frozen review recovery, transactional snapshot, independent recovery, exact paged due-time heads and provider wait.',
   );

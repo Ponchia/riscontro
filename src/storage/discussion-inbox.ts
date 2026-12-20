@@ -34,11 +34,19 @@ export function inboxSelection(params: URLSearchParams) {
   return { source, filter, project, page: Number(page) };
 }
 
-// Seek consecutive IDs by project, even when resources are shared. EXISTS
-// avoids multiplying a post when more than one historical binding qualifies.
-// Only the requested page needs its individual titles and URLs returned.
-const inboxSQL = `WITH scoped AS (
- SELECT a.rowid AS rid, a.id, a.date, p.key AS project_index,
+// Decode project bindings once per request. Keep intervals separate so
+// multiple bindings cannot multiply posts or bridge gaps in attribution.
+// Materialize the narrow match set once for both the totals and the page.
+// Only the page returns full titles and links to the caller.
+const inboxSQL = `WITH projects AS MATERIALIZED (
+ SELECT key AS project_index, 'mention:' || json_extract(value,'$.id') AS prefix,
+   json_extract(value,'$.bindings') AS bindings FROM json_each(?)
+), intervals AS MATERIALIZED (
+ SELECT p.project_index, json_extract(b.value,'$[0]') AS resource_id,
+   json_extract(b.value,'$[1]') AS first_day, json_extract(b.value,'$[2]') AS last_day
+ FROM projects p CROSS JOIN json_each(p.bindings) b
+), scoped AS MATERIALIZED (
+ SELECT a.rowid AS rid, a.id, a.date, p.project_index,
    CASE WHEN a.title GLOB 'LinkedIn · Page post · *' OR
      (a.title GLOB '* · Promotion · *' AND substr(a.title,1,instr(a.title,' · Promotion · ')-1) IN ('LinkedIn','Reddit','X','YouTube'))
      THEN 1 ELSE 0 END AS promotion,
@@ -49,14 +57,13 @@ const inboxSQL = `WITH scoped AS (
         AND length(substr(a.url,length('https://stackoverflow.com/questions/')+1)) BETWEEN 1 AND 16
         AND substr(a.url,length('https://stackoverflow.com/questions/')+1) NOT GLOB '*[^0-9]*'))
       THEN 1 ELSE 0 END AS unanswered
- FROM json_each(?) p CROSS JOIN annotations a
- WHERE a.id >= 'mention:' || json_extract(p.value,'$.id') || ':'
-   AND a.id < 'mention:' || json_extract(p.value,'$.id') || ';'
+ FROM projects p CROSS JOIN annotations a
+ WHERE a.id >= p.prefix || ':' AND a.id < p.prefix || ';'
    AND a.kind='note' AND a.date BETWEEN ? AND ?
    AND instr(a.title,?)=1
-   AND EXISTS(SELECT 1 FROM json_each(p.value,'$.bindings') b
-      WHERE json_extract(b.value,'$[0]')=a.resource_id
-        AND a.date BETWEEN json_extract(b.value,'$[1]') AND json_extract(b.value,'$[2]'))
+   AND EXISTS(SELECT 1 FROM intervals b
+      WHERE b.project_index=p.project_index AND b.resource_id=a.resource_id
+        AND a.date BETWEEN b.first_day AND b.last_day)
 ), selected AS (
  SELECT * FROM scoped WHERE CASE ?
    WHEN 'unanswered' THEN unanswered=1
@@ -96,8 +103,8 @@ export async function discussionInbox(
   const rows = await driver.all({
     sql: inboxSQL,
     params: [
-      config.demo ? 1 : 0,
       JSON.stringify(bindings),
+      config.demo ? 1 : 0,
       window.from,
       window.to,
       selection.source ? networks.get(selection.source)! + ' · ' : '',

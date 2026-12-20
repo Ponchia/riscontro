@@ -602,6 +602,12 @@ one synthetic repository across 100 projects with 50 matching stories.
 It checks that one request per pass suffices, replay adds nothing, and a
 third pass detects a higher comment count for all 5,000 entries. Each
 project sees only its own timeline and three portfolio reviews keep original
-links private. The result gives CPU time, peak process memory and database
-size. This is a shared-source workload in one installation. Unique searches,
+links private.
+
+The benchmark reads the first, middle and last inbox pages twice. It
+starts with one resource per project, then adds 49 unrelated resources
+ahead of the matching one and checks that every result is identical.
+The output includes CPU time for each set of three pages, largest page
+size, peak process memory and database size. Compare repeated runs on
+the same machine. This is a shared-source workload in one installation. Unique searches,
 concurrent installations and live providers have different costs.

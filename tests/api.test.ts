@@ -394,6 +394,15 @@ test('discussion inbox is authenticated, strictly selected, bounded and isolated
       { earliest: '2026-10-13', counts: {} },
     ]);
     assert.doesNotMatch(JSON.stringify(await read('&source=linkedin')), /"recheck"/);
+    // Historical gaps and shared resources must not
+    // widen membership or duplicate the page and its pre-filter totals.
+    c.config.projects[0]!.resources = [
+      { resource: 'source', allowShared: true, effectiveTo: '2026-10-11' },
+      { resource: 'source', allowShared: true, effectiveFrom: '2026-10-13' },
+    ];
+    assert.deepEqual((await read('&source=x')).items, x.items);
+    assert.equal((await read('&project=a')).totals.tracked, 31);
+    assert.doesNotMatch(JSON.stringify(await read('&project=a&page=2')), /outside mapping/);
     c.config.demo = true;
     assert.doesNotMatch(JSON.stringify(await read('&source=x')), /"recheck"|x\.com/);
   } finally {
