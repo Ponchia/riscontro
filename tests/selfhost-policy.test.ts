@@ -964,7 +964,7 @@ test('Worker and library graphs contain no Node module and cannot reach the pinn
   }
   // The walker does see the transport from the one entry point that owns it.
   const cli = await graph('cli.ts');
-  assert.ok(cli.files.includes('../web/linkedin-link.js'));
+  assert.ok(cli.files.includes('../web/reviewed-link.js'));
   assert.ok(cli.files.includes('selfhost/node-transport.ts'));
   assert.ok(cli.external.has('node:tls'));
   // Neutral policy code performs no I/O of its own.

@@ -25,7 +25,8 @@ Run `git status --short --branch` before editing. Do not overwrite parallel work
 
 ## Hazards
 
-- `.pulse/`, `.env`, `pulse.config.json`, snapshots and reports may contain
+- `.riscontro/`, `riscontro.config.json`, the legacy `.pulse/` and `pulse.config.json`,
+  `.env`, snapshots and reports may contain
   private data. Never commit them, keys, cookies, provider payloads or tokens.
 - Do not weaken auth, bypass CI gates, expand arbitrary network origins, or
   accept SQL from the browser or agent API.

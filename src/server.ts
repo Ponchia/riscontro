@@ -88,8 +88,8 @@ const allowed = new Set([
   '/style.css',
   '/app.js',
   '/release-review.js',
-  '/linkedin-link.js',
-  '/linkedin-draft.js',
+  '/reviewed-link.js',
+  '/post-draft.js',
   '/favicon.svg',
 ]);
 export async function asset(path: string) {

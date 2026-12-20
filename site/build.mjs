@@ -196,7 +196,7 @@ const sources = guide(
 <p>For website activity, connect Cloudflare, Matomo, Plausible or Umami. Match scope, timezone and quality before comparing providers. A separate Sense6 adapter reads project-specific events.</p>
 <h2>Who needs a reply?</h2>
 <p>Preview public discussions from Bluesky, mastodon.social, Hacker News, DEV Community and Stack Overflow in the source checkout. <a href="${base}discussions/">Explore a synthetic example</a>.</p>
-<p>Import <a href="${repo}/blob/main/docs/discussions.md#track-linkedin-posts">reviewed LinkedIn posts</a> from a saved file. Project briefs flag Page posts and promotions separately.</p>
+<p>Save <a href="${repo}/blob/main/docs/discussions.md#save-public-posts-and-videos">public links from Reddit, X, YouTube and LinkedIn</a> in a private draft. Filter promotions and compare changes in engagement when you check again.</p>
 <h2>Try a read-only review</h2>
 <p>Use Node.js 24.15 or newer. The first run downloads the CLI. The example runs in memory with synthetic data.</p>
 ${code(bin + ' channels bronto-ui --demo')}
@@ -220,7 +220,7 @@ npm ci
 npm run build
 node dist/cli.js demo --serve`)}
 <p>Open <strong>Bronto UI → Public discussions → Compare activity</strong>. Try 28 days to see what happens when the history runs out. In <strong>Bronto Annotations</strong>, choose <strong>Show unanswered only</strong>.</p>
-<p>For LinkedIn, open <strong>Discussions → Prepare LinkedIn posts for import</strong> in your private dashboard. <a href="${repo}/blob/main/docs/discussions.md#update-comment-and-reaction-counts">Compare a later manual check ${arrow}</a> with the saved counts. Riscontro reads a reviewed file and never signs in to LinkedIn.</p>
+<p>For LinkedIn, open <strong>Discussions → Prepare posts for import</strong> in your private dashboard. <a href="${repo}/blob/main/docs/discussions.md#update-comment-and-reaction-counts">Compare a later manual check ${arrow}</a> with the saved counts. Riscontro reads a reviewed file and never signs in to LinkedIn.</p>
 <p><a href="${repo}/blob/main/docs/discussions.md">Set up a private watchlist ${arrow}</a> for public tags, account mentions and links. Review the search terms first. Live searches send them to the provider.</p>`,
 );
 const pages = [

@@ -56,8 +56,8 @@ for (const width of [320, 1440])
       width + 1,
     );
     await page.goto('/?view=discussions&project=bronto-ui');
-    await page.getByText('Prepare LinkedIn posts for import').press('Enter');
-    const form = page.getByRole('form', { name: 'LinkedIn draft' });
+    await page.getByText('Prepare posts for import').press('Enter');
+    const form = page.getByRole('form', { name: 'Public post draft' });
     await form.getByLabel('Resource').selectOption('ui-repo');
     await form
       .getByLabel('Public post link')
@@ -66,7 +66,7 @@ for (const width of [320, 1440])
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: 'Add to draft' }).click();
     await expect(form.locator('code')).toContainText(
-      'mentions bronto-ui --resource ui-repo --source linkedin --input .riscontro/linkedin.json --db .riscontro/demo-evidence.db',
+      'mentions bronto-ui --resource ui-repo --source reviewed --input .riscontro/posts.json --db .riscontro/demo-evidence.db',
     );
     expect(otherOrigins).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(

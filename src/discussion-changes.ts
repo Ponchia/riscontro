@@ -1,11 +1,13 @@
+import { metrics } from '../web/reviewed-link.js';
+
 // These labels are emitted by our discussion collectors. A missing field is
 // unknown. In particular a closed question has no comparable answer count.
-const fields = new Map([
+const fields = new Map<string, string[]>([
   ['Bluesky', ['Replies', 'Likes', 'Reposts']],
   ['Mastodon', ['Replies', 'Favourites', 'Boosts']],
   ['Hacker News', ['Comments', 'Points']],
   ['DEV', ['Comments', 'Reactions']],
-  ['LinkedIn', ['Comments', 'Reactions']],
+  ...Object.entries(metrics),
   ['Stack Overflow', ['Answers', 'Views']],
 ]);
 
@@ -15,7 +17,7 @@ function snapshot(title: string) {
   const allowed = fields.get(network);
   const stamp = parts.pop();
   if (!allowed || !target || !stamp) return;
-  const manual = network === 'LinkedIn';
+  const manual = Object.hasOwn(metrics, network);
   if (manual && !['Promotion', 'Reviewed mention'].includes(target)) return;
   if (
     stamp !== 'Saved file' &&
@@ -51,14 +53,14 @@ function snapshot(title: string) {
 
 /** Recheck under the same SQLite transaction as the write. A saved file
  * has no known observation day. A dated review may replace it explicitly. */
-export function canReviewLinkedin(previous: string, current: string) {
+export function canReviewPost(previous: string, current: string) {
   const before = snapshot(previous),
     after = snapshot(current);
   if (
     !before ||
     !after ||
-    before.network !== 'LinkedIn' ||
-    after.network !== 'LinkedIn' ||
+    !Object.hasOwn(metrics, before.network) ||
+    after.network !== before.network ||
     before.target !== after.target ||
     !after.stamp.startsWith('Reviewed ') ||
     !after.counts.size

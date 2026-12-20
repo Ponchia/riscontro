@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Config, Project } from './config.js';
 import { discussionPosts, discussionSearch } from './collectors/discussions.js';
-import { linkedinPosts } from './collectors/linkedin.js';
+import { reviewedPosts } from './collectors/reviewed-posts.js';
 import { RiscontroError, invariant } from './errors.js';
 import { HttpClient, type Fetcher } from './http.js';
 import type { Annotation } from './model.js';
@@ -11,7 +11,7 @@ import { Store } from './storage/store.js';
 import { dateInZone, day } from './time.js';
 import { stackRead } from './stack-quota.js';
 import {
-  canReviewLinkedin,
+  canReviewPost,
   discussionChange,
   describeChange,
   type DiscussionChange,
@@ -97,7 +97,7 @@ export async function readDiscussionPage(
 
 export function discussionEntries(
   { project, resource, search }: Pick<Plan, 'project' | 'resource'> & Partial<Pick<Plan, 'search'>>,
-  result: ReturnType<typeof discussionPosts> | ReturnType<typeof linkedinPosts>,
+  result: ReturnType<typeof discussionPosts> | ReturnType<typeof reviewedPosts>,
   now: Date,
   live: boolean,
   observedOn?: string,
@@ -166,9 +166,10 @@ export async function mentions(
   fetcher?: Fetcher,
 ) {
   const observedOn = options['observed-on'];
+  const offline = options.source === 'linkedin' || options.source === 'reviewed';
   if (
     observedOn !== undefined &&
-    (options.source !== 'linkedin' ||
+    (!offline ||
       !options.input ||
       options.fetch ||
       options.account !== undefined ||
@@ -177,7 +178,7 @@ export async function mentions(
   )
     throw new RiscontroError(
       'CONFIG',
-      'Use --observed-on for reviewed LinkedIn links with a UTC day no later than today.',
+      'Use --observed-on for reviewed links with a UTC day no later than today.',
     );
   const searching = !!(
     options.source ||
@@ -218,14 +219,14 @@ export async function mentions(
   const project = config.projects.find((p) => p.id === projectId);
   if (!project) throw new RiscontroError('NOT_FOUND', 'Project was not found.');
   let discovery: { posts: Annotation[]; requests: number; scanned: number } | undefined;
-  if (options.source === 'linkedin') {
+  if (offline) {
     if (options.fetch || !options.input)
       throw new RiscontroError(
         'CONFIG',
-        'LinkedIn requires a reviewed local file with --input. Live search is unavailable.',
+        'Use --input with a reviewed local file. Live search is unavailable.',
       );
     const resource = mappedResource(config, project, options);
-    const page = linkedinPosts(
+    const page = reviewedPosts(
       await privateJson(options.input, bytes),
       options,
       now,
@@ -341,7 +342,7 @@ export async function discussionTimeline(
       if (
         old &&
         observedOn &&
-        (old.resourceId !== post.resourceId || !canReviewLinkedin(old.title, post.title))
+        (old.resourceId !== post.resourceId || !canReviewPost(old.title, post.title))
       )
         throw new RiscontroError(
           'CONFLICT',

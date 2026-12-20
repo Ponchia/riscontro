@@ -66,6 +66,9 @@ riscontro mentions PROJECT [--json]      List tracked public discussions in loca
 riscontro mentions PROJECT --resource ID --source bluesky|mastodon|hacker-news|devto|stack-overflow
   [--tag TAG | --account DID] (--input FILE | --fetch) [--quota-root DIR] [--only ID] [--apply] [--json]
                                          Preview public post matches or save them to the timeline
+riscontro mentions PROJECT --resource ID --source reviewed --input FILE
+  [--observed-on YYYY-MM-DD] [--only ID] [--apply] [--json]
+                                         Import public LinkedIn, Reddit, X and YouTube links offline
 riscontro mentions PROJECT --resource ID --source linkedin --input FILE
   [--account urn:li:organization:ID | --tag TAG | --observed-on YYYY-MM-DD]
   [--only ID] [--apply] [--json]

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Save Reddit threads, X posts, YouTube videos and LinkedIn posts in one
+  reviewed file. Use `mentions --source reviewed` to preview changes
+  locally. The inbox filters promotions across all four networks.
+
 - Compare LinkedIn comments and reactions with a later manual check.
   Supply `--observed-on` to preview a net change before applying it.
   Undated files retain their original import behavior.

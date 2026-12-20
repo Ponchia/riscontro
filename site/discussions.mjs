@@ -1,8 +1,8 @@
 import { projectReport } from '../dist/report.js';
 import { projectBrief } from '../dist/brief.js';
-import { linkedinPosts } from '../dist/collectors/linkedin.js';
+import { reviewedPosts } from '../dist/collectors/reviewed-posts.js';
 import { discussionEntries } from '../dist/mentions.js';
-import { canReviewLinkedin, discussionChange } from '../dist/discussion-changes.js';
+import { canReviewPost, discussionChange } from '../dist/discussion-changes.js';
 import { compareRelease, readReleaseReports, releaseWindows } from '../dist/release-review.js';
 import { withDemo } from './example.mjs';
 import { date, number, range } from './figure.mjs';
@@ -97,7 +97,7 @@ async function referralExample(config, store, now) {
   if (!referral || referral.trackedInWindow || referral.metric !== 'github.referral_views')
     throw Error('Expected a synthetic LinkedIn referral without a tracked post.');
   function read(day, comments, reactions) {
-    const data = linkedinPosts(
+    const data = reviewedPosts(
       [
         {
           url: 'https://www.linkedin.com/feed/update/urn:li:activity:12345/',
@@ -117,7 +117,7 @@ async function referralExample(config, store, now) {
   const checks = { from: '2026-05-26', to: '2026-06-04' };
   const earlier = read(checks.from, 2, 14),
     later = read(checks.to, 5, 23);
-  if (earlier.id !== later.id || !canReviewLinkedin(earlier.title, later.title))
+  if (earlier.id !== later.id || !canReviewPost(earlier.title, later.title))
     throw Error('The review must match the original promotion.');
   const change = discussionChange(earlier.title, later.title);
   const counter = (name) => change.counters.find((c) => c.name === name);
