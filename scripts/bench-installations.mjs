@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, readdirSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseConfig } from '../dist/config.js';
+import { installationDatabasePath } from '../dist/installation.js';
 import { Store } from '../dist/storage/store.js';
 import { SqliteDriver } from '../dist/storage/sqlite.js';
 import { batchDigests } from '../dist/digest-batch.js';
@@ -27,7 +28,7 @@ try {
       projects: [{ id: 'project', label: id, resources: [{ resource: 'pkg' }] }],
     });
     writeFileSync(join(dir, 'riscontro.config.json'), JSON.stringify(config), { mode: 0o600 });
-    const driver = new SqliteDriver(join(dir, 'data', 'riscontro.db'));
+    const driver = new SqliteDriver(installationDatabasePath(dir));
     try {
       const store = new Store(driver);
       await store.migrate();
@@ -64,7 +65,7 @@ try {
     await Promise.all(
       ids.slice(offset, offset + concurrency).map(async (id, i) => {
         const start = performance.now();
-        const db = new SqliteDriver(join(root, id, 'data', 'riscontro.db'), { readOnly: true });
+        const db = new SqliteDriver(installationDatabasePath(join(root, id)), { readOnly: true });
         try {
           const store = new Store(db);
           const config = await store.getConfig();

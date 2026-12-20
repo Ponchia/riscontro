@@ -20,6 +20,10 @@ export function installationId(id: unknown): id is string {
   return typeof id === 'string' && id.length <= 63 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id);
 }
 
+export function installationDatabasePath(dir: string, layout: 'riscontro' | 'pulse' = 'riscontro') {
+  return join(dir, 'data', layout + '.db');
+}
+
 export async function checkPath(path: string, directory = false) {
   const info = await lstat(path);
   if (directory ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)
@@ -89,8 +93,8 @@ export async function openInstallation(
       return false;
     }
   };
-  const layout = async (name: string) => {
-    const path = join(data, name + '.db');
+  const layout = async (name: 'riscontro' | 'pulse') => {
+    const path = installationDatabasePath(dir, name);
     const file = join(dir, name + '.config.json');
     return { path, file, found: (await present(file)) || (await present(path)) };
   };
@@ -162,7 +166,7 @@ export async function prepareInstallation(
       await writeFile(join(dir, '.gitignore'), '*\n', { flag: 'wx', mode: 0o600 });
       await mkdir(join(dir, 'digests'), { mode: 0o700 });
       await writeFile(join(dir, 'riscontro.config.json'), encoded, { flag: 'wx', mode: 0o600 });
-      const driver = new SqliteDriver(join(dir, 'data', 'riscontro.db'));
+      const driver = new SqliteDriver(installationDatabasePath(dir));
       try {
         const store = new Store(driver);
         await store.migrate();

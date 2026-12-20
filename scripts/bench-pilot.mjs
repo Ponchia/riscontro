@@ -9,7 +9,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseConfig } from '../dist/config.js';
-import { prepareInstallation } from '../dist/installation.js';
+import { installationDatabasePath, prepareInstallation } from '../dist/installation.js';
 import { checkPilot, startPilotServer } from '../dist/pilot-server.js';
 import { Store } from '../dist/storage/store.js';
 import { SqliteDriver } from '../dist/storage/sqlite.js';
@@ -36,7 +36,7 @@ const routes = Array.from({ length: count }, (_, i) => ({
 }));
 const credentials = [];
 const window = { from: '2025-11-01', to: '2026-01-04' };
-const dbPath = (id) => join(root, id, 'data', 'pulse.db');
+const dbPath = (id) => installationDatabasePath(join(root, id));
 async function seedDiscussions(id, index) {
   const input = join(root, id, 'fixture.json');
   for (let offset = 0; offset < posts; offset += 40) {
@@ -211,7 +211,10 @@ https://*.pilot.example.test:${port} {
   }
   const report = '/api/v1/projects/project/report?from=2025-12-06&to=2026-01-04';
   const portfolio = '/api/v1/portfolio?from=2025-12-06&to=2026-01-04';
+  const inbox = '/api/v1/discussions?from=2025-12-06&to=2026-01-04';
+  const inboxLatency = [];
   let fullBytes = 0,
+    inboxBytes = 0,
     cardBytes = 0;
   const concurrency = Math.min(8, count),
     latency = [];
@@ -290,6 +293,25 @@ https://*.pilot.example.test:${port} {
           const whole = JSON.parse(full.text).reports[0];
           const cards = JSON.parse(compact.text);
           checkDiscussions(whole.annotations, i);
+          const other = await get((i + 1) % count, inbox, headers);
+          assert.equal(other.status, 401);
+          const started = performance.now();
+          const page = await get(i, inbox, headers);
+          inboxLatency.push(performance.now() - started);
+          assert.equal(page.status, 200);
+          assert.match(page.headers['cache-control'], /no-store/);
+          const inboxPage = JSON.parse(page.text);
+          assert.deepEqual(inboxPage.projects, [{ id: 'project', label: routes[i].id }]);
+          assert.equal(inboxPage.totals.tracked, posts);
+          assert.deepEqual(
+            inboxPage.items.map((item) => item.id),
+            whole.annotations.slice(0, 20).map((item) => item.id),
+          );
+          // Synthetic demos suppress outbound links, including in the inbox.
+          assert.ok(
+            inboxPage.items.every((item) => item.url === undefined && item.recheck === undefined),
+          );
+          inboxBytes += Buffer.byteLength(page.text);
           assert.equal(cards.view, 'cards');
           assert.equal(cards.reports[0].project.label, routes[i].id);
           assert.equal(cards.reports[0].discussions?.tracked ?? 0, posts);
@@ -318,12 +340,14 @@ https://*.pilot.example.test:${port} {
     JSON.stringify({
       installations: count,
       concurrency,
-      httpsRequests: (comparePortfolio ? 5 : 3) * count,
+      httpsRequests: (comparePortfolio ? 7 : 3) * count,
       ...(comparePortfolio
         ? {
             postsPerProject: posts,
             meanPortfolioBytes: Math.round(fullBytes / count),
             meanCardViewBytes: Math.round(cardBytes / count),
+            meanInboxPageBytes: Math.round(inboxBytes / count),
+            p95InboxMs: Math.round(inboxLatency.sort((a, b) => a - b)[Math.ceil(count * 0.95) - 1]),
           }
         : {}),
       recovered,

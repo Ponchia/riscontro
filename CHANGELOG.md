@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix the shared dashboard rehearsal on new Riscontro installations.
+  Its optional discussion workload verifies that another installation
+  refuses the session and measures inbox response size and latency.
+
 - Reduce the work needed to filter discussions on projects with many
   resources. One inbox request now shares its results between totals
   and pagination.
