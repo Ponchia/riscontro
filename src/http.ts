@@ -3,6 +3,8 @@ import { retryAfterSeconds } from './retry-after.js';
 import type { PublicReadJob } from './public-reads.js';
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const ORIGINS = new Set([
+  'https://dev.to',
+  'https://api.stackexchange.com',
   'https://public.api.bsky.app',
   'https://hn.algolia.com',
   'https://api.github.com',
@@ -69,6 +71,36 @@ export class HttpClient {
     const target = new URL(url);
     if (!ORIGINS.has(target.origin) || target.username || target.password)
       throw new PulseError('CONFIG', 'Provider request origin is not permitted.');
+    if (target.hostname === 'dev.to' || target.hostname === 'api.stackexchange.com') {
+      const stack = target.hostname === 'api.stackexchange.com';
+      const params = target.searchParams;
+      const fixed = stack
+        ? target.pathname === '/2.3/questions' &&
+          params.size === 5 &&
+          params.get('site') === 'stackoverflow' &&
+          params.get('order') === 'desc' &&
+          params.get('sort') === 'activity' &&
+          params.get('pagesize') === '50' &&
+          /^[a-z0-9.+#][a-z0-9.+#-]{0,34}$/.test(params.get('tagged') ?? '')
+        : target.pathname === '/api/articles' &&
+          params.size === 2 &&
+          params.get('per_page') === '50' &&
+          /^[a-z0-9]{1,30}$/.test(params.get('tag') ?? '');
+      if (!fixed || target.hash || Object.keys(init).length)
+        throw new PulseError(
+          'CONFIG',
+          'Only bounded anonymous developer community queries are permitted.',
+        );
+      init = {
+        method: 'GET',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        headers: {
+          Accept: stack ? 'application/json' : 'application/vnd.forem.api-v1+json',
+          'User-Agent': 'Riscontro (+https://github.com/Ponchia/riscontro)',
+        },
+      };
+    }
     if (target.hostname === 'public.api.bsky.app' || target.hostname === 'hn.algolia.com') {
       const params = target.searchParams;
       const blue = target.hostname === 'public.api.bsky.app';

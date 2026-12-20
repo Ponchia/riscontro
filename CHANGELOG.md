@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Discover tagged DEV Community articles and Stack Overflow questions
+  from saved responses or public searches. Filter questions with no
+  answers in the dashboard and see their count in private reviews.
+
 - Check a saved discussion watchlist within a fixed request limit. Share
   identical public searches inside one installation. Find active discussions
   from project cards, the owner review and weekly or monthly digests.

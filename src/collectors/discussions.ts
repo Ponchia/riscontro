@@ -7,6 +7,7 @@ const plc = /^did:plc:[a-z2-7]{24}$/;
 const postUri = /^at:\/\/(did:plc:[a-z2-7]{24})\/app\.bsky\.feed\.post\/([a-z0-9]{1,32})$/;
 const tagName = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const querySize = 50;
+export const discussionSources = ['bluesky', 'hacker-news', 'devto', 'stack-overflow'] as const;
 
 function publicTarget(resource: Resource) {
   switch (resource.provider) {
@@ -31,8 +32,34 @@ export function discussionSearch(
   options: { source?: string; tag?: string; account?: string },
 ) {
   const { source, tag, account } = options;
+  if (source === 'devto' || source === 'stack-overflow') {
+    const stack = source === 'stack-overflow';
+    const allowed = stack ? /^[a-z0-9.+#][a-z0-9.+#-]{0,34}$/ : /^[a-z0-9]{1,30}$/;
+    if (!tag || !allowed.test(tag) || account !== undefined)
+      throw new PulseError(
+        'CONFIG',
+        stack
+          ? 'Supply one lowercase Stack Overflow tag.'
+          : 'Supply one lowercase alphanumeric DEV tag.',
+      );
+    const url = new URL(
+      stack ? 'https://api.stackexchange.com/2.3/questions' : 'https://dev.to/api/articles',
+    );
+    url.search = new URLSearchParams(
+      stack
+        ? {
+            site: 'stackoverflow',
+            tagged: tag,
+            order: 'desc',
+            sort: 'activity',
+            pagesize: String(querySize),
+          }
+        : { tag, per_page: String(querySize) },
+    ).toString();
+    return { source, tag, account, link: undefined, target: '#' + tag, url: url.href } as const;
+  }
   if (source !== 'bluesky' && source !== 'hacker-news')
-    throw new PulseError('CONFIG', 'Choose --source bluesky or --source hacker-news.');
+    throw new PulseError('CONFIG', 'Choose bluesky, hacker-news, devto or stack-overflow.');
   if ((tag && account) || (source === 'hacker-news' && (tag || account)))
     throw new PulseError(
       'CONFIG',
@@ -62,7 +89,7 @@ export function discussionSearch(
     url.searchParams.set('restrictSearchableAttributes', 'url');
     url.searchParams.set('hitsPerPage', String(querySize));
   }
-  return { source, tag, account, link, target, url: url.href };
+  return { source, tag, account, link, target, url: url.href } as const;
 }
 type Search = ReturnType<typeof discussionSearch>;
 type Row = Record<string, unknown>;
@@ -185,12 +212,68 @@ function hackerNews(row: Row, search: Search, now: Date) {
   };
 }
 
+function devArticle(row: Row, search: Search, now: Date) {
+  if (!array(row.tag_list).includes(search.tag)) return;
+  const url = text(row.url, 'article URL', 512);
+  const match = /^https:\/\/dev\.to\/[a-zA-Z0-9_-]{1,64}\/([a-z0-9][a-z0-9-]{0,249})$/.exec(url);
+  invariant(
+    match && row.slug === match[1] && row.type_of === 'article',
+    'Expected a matching public DEV article and slug.',
+  );
+  return {
+    url,
+    date: utcDate(row.published_at, now),
+    label: 'DEV',
+    counts: engagement(row, [
+      ['comments_count', 'Comments'],
+      ['public_reactions_count', 'Reactions'],
+    ]),
+  };
+}
+
+function stackQuestion(row: Row, search: Search, now: Date) {
+  if (!array(row.tags).includes(search.tag)) return;
+  const id = number(row.question_id, 'question ID', true);
+  const url = 'https://stackoverflow.com/questions/' + id;
+  const link = text(row.link, 'question link', 2048);
+  invariant(
+    id > 0 && (link === url || link.startsWith(url + '/')),
+    'Expected a matching Stack Overflow question link.',
+  );
+  const time = number(row.creation_date, 'creation date', true) * 1000;
+  invariant(time > 0 && time <= now.getTime(), 'Expected an existing question date.');
+  const answers = number(row.answer_count, 'answer count', true);
+  invariant(
+    typeof row.is_answered === 'boolean' && !(row.is_answered && !answers),
+    'Expected a consistent answer status.',
+  );
+  const closed =
+    row.closed_date !== undefined || row.locked_date !== undefined || row.migrated_to !== undefined;
+  const status = closed
+    ? 'Closed or restricted'
+    : answers === 0
+      ? 'No answers'
+      : 'Answers ' + answers;
+  return {
+    url,
+    date: new Date(time).toISOString().slice(0, 10),
+    label: 'Stack Overflow',
+    counts: [status, ...engagement(row, [['view_count', 'Views']])],
+  };
+}
+
 /** A search result is a sample. Never infer a daily zero or a deletion from
  * absence. Map only source-owned permalinks and known aggregate counters. */
 export function discussionPosts(input: unknown, search: Search, now: Date, maximum: number) {
-  const data = object(input);
-  const blue = search.source === 'bluesky';
-  const candidates = array(blue ? data.posts : data.hits);
+  const data: Row = search.source === 'devto' ? { articles: input } : object(input);
+  const adapters = {
+    bluesky: { rows: data.posts, read: bluesky },
+    'hacker-news': { rows: data.hits, read: hackerNews },
+    devto: { rows: data.articles, read: devArticle },
+    'stack-overflow': { rows: data.items, read: stackQuestion },
+  };
+  const adapter = adapters[search.source];
+  const candidates = array(adapter.rows);
   if (candidates.length > Math.min(100, maximum))
     throw new PulseError(
       'ROW_LIMIT',
@@ -198,7 +281,7 @@ export function discussionPosts(input: unknown, search: Search, now: Date, maxim
     );
   const posts = new Map<string, NonNullable<ReturnType<typeof bluesky>>>();
   for (const raw of candidates) {
-    const item = (blue ? bluesky : hackerNews)(object(raw), search, now);
+    const item = adapter.read(object(raw), search, now);
     if (!item) continue;
     const previous = posts.get(item.url);
     invariant(

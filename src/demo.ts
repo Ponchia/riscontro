@@ -356,7 +356,7 @@ export async function seedDemo(
     title: 'v0.3.0 release (synthetic)',
     kind: 'release' as const,
   };
-  const existing = await store.annotations(['ui-repo'], { from, to });
+  const existing = await store.annotations(['ui-repo', 'annotations-repo'], { from, to });
   if (!existing.some((x) => x.id === release.id)) await store.addAnnotation(release);
   const discussionId = 'mention:bronto-ui:' + '0'.repeat(64);
   if (!existing.some((x) => x.id === discussionId))
@@ -365,6 +365,24 @@ export async function seedDemo(
       resourceId: 'ui-repo',
       date: addDays(release.date, 3),
       title: 'Bluesky · #brontoui · Replies 6 · Likes 28 · Reposts 4 · Synthetic',
+      kind: 'note',
+    });
+  const questionId = 'mention:bronto-annotations:' + '1'.repeat(64);
+  if (!existing.some((x) => x.id === questionId))
+    await store.addAnnotation({
+      id: questionId,
+      resourceId: 'annotations-repo',
+      date: addDays(release.date, 15),
+      title: 'Stack Overflow · #exampleannotations · No answers · Views 43 · Synthetic',
+      kind: 'note',
+    });
+  const articleId = 'mention:bronto-annotations:' + '2'.repeat(64);
+  if (!existing.some((x) => x.id === articleId))
+    await store.addAnnotation({
+      id: articleId,
+      resourceId: 'annotations-repo',
+      date: addDays(release.date, 11),
+      title: 'DEV · #exampleannotations · Comments 4 · Reactions 19 · Synthetic',
       kind: 'note',
     });
   return config;

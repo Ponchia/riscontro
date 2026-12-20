@@ -41,7 +41,7 @@ export function collectionPolicy(input: unknown) {
   return result.data;
 }
 
-async function database(path: string, apply: boolean) {
+export async function budgetDatabase(path: string, apply: boolean) {
   for (const suffix of ['', '-journal', '-shm', '-wal']) {
     try {
       await checkPath(path + suffix);
@@ -68,7 +68,7 @@ export async function withBudget<T>(
   run: (parent: string, budget: Budget) => Promise<T>,
 ) {
   const parent = await realpath(root);
-  const lock = apply ? await database(join(parent, '.collection-lock.db'), true) : undefined;
+  const lock = apply ? await budgetDatabase(join(parent, '.collection-lock.db'), true) : undefined;
   try {
     try {
       lock?.exec('BEGIN IMMEDIATE');
@@ -78,7 +78,7 @@ export async function withBudget<T>(
         'A collection pass is already active or the lock is unavailable.',
       );
     }
-    const db = await database(join(parent, '.collection.db'), apply);
+    const db = await budgetDatabase(join(parent, '.collection.db'), apply);
     try {
       if (apply) {
         // Keep one log across a round instead of creating and unlinking a

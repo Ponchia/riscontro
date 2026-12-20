@@ -61,11 +61,11 @@ riscontro init --project ID             Add any combination of the following sou
 riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
                                          Review sources and compare completed periods
 riscontro mentions PROJECT [--json]      List tracked public discussions in local SQLite
-riscontro mentions PROJECT --resource ID --source bluesky|hacker-news
-  [--tag TAG | --account DID] (--input FILE | --fetch) [--only ID] [--apply] [--json]
+riscontro mentions PROJECT --resource ID --source bluesky|hacker-news|devto|stack-overflow
+  [--tag TAG | --account DID] (--input FILE | --fetch) [--quota-root DIR] [--only ID] [--apply] [--json]
                                          Preview public post matches or save them to the timeline
 riscontro mentions PROJECT --forget ID [--apply]  Preview or remove one tracked post
-riscontro mentions-watch --input FILE [--fetch [--apply]]
+riscontro mentions-watch --input FILE [--fetch [--quota-root DIR] [--apply]]
                                          Plan public searches or refresh a saved watchlist
 riscontro validate                       Validate project mappings and credential references
 riscontro coverage --input FILE         Offline GitHub/npm and website-source coverage; no DB or API access
@@ -192,6 +192,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       tag: { type: 'string' },
       fetch: { type: 'boolean' },
       forget: { type: 'string' },
+      'quota-root': { type: 'string' },
       only: { type: 'string' },
       group: { type: 'string' },
       from: { type: 'string' },

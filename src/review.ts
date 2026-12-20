@@ -180,6 +180,14 @@ function discussionNote(project: ReviewedProject) {
   return [
     `**Public discussions** · Tracked ${summary.tracked} · Active dates ${summary.activeDates} · Latest ${summary.latest} UTC`,
     '',
+    ...(summary.unanswered
+      ? [
+          '**Questions with no answers at last check** · ' +
+            summary.unanswered +
+            '. Check for a newer reply before offering help.',
+          '',
+        ]
+      : []),
     'Coverage is partial. Compare activity around the latest post in the project dashboard.' +
       (summary.releaseInPeriod ? ' Check the release in this period as another explanation.' : ''),
     '',

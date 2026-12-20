@@ -1,8 +1,10 @@
 import * as z from 'zod/mini';
 import type { Config } from './config.js';
 import { PulseError, safeError } from './errors.js';
+import { discussionSources } from './collectors/discussions.js';
 import type { Fetcher } from './http.js';
 import type { Annotation } from './model.js';
+import { quotaDirectory } from './stack-quota.js';
 import {
   discussionConfig,
   discussionEntries,
@@ -14,7 +16,7 @@ import {
 const selector = z.strictObject({
   project: z.string(),
   resource: z.string(),
-  source: z.enum(['bluesky', 'hacker-news']),
+  source: z.enum(discussionSources),
   tag: z.optional(z.string()),
   account: z.optional(z.string()),
 });
@@ -67,7 +69,7 @@ function plan(config: Config, input: unknown) {
 export async function watchMentions(
   path: string,
   input: unknown,
-  options: { fetch?: boolean; apply?: boolean },
+  options: { fetch?: boolean; apply?: boolean; 'quota-root'?: string },
   now: Date,
   expected?: Config,
   fetcher?: Fetcher,
@@ -76,6 +78,10 @@ export async function watchMentions(
     throw new PulseError('CONFIG', 'Applying a watchlist requires explicit --fetch.');
   const config = await discussionConfig(path, expected);
   const { queries, projects, maxRequests } = plan(config, input);
+  const stack = [...queries.values()].some((search) => search.source === 'stack-overflow');
+  if (options['quota-root'] && !stack)
+    throw new PulseError('CONFIG', 'Use --quota-root only with Stack Overflow searches.');
+  const root = stack && options.fetch ? await quotaDirectory(options['quota-root']) : undefined;
   const outcomes: Outcome[] = [];
   const base = {
     mode: !options.fetch ? 'plan' : options.apply ? 'apply' : 'preview',
@@ -110,10 +116,15 @@ export async function watchMentions(
       // The exact installation catalog admitted by the plan must still
       // authorize the target. No read transaction spans a provider request.
       await discussionConfig(path, config);
-      pages.set(url, await readDiscussionPage(config, search, now, fetcher, undefined, reserve));
+      pages.set(
+        url,
+        await readDiscussionPage(config, search, now, fetcher, undefined, reserve, root),
+      );
     } catch (error) {
       const { code } = safeError(error);
-      if (code === 'RATE_LIMIT') paused.add(search.source);
+      // The Stack Exchange ledger distinguishes a single tag's cooldown
+      // from a method-wide wait. Check it before every remaining search.
+      if (code === 'RATE_LIMIT' && search.source !== 'stack-overflow') paused.add(search.source);
       failures.set(url, code);
     }
   }

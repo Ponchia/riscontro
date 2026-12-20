@@ -11,6 +11,7 @@ import {
   BING_CRAWL_METRIC_KEYS,
   canonicalDimensions,
   type MetricDefinition,
+  type Annotation,
   type StoredObservation,
   type Quality,
 } from './model.js';
@@ -78,8 +79,14 @@ export interface ProjectReport {
     value: number;
     quality: Quality;
   }[];
-  annotations: Awaited<ReturnType<Store['annotations']>>;
-  discussions?: { tracked: number; activeDates: number; latest: string; releaseInPeriod: boolean };
+  annotations: (Annotation & { needsAnswer?: true })[];
+  discussions?: {
+    tracked: number;
+    activeDates: number;
+    latest: string;
+    releaseInPeriod: boolean;
+    unanswered?: number;
+  };
   inspections: Awaited<ReturnType<Store['inspections']>>;
   warnings: string[];
   evidence: EvidenceAssessment;
@@ -559,12 +566,26 @@ export async function projectReport(
     ),
     warnings: [...new Set(warnings)],
   };
-  const discussionDates = report.annotations
-    .filter((a) => a.kind === 'note' && a.id.startsWith('mention:' + project.id + ':'))
-    .map((a) => a.date);
+  const discussionDates: string[] = [];
+  let unanswered = 0;
+  for (const a of report.annotations) {
+    if (a.kind !== 'note' || !a.id.startsWith('mention:' + project.id + ':')) continue;
+    discussionDates.push(a.date);
+    // The portable timeline stores controlled, delimited labels. Require
+    // both the canonical question link and its exact zero-answer marker.
+    if (
+      (config.demo ||
+        /^https:\/\/stackoverflow\.com\/questions\/[1-9]\d{0,15}$/.test(a.url ?? '')) &&
+      /^Stack Overflow · #[a-z0-9.+#-]{1,35} · No answers · /.test(a.title)
+    ) {
+      a.needsAnswer = true;
+      unanswered++;
+    }
+  }
   if (discussionDates.length)
     report.discussions = {
       tracked: discussionDates.length,
+      ...(unanswered ? { unanswered } : {}),
       activeDates: new Set(discussionDates).size,
       latest: discussionDates.reduce((a, b) => (a > b ? a : b)),
       releaseInPeriod: report.annotations.some((a) => a.kind === 'release'),

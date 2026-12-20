@@ -1678,3 +1678,31 @@ code {
   outline: 3px solid #487cc1;
   outline-offset: 3px;
 }
+
+.question-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  padding: 1rem;
+  margin: 1rem 0;
+  background: #fff8e9;
+  color: #644817;
+  border: 1px solid #e8d2a3;
+  border-radius: 8px;
+}
+.question-reminder > div {
+  flex: 1 1 270px;
+}
+.question-reminder p {
+  margin: 0.3rem 0 0;
+}
+.discussion-counts .needs-answer,
+.discussion-shortcut .needs-answer {
+  color: #82430d;
+  font-weight: 650;
+}
+.discussion-counts .needs-answer {
+  background: #fff0cd;
+}
