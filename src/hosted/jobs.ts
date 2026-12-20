@@ -24,12 +24,19 @@ export class HostedJobs {
     readonly fetcher?: Fetcher,
   ) {}
   // Each round holds a separate writer lock. Exiting releases the lock, not the spent budgets.
-  async tick(now = new Date()) {
+  async tick(now?: Date) {
     const lock = (await budgetDatabase(join(this.root, '.hosted-lock.db'), true))!;
     try {
       lock.exec('BEGIN IMMEDIATE');
-      const count = await this.round(now);
-      await supplement(this.users, now, this.fetcher, this.origin, this.root);
+      const count = await this.round(now ?? new Date());
+      await supplement(
+        this.users,
+        now ?? new Date(),
+        this.fetcher,
+        this.origin,
+        this.root,
+        now ? () => +now : Date.now,
+      );
       return count;
     } finally {
       lock.close();

@@ -1,3 +1,4 @@
+import { netlifyTotals } from './netlify.js';
 let selected = '';
 const labels = {
   en: ['Weekly review', 'Connections', 'Import data', 'Campaigns', 'Workspaces', 'Preferences'],
@@ -20,6 +21,7 @@ const names = {
   youtube: 'YouTube mentions',
   sponsors: 'GitHub Sponsors',
   forms: 'Contact forms',
+  netlify: 'Netlify Forms',
   cal: 'Cal.com',
   dependents: 'Package dependents',
   health: 'Website health',
@@ -264,7 +266,7 @@ export function workspace(model, request, load, run) {
         (((s.source === 'ga4' && s.metric === 'sessions') ||
           (s.source === 'matomo' && s.metric === 'visits')) &&
           model.source === 'manual') ||
-        (s.source === 'forms' && s.metric === model.goal) ||
+        ((s.source === 'forms' || s.source === 'netlify') && s.metric === model.goal) ||
         (s.source === 'cal' && model.goal === 'bookings' && s.metric === 'bookings') ||
         (s.source === 'plausible' && s.metric === 'goals');
       if (local && r && model.host && s.recentDays === 7 && usable) {
@@ -518,18 +520,29 @@ export function workspace(model, request, load, run) {
                 ? 'Off'
                 : model.paused
                   ? 'Paused'
-                  : entry.issue
-                    ? source === 'linkedin'
-                      ? 'Check access and request recovery.'
-                      : 'Waiting for another check. Prior data retained.'
-                    : entry.checked
-                      ? 'Last checked ' + new Date(entry.checked).toLocaleString()
-                      : entry.push
-                        ? 'Waiting for a mention'
-                        : 'Queued',
+                  : entry.waiting
+                    ? 'Waiting for provider capacity. Saved readings remain available.'
+                    : entry.issue
+                      ? source === 'linkedin'
+                        ? 'Check access and request recovery.'
+                        : 'Waiting for another check. Prior data retained.'
+                      : entry.checked
+                        ? 'Last checked ' + new Date(entry.checked).toLocaleString()
+                        : entry.push
+                          ? 'Waiting for a mention'
+                          : 'Queued',
             'tools-status',
           ),
         );
+      if (entry.enabled && entry.available && !model.paused && entry.nextCheck) {
+        section.append(
+          hint(
+            entry.nextCheck <= Date.now()
+              ? 'Due now. Checks run in queue order.'
+              : 'Next check no earlier than ' + new Date(entry.nextCheck).toLocaleString() + '.',
+          ),
+        );
+      }
       reportCard(section, entry);
       panel.append(section);
     }
@@ -605,6 +618,88 @@ export function workspace(model, request, load, run) {
     const fileInput = field(csv.f, 'Daily or GA4 CSV', 'file', 'file');
     fileInput.accept = '.csv';
     csv.end();
+    if (model.host) {
+      const net = box(panel, 'Count verified Netlify enquiries');
+      net.append(
+        hint(
+          'Choose a verified CSV export from one contact form. Your browser counts submissions locally. Only dates, the time zone and daily totals go to Riscontro. Enquiries do not confirm bookings.',
+        ),
+      );
+      const local = el('div');
+      const n = form(net, 'Count enquiries on this device', async (v) => {
+        local.replaceChildren();
+        preview.replaceChildren();
+        const file = picker.files[0];
+        if (!file || file.size > 4194304) throw Error('Use a CSV up to 4 MiB.');
+        const bytes = await file.arrayBuffer();
+        let csv;
+        try {
+          csv = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        } catch {
+          throw Error('Use a UTF-8 CSV export.');
+        }
+        const { rows, total, duplicates, outside, hasIds } = netlifyTotals(csv, v);
+        if (!n.f.isConnected || picker.files[0] !== file) return;
+        local.append(
+          el('strong', total + ' enquiries · ' + rows.length + ' reported days'),
+          hint(
+            outside +
+              ' outside the period · ' +
+              (hasIds
+                ? duplicates + ' duplicate IDs skipped'
+                : 'No submission IDs. Each row counts once.'),
+          ),
+          hint(
+            'Use the same form and time zone every time. Totals for matching dates replace earlier counts after review.',
+          ),
+        );
+        button(local, 'Download counts only', () =>
+          download(
+            'netlify-daily.csv',
+            [
+              'date,source,metric,count,tag',
+              ...rows.map((row) => [row.day, row.source, row.metric, row.count, row.tag].join(',')),
+            ].join('\n'),
+            'text/csv',
+          ),
+        );
+        button(
+          local,
+          'Preview enquiry totals',
+          async () => {
+            await show('import', { rows });
+            net.after(preview);
+            preview.scrollIntoView({ block: 'nearest' });
+          },
+          '',
+        );
+      });
+      const picker = field(n.f, 'Verified Netlify CSV', 'private', 'file');
+      picker.removeAttribute('name');
+      picker.accept = '.csv';
+      const dates = el('div', '', 'split');
+      n.f.append(dates);
+      field(dates, 'Count from', 'from', 'date', r?.window.from);
+      field(dates, 'Count through', 'to', 'date', r?.window.to);
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const zones = [
+        ...new Set([zone, 'UTC', 'Europe/Zurich', ...(Intl.supportedValuesOf?.('timeZone') ?? [])]),
+      ];
+      field(n.f, 'Reporting time zone', 'zone', zones, zone);
+      field(
+        n.f,
+        'I have every submission for this period. Include zero for days without enquiries.',
+        'complete',
+        'checkbox',
+        false,
+      );
+      n.f.addEventListener('input', () => {
+        local.replaceChildren();
+        preview.replaceChildren();
+      });
+      n.end();
+      net.append(local);
+    }
     if (p.reports.some((e) => e.source === 'ga4' && e.available)) {
       const ga = form(panel, 'Preview GA4 dates', (v) => show('ga-history', v));
       field(ga.f, 'First day', 'from', 'date');

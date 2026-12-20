@@ -6,6 +6,7 @@ import { day, addDays, dateInZone, days } from '../time.js';
 import { lastWeek, type Checkin } from './history.js';
 
 export const feeds: Record<string, string[]> = {
+  netlify: ['enquiries'],
   forms: ['enquiries', 'phone_taps', 'whatsapp_taps', 'signups', 'orders'],
   plausible: ['pageviews', 'goals'],
   umami: ['pageviews'],
@@ -264,7 +265,7 @@ export function sourceWeek(
 }
 export function eligibleField(owner: Owner, source: string, metric: string) {
   if (
-    (source === 'forms' && metric === owner.goal) ||
+    ((source === 'forms' || source === 'netlify') && metric === owner.goal) ||
     (source === 'cal' && owner.goal === 'bookings' && metric === 'bookings') ||
     (source === 'plausible' && metric === 'goals')
   )

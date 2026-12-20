@@ -149,7 +149,43 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(page.locator('#activePanel')).toContainText('2 changes');
     await button('Save reviewed totals').click();
     await expect(page.getByText(/Totals saved/)).toBeVisible();
+    await page.getByText('Count verified Netlify enquiries', { exact: true }).click();
+    const bodies: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST') bodies.push(req.postData() ?? '');
+    });
+    const stamp = dates[0] + 'T12:00:00Z';
+    await page.getByLabel('Verified Netlify CSV').setInputFiles({
+      name: 'private-name.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'created_at,id,message,email\n' + stamp + ',hidden-id,"first,\nsecond",private@example.org',
+      ),
+    });
+    await page.getByLabel('Reporting time zone').selectOption('Europe/Zurich');
+    await button('Count enquiries on this device').click();
+    await expect(button('Preview enquiry totals')).toBeVisible();
+    const output = page.waitForEvent('download');
+    await button('Download counts only').click();
+    const counts = await (await output).createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const part of counts) chunks.push(part);
+    expect(Buffer.concat(chunks).toString()).toBe(
+      'date,source,metric,count,tag\n' + dates[0] + ',netlify,enquiries,1,Europe-Zurich',
+    );
+    expect(bodies).toEqual([]);
+    await button('Preview enquiry totals').click();
+    await expect(page.locator('#activePanel')).toContainText('netlify enquiries Europe-Zurich');
+    await button('Save reviewed totals').click();
+    await expect(page.getByText(/Totals saved/)).toBeVisible();
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies)
+      expect(JSON.parse(body).value.rows).toEqual([
+        { day: dates[0], source: 'netlify', metric: 'enquiries', tag: 'Europe-Zurich', count: 1 },
+      ]);
+    expect(bodies.join('')).not.toMatch(/hidden-id|private|first,|second|12:00/);
     await button('Weekly review').click();
+    await expect(page.locator('#activePanel')).toContainText('Netlify Forms');
     await expect(page.locator('#activePanel')).toContainText('Google Analytics 4');
     await expect(page.locator('#activePanel')).toContainText('1/7');
     await button('Campaigns').click();
@@ -193,6 +229,11 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('Project name').fill('Sample library');
     await page.getByLabel('npm package').fill('sample-library');
     await button('Create project workspace').click();
+    await button('Connections').click();
+    await page.getByLabel('Exact package version').fill('1.2.3');
+    await button('Track package version').click();
+    await expect(page.locator('#activePanel')).toContainText('Due now.');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await expect(page.locator('#connections')).toBeHidden();
     await page.getByRole('link', { name: /Open dashboard/ }).click();
     await expect(page.getByRole('button', { name: 'Sample library', exact: true })).toBeVisible();

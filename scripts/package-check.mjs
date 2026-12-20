@@ -42,6 +42,7 @@ try {
     'web/hosted.html',
     'web/hosted.js',
     'web/workspace.js',
+    'web/netlify.js',
     'web/weekly-csv.js',
     'web/hosted.css',
     'dist/index.js',

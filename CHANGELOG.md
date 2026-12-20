@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Count verified Netlify form enquiries in the browser. Download just the
+  counts or review and import them by reporting day and time zone.
+- Share public GitHub response and package dependent reports across
+  matching workspaces. Count HTTP attempts, keep blocked jobs in order
+  and show when connections can check again.
+
 - Expand the hosted pilot with daily imports, goal tracking, page-level
   search recommendations, Google consent, analytics history, campaign
   links and reviewed website audits. Compare longer periods and read

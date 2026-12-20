@@ -8,6 +8,7 @@ import { addDays, day, dateInZone, type DateRange } from '../time.js';
 import { searchHeaders } from './google.js';
 import { pageFindings, type Reading } from './signals.js';
 import type { GoogleAccess } from './accounts.js';
+import { defaultRoles } from './public-reports.js';
 import type { Tools } from './settings.js';
 import { remote, form, post } from './remote.js';
 import { nodeSelfHosted } from '../selfhost/node-transport.js';
@@ -269,7 +270,7 @@ export async function responseQueue(
   repository: string,
   now: Date,
   fetcher?: Fetcher,
-  staff: string[] = ['MEMBER', 'OWNER', 'COLLABORATOR'],
+  staff: string[] = defaultRoles,
 ): Promise<Snapshot> {
   invariant(/^[\w-]+\/[\w-][\w.-]*$/.test(repository), 'Invalid repository.');
   const base = 'https://api.github.com/repos/' + repository;

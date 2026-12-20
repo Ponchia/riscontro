@@ -24,6 +24,16 @@ import {
 import { checkGrant } from './setup.js';
 import { post, remote } from './remote.js';
 
+import {
+  cached,
+  linkTarget,
+  attachCached,
+  nextPublic,
+  publicTransport,
+  publishPublic,
+  target,
+} from './public-reports.js';
+
 const oneDay = 86400000;
 export function projectInfo(users: Accounts, owner: Owner) {
   return readSnapshot<{ name: string; github?: string; npm?: string; pypi?: string }>(
@@ -113,8 +123,14 @@ export function availableSources(users: Accounts, owner: Owner, now: Date) {
       }
       report.items.sort((a, b) => Number(!!b.kept) - Number(!!a.kept));
     }
+    const key = target(users, owner, source);
+    const hold =
+      row?.enabled && key && !cached(users, key, +now) ? nextPublic(users, source, +now) : 0;
+    const due = Number(row?.due ?? 0);
     return {
       source,
+      nextCheck: row?.enabled && due < Number.MAX_SAFE_INTEGER ? Math.max(due, hold) : undefined,
+      waiting: !!hold && hold > due,
       available: available.includes(source),
       push:
         source === 'linkedin' &&
@@ -143,6 +159,7 @@ export function chooseSource(users: Accounts, owner: Owner, data: unknown, now: 
   const db = users.db;
   if (!enabled) {
     db.prepare('UPDATE jobs SET enabled=0 WHERE workspace=? AND source=?').run(owner.id, source);
+    db.prepare('DELETE FROM public_targets WHERE workspace=? AND source=?').run(owner.id, source);
     if (['youtube', 'linkedin'].includes(source))
       for (const table of ['favorites', 'dismissed'])
         db.prepare('DELETE FROM ' + table + ' WHERE workspace=? AND source=?').run(
@@ -170,8 +187,18 @@ export function chooseSource(users: Accounts, owner: Owner, data: unknown, now: 
   }
   if (source === 'dependents') {
     invariant(version, 'Choose a version.');
-    snapshot(users, owner.id, 'version', version);
+    if (readSnapshot<string>(users, owner.id, 'version') !== version) {
+      db.prepare("DELETE FROM snapshots WHERE workspace=? AND source='report:dependents'").run(
+        owner.id,
+      );
+      db.prepare(
+        "UPDATE jobs SET last=NULL,issue=NULL,due=? WHERE workspace=? AND source='dependents'",
+      ).run(+now, owner.id);
+      snapshot(users, owner.id, 'version', version);
+    }
   }
+  const key = target(users, owner, source);
+  if (key) linkTarget(users, owner.id, source, key);
   db.prepare(
     'INSERT INTO jobs(workspace,source,enabled,due) VALUES(?,?,1,?) ON CONFLICT(workspace,source) DO UPDATE SET enabled=1',
   ).run(owner.id, source, +now);
@@ -457,6 +484,7 @@ export async function supplement(
   fetcher: Fetcher | undefined,
   origin: string,
   root: string,
+  clock: () => number = () => +now,
 ) {
   const db = users.db,
     at = +now;
@@ -474,14 +502,62 @@ export async function supplement(
   db.prepare(
     "DELETE FROM snapshots WHERE source IN ('report:youtube','report:linkedin') AND json_extract(data,'$.date')<?",
   ).run(addDays(dateInZone(now), -7));
+  db.prepare('DELETE FROM github_attempts WHERE sent<=?').run(at - 3600000);
+  db.prepare('DELETE FROM public_reports WHERE expires<=?').run(at);
+  // Preserve the original deadline while a provider is blocked. New work
+  // cannot overtake the oldest waiting workspace when the window opens.
   const due = db
     .prepare(
-      'SELECT j.source task,o.* FROM jobs j JOIN owners o ON o.id=j.workspace WHERE j.enabled=1 AND o.paused=0 AND j.due<=? ORDER BY j.due,j.workspace,j.source LIMIT 4',
+      `
+   SELECT j.source task,o.* FROM jobs j JOIN owners o ON o.id=j.workspace
+   LEFT JOIN public_targets t ON t.workspace=j.workspace AND t.source=j.source
+   LEFT JOIN public_reports r ON r.key=t.key AND r.expires>? AND r.observed<=?
+   WHERE j.enabled=1 AND o.paused=0 AND j.due<=?
+   AND (r.key IS NOT NULL OR ((j.source<>'github' OR ?=0) AND (j.source<>'dependents' OR ?=0)))
+   ORDER BY j.due,j.workspace,j.source LIMIT 36`,
     )
-    .all(at) as unknown as (Owner & { task: string })[];
+    .all(
+      at,
+      at,
+      at,
+      nextPublic(users, 'github', at),
+      nextPublic(users, 'dependents', at),
+    ) as unknown as (Owner & { task: string })[];
+  let work = 0,
+    hits = 0;
   for (const owner of due) {
     const source = owner.task;
     const key = [owner.id, source] as const;
+    if (
+      !db
+        .prepare(
+          'SELECT 1 FROM jobs j JOIN owners o ON o.id=j.workspace WHERE j.workspace=? AND j.source=? AND j.enabled=1 AND j.due<=? AND o.paused=0',
+        )
+        .get(...key, at)
+    )
+      continue;
+    if (!users.active(owner.id)) {
+      db.prepare("UPDATE jobs SET due=?,issue='retry' WHERE workspace=? AND source=?").run(
+        at + oneDay,
+        ...key,
+      );
+      continue;
+    }
+    const shared = target(users, owner, source);
+    if (shared) {
+      linkTarget(users, owner.id, source, shared);
+      const entry = cached(users, shared, at);
+      if (entry) {
+        if (hits < 32) {
+          attachCached(users, owner.id, source, entry);
+          hits++;
+        }
+        continue;
+      }
+      if (nextPublic(users, source, at)) continue;
+    }
+    if (work >= 4) continue;
+    work++;
     db.prepare("UPDATE jobs SET due=?,issue='retry' WHERE workspace=? AND source=?").run(
       source === 'linkedin'
         ? Number.MAX_SAFE_INTEGER
@@ -489,7 +565,6 @@ export async function supplement(
       ...key,
     );
     try {
-      if (!users.active(owner.id)) continue;
       if (source === 'fill') {
         await fillMapped(root, users, owner, now);
         db.prepare('UPDATE jobs SET last=?,issue=NULL WHERE workspace=? AND source=?').run(
@@ -511,14 +586,13 @@ export async function supplement(
         continue;
       }
       if (!offerings(users, owner).includes(source)) continue;
-      if (source === 'github' && !users.spend('server', 'github:' + now.getUTCHours(), at, 4)) {
-        db.prepare("UPDATE jobs SET due=?,issue='budget' WHERE workspace=? AND source=?").run(
-          at + 3600000,
-          ...key,
-        );
-        continue;
-      }
-      const result = await obtain(users, owner, source, now, fetcher);
+      const result = await obtain(
+        users,
+        owner,
+        source,
+        now,
+        shared ? publicTransport(users, source, clock, fetcher) : fetcher,
+      );
       if (
         !users.active(owner.id) ||
         !db
@@ -528,6 +602,10 @@ export async function supplement(
           .get(...key)
       )
         continue;
+      if (shared) {
+        if (target(users, owner, source) !== shared) continue;
+        publishPublic(users, shared, source, result.snapshot, at);
+      }
       if (result.rows?.length) batch(users, owner, { rows: result.rows }, now, 'sync');
       if (result.pages && result.from) {
         const keep = result.pages.filter((p) => p.loss >= 5).slice(0, 3);

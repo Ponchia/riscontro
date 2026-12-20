@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { netlifyTotals } from '../web/netlify.js';
 import { readWeeks } from '../web/weekly-csv.js';
 const model = {
   goal: 'bookings',
@@ -48,4 +49,43 @@ test('weekly files match the workspace goal, reject unknown columns and leave co
     csv.replace('Shared a page', 'private note'),
   ])
     assert.throws(() => readWeeks(invalid, model));
+});
+
+test('verified form files count by local date and strip submission fields before preview', () => {
+  const options = { from: '2026-03-28', to: '2026-03-30', zone: 'Europe/Zurich' };
+  const at = new Date('2026-04-04T10:00Z');
+  const csv =
+    '\uFEFF"Submission ID",Name,Message,Created At\r\n"abc","Fixture","line, one\n""private""",2026-03-28T23:10:00Z\r\nabc,Private,again,2026-03-28T23:10:00Z\r\nb,Private,send,2026-03-29T22:30:00+00:00\r\nc,Private,last,2026-03-30T22:00:00Z';
+  const result = netlifyTotals(csv, options, at);
+  assert.deepEqual(result, {
+    total: 2,
+    hasIds: true,
+    duplicates: 1,
+    outside: 1,
+    rows: ['2026-03-29', '2026-03-30'].map((day) => ({
+      source: 'netlify',
+      metric: 'enquiries',
+      tag: 'Europe-Zurich',
+      day,
+      count: 1,
+    })),
+  });
+  assert.equal(netlifyTotals(csv, { ...options, complete: true }, at).rows[0].count, 0);
+  assert.equal(
+    netlifyTotals('created_at\n2026-03-28T13:00:00Z\n2026-03-28T13:00:00Z', options, at).total,
+    2,
+  );
+  for (const invalid of [
+    csv.replace('abc,Private', 'b,Private'),
+    csv.replace('23:10:00Z', '23:10:00'),
+    csv.replace('""private"""', 'private'),
+    csv.replace('Name', 'created_at'),
+    csv.replace('2026-03-30', '2026-02-31'),
+    'Name,Message\nSecret,Private',
+  ]) {
+    assert.throws(
+      () => netlifyTotals(invalid, options, at),
+      (e) => !/private|secret|fixture/i.test(e.message),
+    );
+  }
 });

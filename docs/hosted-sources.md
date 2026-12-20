@@ -51,6 +51,36 @@ customer identifiers and private URLs out of uploads and campaign names.
   Compare release dates with observed totals. The reports stay separate.
   One release and a traffic spike in the same week cannot prove causality.
 
+## Count verified Netlify enquiries
+
+Use **Import data → Count verified Netlify enquiries** on a trusted device.
+Download the [verified submissions CSV](https://docs.netlify.com/manage/forms/submissions/)
+for a single contact form. The file may contain private messages. Keep
+the original out of Git and remove it when finished.
+
+1. Choose the CSV, the completed dates to count and your reporting time
+   zone. Use the same form and time zone on every import. To preserve
+   privacy, the workspace keeps one Netlify series per time zone.
+2. Count on the device. Missing days stay unknown unless you confirm that
+   the export covers the entire period. Only select that option if the file
+   includes all verified enquiries for those days. For a period with no
+   submissions at all, enter confirmed zeros in the daily template.
+3. Download counts only, or preview the daily totals in Riscontro.
+   The browser sends the series name, reporting zone, dates and counts for
+   preview. Saving requires a separate confirmation. Reimporting corrects
+   matching dates without adding duplicates. To remove an earlier positive
+   count, explicitly include the corrected zero.
+4. A complete week can fill a blank **Enquiries** check-in. Keep bookings
+   separate. A confirmed contact submission cannot establish a booking.
+
+Use a UTF-8 comma-separated file up to 4 MiB and 25,000 submissions.
+Use one timestamp column named `created_at`, `Submitted At`,
+`Submission Date` or `Date Created`, with ISO timestamps including seconds
+and an offset or Z. Rename a different export header locally if necessary.
+Quoted multiline messages are ignored. If an ID or Submission ID column
+is present, duplicate IDs with identical timestamps count once. Conflicting
+dates are rejected. Without IDs, each row counts once.
+
 ## Search Console
 
 For self-service consent, put a private `services.json` beside
@@ -146,9 +176,24 @@ Optional daily notices compare waiting threads, source failures, health
 errors and complete-week outcome declines of at least three and 30%.
 Choose a UTC hour and waiting threshold in **Preferences**. Unchanged
 counts are suppressed. Recovery can send another notice. Delivery uses
-email or an operator-configured `tools.slack` incoming webhook. Up to four
-additional jobs run per pass with four GitHub queue checks per UTC hour
-across the installation. Connections can lag under load.
+email or an operator-configured `tools.slack` incoming webhook. The connections queue can run up to four jobs per pass and apply up to
+32 already available public reports. Connections shows the earliest
+scheduled check. Provider delays and other due work can postpone it.
+
+A GitHub response report can be reused for 24 hours for the same public
+repository and staff roles. Package dependents can be reused for seven
+days for the same registry, package and version. Only normalized public
+summaries are shared. They retain the original observation time and expiry.
+Workspace settings, private provider data and notifications stay separate.
+Anonymous summaries may remain in the cache until expiry after a disconnect.
+
+The GitHub response queue allows 36 HTTP attempts per rolling hour per
+installation. Each new check requires room for nine attempts, even if it
+only needs one. Comments, reviews and failures count. A provider pause
+keeps the original order of waiting jobs. Cache hits and unrelated sources
+can continue. The main public project collector has its own budget. Both
+use the host's [anonymous GitHub allowance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api),
+so the queue limit does not guarantee a refresh time.
 
 The default service accepts invitations and up to three workspaces per
 account. Optional `services.json` settings are independent.
