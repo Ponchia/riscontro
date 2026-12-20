@@ -2,6 +2,7 @@
 // unknown. In particular a closed question has no comparable answer count.
 const fields = new Map([
   ['Bluesky', ['Replies', 'Likes', 'Reposts']],
+  ['Mastodon', ['Replies', 'Favourites', 'Boosts']],
   ['Hacker News', ['Comments', 'Points']],
   ['DEV', ['Comments', 'Reactions']],
   ['Stack Overflow', ['Answers', 'Views']],

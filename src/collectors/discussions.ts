@@ -7,7 +7,13 @@ const plc = /^did:plc:[a-z2-7]{24}$/;
 const postUri = /^at:\/\/(did:plc:[a-z2-7]{24})\/app\.bsky\.feed\.post\/([a-z0-9]{1,32})$/;
 const tagName = /^[a-zA-Z][a-zA-Z0-9_]{0,47}$/;
 const querySize = 50;
-export const discussionSources = ['bluesky', 'hacker-news', 'devto', 'stack-overflow'] as const;
+export const discussionSources = [
+  'bluesky',
+  'mastodon',
+  'hacker-news',
+  'devto',
+  'stack-overflow',
+] as const;
 
 function publicTarget(resource: Resource) {
   switch (resource.provider) {
@@ -32,6 +38,22 @@ export function discussionSearch(
   options: { source?: string; tag?: string; account?: string },
 ) {
   const { source, tag, account } = options;
+  if (source === 'mastodon') {
+    if (!tag || !tagName.test(tag) || account !== undefined)
+      throw new PulseError(
+        'CONFIG',
+        'Use one Mastodon tag without #, starting with a letter, up to 48 letters, digits or underscores.',
+      );
+    const name = tag.toLowerCase();
+    return {
+      source,
+      tag: name,
+      account,
+      link: undefined,
+      target: '#' + name,
+      url: 'https://mastodon.social/api/v1/timelines/tag/' + name + '?local=true&limit=40',
+    } as const;
+  }
   if (source === 'devto' || source === 'stack-overflow') {
     const stack = source === 'stack-overflow';
     const allowed = stack ? /^[a-z0-9.+#][a-z0-9.+#-]{0,34}$/ : /^[a-z0-9]{1,30}$/;
@@ -59,7 +81,10 @@ export function discussionSearch(
     return { source, tag, account, link: undefined, target: '#' + tag, url: url.href } as const;
   }
   if (source !== 'bluesky' && source !== 'hacker-news')
-    throw new PulseError('CONFIG', 'Choose bluesky, hacker-news, devto or stack-overflow.');
+    throw new PulseError(
+      'CONFIG',
+      'Choose a discussion source from ' + discussionSources.join(', ') + '.',
+    );
   if ((tag && account) || (source === 'hacker-news' && (tag || account)))
     throw new PulseError(
       'CONFIG',
@@ -197,6 +222,33 @@ function bluesky(row: Row, search: Search, now: Date) {
   };
 }
 
+function mastodon(row: Row, search: Search, now: Date) {
+  if (row.visibility !== 'public' || row.reblog !== null) return;
+  if (
+    !array(row.tags).some((t) => text(object(t).name, 'hashtag', 256).toLowerCase() === search.tag)
+  )
+    return;
+  const account = object(row.account);
+  const username = text(account.username, 'Mastodon username', 64);
+  if (account.acct !== username) return;
+  const id = text(row.id, 'Mastodon post ID', 20);
+  const url = 'https://mastodon.social/@' + username + '/' + id;
+  invariant(
+    /^[A-Za-z0-9_]{1,64}$/.test(username) && /^[1-9]\d{0,19}$/.test(id) && row.url === url,
+    'Expected a matching local mastodon.social post link.',
+  );
+  return {
+    url,
+    date: utcDate(row.created_at, now),
+    label: 'Mastodon',
+    counts: engagement(row, [
+      ['replies_count', 'Replies'],
+      ['favourites_count', 'Favourites'],
+      ['reblogs_count', 'Boosts'],
+    ]),
+  };
+}
+
 function hackerNews(row: Row, search: Search, now: Date) {
   if (!array(row._tags).includes('story') || !pointsTo(row.url, search.link!)) return;
   const id = text(row.objectID, 'story ID', 16);
@@ -265,11 +317,13 @@ function stackQuestion(row: Row, search: Search, now: Date) {
 /** A search result is a sample. Never infer a daily zero or a deletion from
  * absence. Map only source-owned permalinks and known aggregate counters. */
 export function discussionPosts(input: unknown, search: Search, now: Date, maximum: number) {
-  const data: Row = search.source === 'devto' ? { articles: input } : object(input);
+  const data: Row =
+    search.source === 'devto' || search.source === 'mastodon' ? { list: input } : object(input);
   const adapters = {
     bluesky: { rows: data.posts, read: bluesky },
     'hacker-news': { rows: data.hits, read: hackerNews },
-    devto: { rows: data.articles, read: devArticle },
+    devto: { rows: data.list, read: devArticle },
+    mastodon: { rows: data.list, read: mastodon },
     'stack-overflow': { rows: data.items, read: stackQuestion },
   };
   const adapter = adapters[search.source];

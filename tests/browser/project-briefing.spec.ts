@@ -213,12 +213,21 @@ test('discussion comparison shows overlapping releases, withheld evidence and sa
       { ...post, url: 'https://stackoverflow.com.invalid/questions/12', needsAnswer: true },
       { ...post, url: 'https://dev.to/demo/demo-article' },
       { ...post, url: 'https://dev.to/demo/demo-article?ref=unexpected' },
+      { ...post, url: 'https://mastodon.social/@demo/123' },
+      { ...post, url: 'https://mastodon.social.invalid/@demo/123' },
+      { ...post, url: 'https://mastodon.social/@demo/123?unexpected' },
     );
     await route.fulfill({ response, json: data });
   });
   await page.reload();
   const link = panel.locator('a[href^="https://news.ycombinator.com/"]');
   await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(2);
+  await panel.getByRole('button', { name: 'Show more discussions' }).click();
+  await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(3);
+  await expect(panel.locator('a[href^="https://mastodon.social/"]')).toHaveAttribute(
+    'href',
+    'https://mastodon.social/@demo/123',
+  );
   await expect(panel.getByRole('link', { name: /Check question/ })).toHaveAttribute(
     'href',
     'https://stackoverflow.com/questions/123',
