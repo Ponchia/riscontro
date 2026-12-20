@@ -51,6 +51,37 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Save week').click();
     await expect(page.getByText(/On a phone, start/)).toBeVisible();
     await expect(page.locator('#outcomes')).toHaveText('0');
+    await page.getByLabel('Bookings per week').fill('5');
+    await button('Save target').click();
+    await expect(page.locator('#targetSummary')).toContainText('5 below target');
+    const dates = await page
+      .locator('#weeks option')
+      .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+    expect(dates).toHaveLength(52);
+    const csv = [
+      'week_start,visits,bookings,change',
+      ...dates.slice(0, 8).map((d) => d + ',80,5,'),
+    ].join('\n');
+    await page.getByText('Import past weeks', { exact: true }).click();
+    await page
+      .getByLabel('Choose a CSV')
+      .setInputFiles({ name: 'weekly.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await button('Preview import').click();
+    await expect(page.getByText('7 weeks ready')).toBeVisible();
+    await expect(page.getByText(/Conflict · skipped/)).toBeVisible();
+    await expect(page.locator('#outcomes')).toHaveText('0');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Import ready weeks').click();
+    await expect(page.getByText('7 weeks imported.')).toBeVisible();
+    await expect(page.locator('#targetSummary')).toContainText('3 of the last 4');
+    await expect(page.locator('#outcomes')).toHaveText('0');
+    await page.getByLabel('History shown').selectOption('52');
+    await expect(page.locator('#history tr')).toHaveCount(52);
+    await page.locator('#trendRows button').first().click();
+    await expect(page.locator('#weeks')).toHaveValue(dates[7]!);
+    await page.getByLabel('Bookings', { exact: true }).fill('8');
+    await button('Update week').click();
+    await expect(page.getByText(/Week saved/)).toBeVisible();
     await page.getByLabel('Email my weekly review').check();
     await button('Save preferences').click();
     await expect(page.getByText('Preferences saved.')).toBeVisible();

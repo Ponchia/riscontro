@@ -115,7 +115,66 @@
           </div>
           <p class="hint" id="basis"></p>
           <p id="followup" hidden></p>
+          <section class="card trend">
+            <div>
+              <h2>Four-week review</h2>
+              <p id="trendDates"></p>
+              <div id="trendRows"></div>
+              <p class="hint">
+                The eight weeks run from oldest to newest. The last four are shaded green. Select a
+                week to edit it.
+              </p>
+            </div>
+            <div>
+              <h2>Weekly target</h2>
+              <p id="targetSummary"></p>
+              <form id="targetForm">
+                <label
+                  ><span id="targetLabel"></span>
+                  <input
+                    type="number"
+                    min="1"
+                    max="1000000000"
+                    inputmode="numeric"
+                    name="target"
+                    required
+                  />
+                </label>
+                <button>Save target</button>
+                <button type="button" class="link" id="removeTarget" hidden>Remove target</button>
+              </form>
+            </div>
+          </section>
           <div id="breakdowns" class="grid"></div>
+          <details class="card" id="imports">
+            <summary>Import past weeks</summary>
+            <p id="importHint"></p>
+            <p>
+              Use a CSV of up to 64 KiB with weekly totals or one row per day. Use Monday dates for
+              weekly rows. Daily totals require seven days per measure. Keep personal information
+              out of the file.
+            </p>
+            <button type="button" class="link" id="template">Get weekly template</button>
+            <button type="button" class="link" id="daily">Get daily template</button>
+            <form id="upload">
+              <label
+                >Choose a CSV<input type="file" id="csv" accept=".csv,text/csv" required
+              /></label>
+              <button>Preview import</button>
+            </form>
+            <div id="preview" hidden>
+              <h3 id="previewTitle" tabindex="-1"></h3>
+              <p id="importNotes"></p>
+              <div
+                id="previewRows"
+                tabindex="0"
+                role="region"
+                aria-label="Weekly import preview"
+              ></div>
+              <button type="button" id="applyWeeks">Import ready weeks</button>
+              <button type="button" id="cancelWeeks" class="link">Cancel</button>
+            </div>
+          </details>
           <div class="columns">
             <section class="card">
               <h2>Weekly check-in</h2>
@@ -151,6 +210,13 @@
             </section>
             <section class="card">
               <h2>Recent weeks</h2>
+              <label
+                >History shown<select id="historyLength">
+                  <option value="12">12 weeks</option>
+                  <option value="26">26 weeks</option>
+                  <option value="52">52 weeks</option>
+                </select></label
+              >
               <p>
                 Each row starts on Monday. A dash means no complete reading. Bars compare weeks
                 within each column.
@@ -166,6 +232,7 @@
                 <tbody id="history"></tbody>
               </table>
               <button type="button" class="link" id="exportWeeks">Download weeks as CSV</button>
+              <p class="hint">The download includes the weeks shown.</p>
             </section>
           </div>
         </div>

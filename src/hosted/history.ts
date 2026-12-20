@@ -1,0 +1,231 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import * as z from 'zod/mini';
+import { budgetDatabase } from '../collection-budget.js';
+import { invariant, RiscontroError } from '../errors.js';
+import { addDays, dateInZone } from '../time.js';
+import type { Owner } from './accounts.js';
+
+export function lastWeek(now: Date) {
+  const monday = addDays(dateInZone(now), -((now.getUTCDay() + 6) % 7));
+  return { from: addDays(monday, -7), to: addDays(monday, -1) };
+}
+const historyLength = 52;
+const count = z.nullable(z.int().check(z.gte(0), z.lte(1_000_000_000)));
+export const actions = [
+  'Clearer contact button',
+  'Updated listing',
+  'Shared a page',
+  'New opening hours',
+  'Added directions',
+  'Simpler booking form',
+] as const;
+const checkin = z.strictObject({
+  from: z.string(),
+  visits: count,
+  outcomes: count,
+  action: z.optional(z.nullable(z.enum(actions))),
+});
+export type Checkin = z.infer<typeof checkin>;
+const edit = z.strictObject({ ...checkin.shape, expected: z.optional(checkin) });
+const targetInput = z.strictObject({
+  target: z.nullable(z.int().check(z.gte(1), z.lte(1_000_000_000))),
+});
+const batch = z.strictObject({
+  weeks: z.array(checkin).check(z.minLength(1), z.maxLength(historyLength)),
+  confirm: z.optional(z.string().check(z.regex(/^[a-f0-9]{64}$/))),
+});
+
+function validate(owner: Owner, row: Checkin, latest: string) {
+  const { from, visits, outcomes, action } = row;
+  invariant(
+    owner.kind === 'website' &&
+      from <= latest &&
+      from >= addDays(latest, -7 * (historyLength - 1)) &&
+      new Date(from + 'T00:00:00Z').getUTCDay() === 1 &&
+      addDays(from, 0) === from,
+    'Select a completed week.',
+  );
+  invariant(owner.source === 'manual' || visits === null, 'Automatic visits cannot be edited.');
+  invariant(
+    outcomes !== null || visits !== null || action,
+    'Enter at least one number or a change.',
+  );
+}
+
+async function transaction<T>(
+  dir: string,
+  write: boolean,
+  run: (db: DatabaseSync | undefined) => T,
+) {
+  const db = await budgetDatabase(join(dir, 'checkins.db'), write);
+  try {
+    db?.exec(write ? 'BEGIN IMMEDIATE' : 'BEGIN');
+    if (write)
+      db!.exec(
+        'CREATE TABLE IF NOT EXISTS weeks(monday TEXT PRIMARY KEY,visits INTEGER,outcomes INTEGER,action TEXT) STRICT',
+      );
+    const result = run(db);
+    db?.exec('COMMIT');
+    return result;
+  } finally {
+    db?.close();
+  }
+}
+
+function storeRow(db: DatabaseSync, row: Checkin) {
+  db.prepare('INSERT OR REPLACE INTO weeks VALUES(?,?,?,?)').run(
+    row.from,
+    row.visits,
+    row.outcomes,
+    row.action ?? null,
+  );
+}
+function stored(db: DatabaseSync | undefined, latest: string) {
+  // An interrupted first write can leave an empty file without a schema.
+  if (!db?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='weeks'").get())
+    return new Map<string, Checkin>();
+  const rows = (db
+    ?.prepare(
+      'SELECT monday AS "from",visits,outcomes,action FROM weeks WHERE monday BETWEEN ? AND ? ORDER BY monday DESC LIMIT ?',
+    )
+    .all(addDays(latest, -7 * (historyLength - 1)), latest, historyLength) ??
+    []) as unknown as Checkin[];
+  return new Map(rows.map((row) => [row.from, row]));
+}
+
+export async function saveCheckin(dir: string, owner: Owner, input: unknown, now: Date) {
+  const parsed = edit.safeParse(input);
+  invariant(parsed.success, 'Use whole weekly counts.');
+  const latest = lastWeek(now).from;
+  validate(owner, parsed.data, latest);
+  await transaction(dir, true, (db) => {
+    const { from, expected } = parsed.data;
+    const row = stored(db, latest).get(from);
+    if (
+      (expected && expected.from !== from) ||
+      (['visits', 'outcomes', 'action'] as const).some(
+        (k) => (expected?.[k] ?? null) !== (row?.[k] ?? null),
+      )
+    )
+      throw new RiscontroError('CONFLICT', 'Week changed.');
+    storeRow(db!, parsed.data);
+  });
+}
+
+export async function saveTarget(dir: string, owner: Owner, input: unknown) {
+  const parsed = targetInput.safeParse(input);
+  invariant(owner.kind === 'website' && parsed.success, 'Choose a positive weekly target.');
+  await transaction(dir, true, (db) => {
+    db!.exec(
+      'CREATE TABLE IF NOT EXISTS weekly_target(id INTEGER PRIMARY KEY CHECK(id=1),target INTEGER NOT NULL) STRICT',
+    );
+    if (parsed.data.target === null) db!.exec('DELETE FROM weekly_target');
+    else db!.prepare('INSERT OR REPLACE INTO weekly_target VALUES(1,?)').run(parsed.data.target);
+  });
+}
+
+export async function history(dir: string, latest: string) {
+  return transaction(dir, false, (db) => {
+    const rows = stored(db, latest);
+    const target = db
+      ?.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='weekly_target'")
+      .get()
+      ? db.prepare('SELECT target FROM weekly_target WHERE id=1').get()?.target
+      : null;
+    const weeks = Array.from({ length: historyLength }, (_, i) => {
+      const from = addDays(latest, -7 * i);
+      return rows.get(from) ?? { from, visits: null, outcomes: null, action: null };
+    });
+    return { weeks, target: typeof target === 'number' ? target : null };
+  });
+}
+
+// An import may fill empty fields. Any disagreement skips the entire week.
+// Rebuild the preview under the writer lock so a concurrent edit cannot be lost.
+export async function importWeeks(dir: string, owner: Owner, input: unknown, now: Date) {
+  const parsed = batch.safeParse(input);
+  invariant(parsed.success && owner.kind === 'website', 'Use weekly website totals.');
+  const { weeks, confirm } = parsed.data;
+  const latest = lastWeek(now).from;
+  for (const row of weeks) validate(owner, row, latest);
+  invariant(new Set(weeks.map((w) => w.from)).size === weeks.length, 'Duplicate week.');
+  return transaction(dir, !!confirm, (db) => {
+    const saved = stored(db, latest);
+    const changes = weeks.map((incoming) => {
+      const prior = saved.get(incoming.from);
+      const fields = ['visits', 'outcomes', 'action'] as const;
+      const conflict = fields.some(
+        (k) => incoming[k] != null && prior?.[k] != null && incoming[k] !== prior[k],
+      );
+      const adds = fields.some((k) => incoming[k] != null && prior?.[k] == null);
+      const status = conflict ? 'conflict' : !adds ? 'unchanged' : prior ? 'fill' : 'add';
+      const merged = {
+        from: incoming.from,
+        visits: prior?.visits ?? incoming.visits,
+        outcomes: prior?.outcomes ?? incoming.outcomes,
+        action: prior?.action ?? incoming.action ?? null,
+      };
+      return { incoming, prior, status, merged };
+    });
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify([owner.id, latest, changes]))
+      .digest('hex');
+    const pending = changes.filter((c) => c.status === 'add' || c.status === 'fill');
+    if (confirm) {
+      if (confirm !== fingerprint) throw new RiscontroError('CONFLICT', 'Preview the file again.');
+      for (const c of pending) storeRow(db!, c.merged);
+    }
+    return { changes, fingerprint, count: pending.length, applied: !!confirm };
+  });
+}
+
+export function progress(weeks: Checkin[], target: number | null, goal: string) {
+  function compare(key: 'visits' | 'outcomes') {
+    function total(start: number) {
+      const values = weeks.slice(start, start + 4).map((w) => w[key]);
+      return values.length === 4 && values.every((v) => v !== null)
+        ? values.reduce((sum, v) => sum + v, 0)
+        : null;
+    }
+    const recent = total(0),
+      previous = total(4);
+    return {
+      recent,
+      previous,
+      change: recent !== null && previous !== null ? recent - previous : null,
+    };
+  }
+  const outcomes = compare('outcomes'),
+    visits = compare('visits');
+  const recorded = weeks.slice(0, 4).filter((w) => w.outcomes !== null);
+  const hit = target === null ? null : recorded.filter((w) => w.outcomes! >= target).length;
+  const line =
+    outcomes.change === null
+      ? null
+      : 'Last four weeks · ' +
+        outcomes.recent +
+        ' ' +
+        goal +
+        ' compared with ' +
+        outcomes.previous +
+        ' in the four weeks before.';
+  const latest = weeks[0]?.outcomes;
+  const pace =
+    target === null
+      ? null
+      : latest == null
+        ? 'Weekly target · ' + target + '. Add last week’s total to see progress.'
+        : latest === target
+          ? 'You reached your weekly target of ' + target + '.'
+          : 'Last week you finished ' +
+            Math.abs(latest - target) +
+            (latest < target ? ' below target' : ' above target') +
+            ' (' +
+            latest +
+            ' of ' +
+            target +
+            ').';
+  return { outcomes, visits, target, recorded: recorded.length, hit, line, pace };
+}

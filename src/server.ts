@@ -96,6 +96,7 @@ const allowed = new Set([
   '/hosted.html',
   '/hosted.css',
   '/hosted.js',
+  '/weekly-csv.js',
   '/favicon.svg',
 ]);
 export async function asset(path: string) {

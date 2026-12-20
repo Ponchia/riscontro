@@ -24,8 +24,9 @@ created by installing Riscontro.
    week replaces the entire entry. Keep the definition consistent, for
    example all confirmed bookings. Never enter names or individual records.
 5. Record a change such as a simpler booking form. The following week's
-   review compares your totals and suggests an action. Download the visible
-   twelve weeks as a CSV. The two columns use independent bar scales.
+   review compares your totals and suggests an action. Choose 12, 26 or 52
+   weeks under **History shown** and download those rows as a CSV. The two
+   columns use independent bar scales.
 
 Weeks use UTC. In manual mode use the same reporting calendar and source
 each week. With automatic collection the app shows visits only for weeks
@@ -38,6 +39,46 @@ The comparison cannot establish that a specific change led to a booking.
 If visits rose from 80 to 110 while bookings stayed at four, try the
 booking process on a phone from a popular page. Make one change, record it
 and check back next week. This is a practical test, not a growth forecast.
+
+## Bring in previous weeks
+
+Open **Import past weeks** and download a weekly or daily template. Fill
+it in with aggregate counts from your records. You can also use a previous
+Riscontro website export for the same outcome. The browser accepts plain
+UTF-8 CSV with commas or semicolons, up to 64 KiB and 366 data rows.
+
+- Use `week_start` for Mondays or `date` for daily records, in YYYY-MM-DD
+  format. Use each date only once. The import covers the last 52
+  completed Monday–Sunday weeks. The preview reports out-of-range rows.
+- Include `visits` or the selected outcome column, such as `bookings`, or
+  both. Weekly files also support a `change` from the check-in menu. Leave
+  unknown counts blank. A zero is a reading. Counts must be whole numbers
+  without thousands separators, from zero to one billion per week.
+- Daily rows contribute a weekly total only with seven separate readings
+  for that measure. Choose additive counts in the same calendar. Never
+  add daily unique visitors to estimate weekly visitors. Automatic
+  Cloudflare sites ignore imported visits and can still import outcomes.
+- Select **Preview import**. Parsing happens in the browser. The service
+  receives only validated week dates, counts and predefined changes. The
+  preview does not save anything. Check the workspace name before applying.
+  The file does not establish which website the figures came from.
+- Select **Import ready weeks** to add new weeks and fill blank fields.
+  If any saved value disagrees, the whole week is skipped. Use the
+  check-in to correct it intentionally. A stale preview must be run again
+  if a selected week changed. Importing the same file twice adds nothing.
+
+## Check progress against a target
+
+Set a positive number under **Weekly target**. The report measures the
+last four weeks against your current target. Changing the target updates
+the comparison without changing the saved counts. **Remove target** hides
+it again. The four-week review compares each total against the previous
+four completed weeks. A gap prevents comparison for that measure only.
+Select any of the eight week buttons to open its check-in.
+
+Opt-in weekly emails include the target gap when known and the four-week
+outcome comparison when complete. Updates appear in the next scheduled
+review. Saving a target or importing history does not send an extra email.
 
 ## For a project maintainer
 
