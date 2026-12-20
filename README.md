@@ -1,6 +1,7 @@
 # Riscontro
 
 [Website](https://ponchia.github.io/riscontro/) ·
+[Discussion demo](https://ponchia.github.io/riscontro/discussions/) ·
 [CLI guide](https://ponchia.github.io/riscontro/cli/) ·
 [npm](https://www.npmjs.com/package/@ponchia/riscontro) ·
 [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=riscontro) ·

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Explore synthetic activity around a release, a Bluesky post, a DEV article
+  and a Stack Overflow question on the public discussions page.
+
 - Discover tagged DEV Community articles and Stack Overflow questions
   from saved responses or public searches. Filter questions with no
   answers in the dashboard and see their count in private reviews.
