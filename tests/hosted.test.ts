@@ -224,6 +224,17 @@ test('a pinned website imports daily Cloudflare data for its owner only and refu
   assert.equal(me.review.weeks[2].visits, null);
   assert.equal(me.review.pages[0].name, '/visit');
   assert.equal(me.review.referrers[0].value, 175);
+  await a.save('checkin', {
+    from: me.review.baseline.from,
+    visits: null,
+    outcomes: 0,
+    action: 'Updated listing',
+  });
+  await a.save('checkin', { from: me.review.window.from, visits: null, outcomes: 0 });
+  const reviewed = (await a.me()).review;
+  assert.match(reviewed.followup, /held steady at 0/);
+  assert.ok(reviewed.suggestion.includes('/visit'));
+  assert.ok(!reviewed.lines.join(' ').includes('/visit'));
   assert.doesNotMatch(JSON.stringify(me), /synthetic-fixture/);
   assert.equal(
     (await a.request('/account/checkin', { from: me.review.window.from, visits: 55, outcomes: 2 }))

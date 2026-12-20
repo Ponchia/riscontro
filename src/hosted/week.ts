@@ -92,7 +92,7 @@ function leaders(report: ProjectReport, field: 'path' | 'referrer') {
     .slice(0, 3)
     .map(([name, value]) => ({ name, value }));
 }
-function advice(goal: string, current: Checkin, prior: Checkin) {
+function advice(goal: string, current: Checkin, prior: Checkin, topPage?: string) {
   const v = current.visits,
     p = prior.visits,
     a = current.outcomes,
@@ -105,7 +105,9 @@ function advice(goal: string, current: Checkin, prior: Checkin) {
     signups: 'sign up',
   };
   const test =
-    'On a phone, start at your most popular page and try to ' +
+    'On a phone, start at ' +
+    (topPage ? '“' + topPage + '”' : 'your most popular page') +
+    ' and try to ' +
     action[goal] +
     '. Make the next step visible without scrolling. Check ' +
     goal +
@@ -194,18 +196,22 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
       store.driver.close?.();
     }
   }
-  const suggestion = current && prior ? advice(owner.goal!, current, prior) : undefined;
+  const suggestion =
+    current && prior ? advice(owner.goal!, current, prior, pages[0]?.name) : undefined;
   let followup: string | undefined;
   if (prior?.action && current) {
-    const comparison =
-      prior.outcomes !== null && current.outcomes !== null
-        ? namedGoal(owner.goal!) +
-          ' went from ' +
-          prior.outcomes +
-          ' to ' +
-          current.outcomes +
-          '. Other changes may also have contributed.'
-        : 'Add both weeks of ' + owner.goal + ' to compare results.';
+    let comparison = 'Add both weeks of ' + owner.goal + ' to compare results.';
+    if (prior.outcomes !== null && current.outcomes !== null) {
+      comparison =
+        namedGoal(owner.goal!) +
+        (prior.outcomes === current.outcomes
+          ? ' held steady at ' + current.outcomes + '.'
+          : ' went from ' +
+            prior.outcomes +
+            ' to ' +
+            current.outcomes +
+            '. Other changes may also have contributed.');
+    }
     followup = 'The previous week you recorded “' + prior.action + '”. ' + comparison;
   }
   if (current)
@@ -213,7 +219,8 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
       'Visits · ' + (current.visits ?? 'unknown'),
       owner.goal + ' · ' + (current.outcomes ?? 'unknown'),
       ...(followup ? [followup] : []),
-      suggestion!,
+      // The email leaves out page paths and referral details.
+      advice(owner.goal!, current, prior!),
     ];
   return {
     window,
