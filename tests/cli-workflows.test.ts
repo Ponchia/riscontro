@@ -157,10 +157,14 @@ test('history CLI previews offline, applies explicitly and does not advance live
     const blocked = run(dir, [...apply, '--fail-on-conflict']);
     assert.equal(blocked.status, 2, blocked.stderr);
     assert.equal(JSON.parse(blocked.stdout).publishedDays, 0);
-    const result = runJson(apply);
-    assert.equal(result.publishedDays, 1);
-    assert.equal(result.differingDays, 1);
-    assert.deepEqual(result.firstMissingRanges, [{ from: '2024-01-02', to: '2024-01-02' }]);
+    const result = run(
+      dir,
+      apply.filter((arg) => arg !== '--json'),
+    );
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Days added 1\./);
+    assert.match(result.stdout, /Differing days 1 .*2024-01-01/);
+    assert.match(result.stdout, /Missing from file · 2024-01-02/);
     assert.deepEqual(runJson(['history-next']), { mode: 'preview', pending: 0, job: null });
   } finally {
     rmSync(dir, { recursive: true, force: true });

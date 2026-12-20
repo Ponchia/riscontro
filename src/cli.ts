@@ -693,20 +693,20 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         ? JSON.stringify(result, null, 2)
         : [
             `${result.provider} · ${result.resourceId} · ${result.group} · ${result.window.from} to ${result.window.to} (${result.timezone})`,
-            `${result.suppliedDays} supplied days · ${result.skippedPublishedDays} already published · ${result.newDays} new`,
-            `${result.missingDays} days absent from the file within this window`,
+            `Days supplied ${result.suppliedDays} · Already published ${result.skippedPublishedDays} · Eligible gaps ${result.newDays}`,
+            `Days missing from this file ${result.missingDays}`,
             ...result.firstMissingRanges.map(
               (gap) =>
                 '  Missing from file · ' + gap.from + (gap.to === gap.from ? '' : ' to ' + gap.to),
             ),
-            `${result.matchingDays} matching days · ${result.differingDays} differing days` +
+            `Matching days ${result.matchingDays} · Differing days ${result.differingDays}` +
               (result.firstDifferences.length
                 ? ' (starting with ' + result.firstDifferences.join(', ') + ')'
                 : ''),
             result.blocked
               ? 'Conflicting dates blocked the entire file. No days published.'
               : v.apply
-                ? 'Import complete. Published days were preserved.'
+                ? `Days added ${result.publishedDays}. Previously published days were preserved.`
                 : 'Preview only. Review the source and dates before using --apply.',
           ].join('\n'),
     );
