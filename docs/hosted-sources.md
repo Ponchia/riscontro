@@ -51,6 +51,79 @@ customer identifiers and private URLs out of uploads and campaign names.
   Compare release dates with observed totals. The reports stay separate.
   One release and a traffic spike in the same week cannot prove causality.
 
+## Compare how people find you
+
+Open **Acquisition** in a website or project workspace. Compare
+campaign IDs, GA4 channels or business locations for 1, 4, 8, 13 or
+26 completed weeks against the previous period of the same length.
+Choose an ending Sunday and the measure to rank. The earlier period
+appears first. Pin a measure to **Portfolio** or download the selected
+comparison as CSV. Use **Trends** to review individual weeks.
+
+For example, a workshop link brought 42 sessions and seven goal events
+one week, then 56 sessions and seven events the next. That works out to
+12.5 events per 100 sessions in the second week. Check whether the page
+delivers what the invitation promised. The calculation uses whole-period
+totals. It can exceed 100 when a session has several events. It cannot
+tell you how many people booked. A campaign and a channel may include
+the same sessions. Keep the two reports separate.
+
+The workspace shows one weekly suggestion in English, Italian, German
+or French. It requires two complete weeks, at least ten in the first
+week and a change of at least 30%. Declines come first, then larger
+relative changes. A planned closure blocks the suggestion. Open it to
+see the matching location, placement or channel. This adds no email,
+scheduled jobs or external requests. Detailed controls use English.
+
+### Bring historical reports
+
+In **Import data**, download a channel, campaign or location template.
+Keep one row per date and label, using the original reporting calendar.
+Leave unavailable counts blank. A zero is an observed count. The daily
+import limits above apply. Check the preview before saving. Changing a
+reviewed date in another session requires a fresh preview.
+
+Use the [GA4 session dimensions](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
+with one breakdown at a time. Reduce the file to the four columns shown.
+Keep whole counts only. Remove summary rows, custom groups, personal
+details and unnamed campaigns. Use the same lowercase public campaign
+ID as your link. The board also accepts historical IDs without a saved
+link. A saved link shows the intended placement for its ID. Reusing an
+ID for multiple placements makes them indistinguishable.
+
+```csv
+Date,Session default channel group,Sessions,Key events
+20261005,Organic Search,29,2
+20261005,Email,9,0
+```
+
+```csv
+Date,Session campaign,Sessions,Key events
+2026-10-05,workshop,6,1
+```
+
+For a local business, use a short stable location ID for each profile.
+Keep phone button taps separate from answered calls, directions from
+visits and website clicks from enquiries. A click can happen without
+a booking.
+
+```csv
+Date,Location,Website clicks,Call clicks,Direction requests
+2026-10-05,studio,11,0,3
+2026-10-06,studio,10,,2
+```
+
+Alternatively, open **Google Business Profile history** and choose a
+saved [daily metrics response](https://developers.google.com/my-business/reference/performance/rest/v1/locations/fetchMultiDailyMetricsTimeSeries)
+up to 512 KiB from one location. Verify the location before assigning
+its ID. Riscontro reads website clicks, call clicks and direction requests
+without subgroups. The browser extracts just supported daily readings
+and your location ID before sending them for preview. Select a shorter
+date range if the file exceeds 730 readings. A dated point with an
+omitted value [means zero in this format](https://developers.google.com/my-business/reference/performance/rest/v1/TimeSeries).
+A date with no point stays unknown. This is a file import. It requires
+no Google credentials in Riscontro.
+
 ## Review your portfolio
 
 Open **Portfolio** to check all websites and projects you own. A guest

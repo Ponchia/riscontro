@@ -60,6 +60,61 @@ function comparable(row: Series, index: number, closed: boolean) {
   return row.mode === 'checkin' || point.days === 7 ? point.value : null;
 }
 
+function dailyWeeks(
+  users: Accounts,
+  id: string,
+  start: string,
+  to: string,
+  length: number,
+  acquisitionOnly = false,
+) {
+  // Read at most one row per week and series. Never mix currencies, tags,
+  // event deliveries, provider imports or owner-entered weekly counts.
+  const daily = users.db
+    .prepare(
+      `SELECT source,metric,tag,CAST((julianday(day)-julianday(?))/7 AS INTEGER) AS bucket,
+ SUM(count) AS value,COUNT(*) AS n FROM daily WHERE workspace=? AND day BETWEEN ? AND ?
+${acquisitionOnly ? "AND source IN ('campaign','profile','channel')" : ''}
+ GROUP BY source,metric,tag,bucket ORDER BY source,metric,tag,bucket LIMIT ?`,
+    )
+    .all(start, id, start, to, length * 72 + 1);
+  invariant(daily.length <= length * 72, 'Too many measurements.');
+  const groups = new Map<string, Series>();
+  for (const d of daily) {
+    const source = String(d.source),
+      metric = String(d.metric),
+      tag = String(d.tag);
+    const key = [source, metric, tag].join('/');
+    let row = groups.get(key);
+    if (!row) {
+      row = { source, metric, tag, key, mode: 'total', points: Array(length).fill(null) };
+      groups.set(key, row);
+    }
+    row.points[Number(d.bucket)] = { value: Number(d.value), days: Number(d.n) };
+  }
+  return groups.values();
+}
+
+function calendar(users: Accounts, id: string, now: Date, length: 2 | 52) {
+  const { from, to } = lastWeek(now),
+    start = addDays(from, 7 - 7 * length);
+  const settings = prefs(users, id);
+  const weeks = Array.from({ length }, (_, index) => {
+    const date = addDays(start, index * 7);
+    return { from: date, closed: settings.closed.includes(date) };
+  });
+  return { from, to, start, weeks };
+}
+
+export function acquisition(users: Accounts, owner: Owner, now: Date) {
+  const { weeks, start, to } = calendar(users, owner.id, now, 52);
+  return {
+    weeks,
+    pin: readSnapshot<string>(users, owner.id, 'focus'),
+    rows: [...dailyWeeks(users, owner.id, start, to, weeks.length, true)],
+  };
+}
+
 export async function insights(
   root: string,
   users: Accounts,
@@ -67,14 +122,8 @@ export async function insights(
   now: Date,
   length: 2 | 52 = 52,
 ) {
-  const { from, to } = lastWeek(now),
-    start = addDays(from, 7 - 7 * length),
-    dir = join(root, owner.id);
-  const settings = prefs(users, owner.id);
-  const weeks = Array.from({ length }, (_, index) => {
-    const date = addDays(start, index * 7);
-    return { from: date, closed: settings.closed.includes(date) };
-  });
+  const { from, to, start, weeks } = calendar(users, owner.id, now, length);
+  const dir = join(root, owner.id);
   const at = (date: string) => Math.floor((daysBetween(start, date) - 1) / 7);
   const tracks = new Map<string, Series>();
   const events: Marker[] = markers(users, owner.id)
@@ -167,20 +216,7 @@ export async function insights(
       for (const [key, row] of tracks) if (row.source !== 'weekly') tracks.delete(key);
     }
   }
-  // Read at most one row per week and series. Never mix currencies, tags,
-  // event deliveries, provider imports or owner-entered weekly counts.
-  const daily = users.db
-    .prepare(
-      `SELECT source,metric,tag,CAST((julianday(day)-julianday(?))/7 AS INTEGER) AS bucket,
- SUM(count) AS value,COUNT(*) AS n FROM daily WHERE workspace=? AND day BETWEEN ? AND ?
- GROUP BY source,metric,tag,bucket ORDER BY source,metric,tag,bucket LIMIT ?`,
-    )
-    .all(start, owner.id, start, to, length * 72 + 1);
-  invariant(daily.length <= length * 72, 'Too many measurements.');
-  for (const d of daily) {
-    const row = series(String(d.source), String(d.metric), String(d.tag));
-    row.points[Number(d.bucket)] = { value: Number(d.value), days: Number(d.n) };
-  }
+  for (const row of dailyWeeks(users, owner.id, start, to, length)) tracks.set(row.key, row);
   const rows = [...tracks.values()];
   const pin = readSnapshot<string>(users, owner.id, 'focus');
   const focus =

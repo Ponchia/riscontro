@@ -1,4 +1,4 @@
-import { insights, portfolio, changeMilestone } from './insights.js';
+import { acquisition, insights, portfolio, changeMilestone } from './insights.js';
 import { packageHistory } from './packages.js';
 import { join } from 'node:path';
 import type { Accounts, Owner } from './accounts.js';
@@ -105,6 +105,8 @@ export async function command(
   switch (action) {
     case 'portfolio':
       return portfolio(root, users, owner, now);
+    case 'acquisition':
+      return acquisition(users, owner, now);
     case 'trends':
       return insights(root, users, owner, now);
     case 'focus': {
@@ -203,8 +205,18 @@ export async function command(
     case 'audit':
       acceptAudit(users, owner, value, now);
       break;
-    case 'import':
-      return batch(users, owner, value, now);
+    case 'import': {
+      const review = batch(users, owner, value, now);
+      // The browser already holds every normalized reading. Preserve order
+      // and the full review fingerprint without echoing the file twice.
+      if (data.compact !== true) return review;
+      return review.applied
+        ? { applied: true }
+        : {
+            fingerprint: review.fingerprint,
+            previous: review.changes.map((c) => c.previous),
+          };
+    }
     case 'google':
       invariant(!prefs(users, id).stop, 'Resume connections first.');
       return { url: beginGoogle(users, owner, origin, session, now) };

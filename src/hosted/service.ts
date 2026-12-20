@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import * as z from 'zod/mini';
-import { asset } from '../server.js';
+import { asset, isHostedAsset } from '../server.js';
 import { handle, secure } from '../api/handler.js';
 import { openInstallation } from '../installation.js';
 import { RiscontroError } from '../errors.js';
@@ -289,18 +289,7 @@ export class HostedService {
     }
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
-    if (
-      [
-        '/hosted.js',
-        '/weekly-csv.js',
-        '/workspace.js',
-        '/netlify.js',
-        '/insights.js',
-        '/hosted.css',
-        '/favicon.svg',
-      ].includes(path)
-    )
-      return asset(path);
+    if (isHostedAsset(path)) return asset(path);
     if (path === '/login' || path === '/account' || path === '/account/google-return')
       return asset('/hosted.html');
     if (path === '/account/me') {

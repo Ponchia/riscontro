@@ -18,6 +18,8 @@ export const feeds: Record<string, string[]> = {
   mailchimp: ['sent', 'clicks', 'unsubscribed'],
   stripe: ['payments', 'refunds', 'fees'],
   campaign: ['sessions', 'goals'],
+  channel: ['sessions', 'key_events'],
+  profile: ['website_clicks', 'call_clicks', 'direction_requests'],
   health: ['broken', 'noindex', 'language_links'],
 };
 const record = z.strictObject({
@@ -61,69 +63,82 @@ export function batch(
   const end = dateInZone(now),
     start = addDays(end, -365);
   const db = users.db;
-  const keys = new Set<string>();
-  const series = new Set(
-    db
-      .prepare(
-        "SELECT DISTINCT source,metric,tag FROM daily WHERE workspace=? AND tag<>'events' AND day>=?",
-      )
-      .all(owner.id, start)
-      .map((r) => [r.source, r.metric, r.tag].join('/')),
-  );
-  const existing = db.prepare(
-    'SELECT count,revision FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=? AND day=?',
-  );
-  const changes = rows.map((row) => {
-    const { source, metric, tag = '', count } = row;
-    invariant(
-      Object.hasOwn(feeds, source) &&
-        feeds[source]!.includes(metric) &&
-        day(row.day) >= start &&
-        row.day <= end &&
-        tag !== 'events',
-      'Unknown measurement.',
-    );
-    if (source === 'stripe') invariant(/^[A-Z]{3}$/.test(tag), 'Currency required.');
-    if (source === 'campaign') invariant(!!tag, 'Campaign required.');
-    const seriesId = [source, metric, tag].join('/');
-    series.add(seriesId);
-    const id = seriesId + '/' + row.day;
-    invariant(!keys.has(id), 'Duplicate day.');
-    keys.add(id);
-    const prior = existing.get(owner.id, source, metric, tag, row.day);
-    const status = !prior
-      ? 'new'
-      : prior.count === count
-        ? 'same'
-        : mode !== 'file' && Number(prior.revision) >= revision
-          ? 'stale'
-          : 'correct';
-    return { row, status, previous: prior?.count ?? null, revision: prior?.revision ?? null };
-  });
-  invariant(series.size <= 64, 'Series limit.');
-  const fingerprint = hash(JSON.stringify([owner.id, changes]));
-  if (mode === 'file' && confirm === undefined) return { changes, fingerprint, applied: false };
-  invariant(mode !== 'file' || confirm === fingerprint, 'Preview changed.');
-  invariant(!changes.some((c) => c.status === 'stale'), 'Newer value exists.');
-  const insert = db.prepare(
-    'INSERT INTO daily VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,source,metric,tag,day) DO UPDATE SET count=excluded.count,revision=excluded.revision',
-  );
-  db.exec('BEGIN IMMEDIATE');
+  // A scheduled import in another process must not change the preview
+  // between the overlap check and the write.
+  const writing = mode !== 'file' || confirm !== undefined;
+  if (writing) db.exec('BEGIN IMMEDIATE');
   try {
+    const keys = new Set<string>();
+    const recorded = new Set(
+      db
+        .prepare(
+          "SELECT DISTINCT source,metric,tag FROM daily WHERE workspace=? AND tag<>'events' AND day>=?",
+        )
+        .all(owner.id, start)
+        .map((r) => [r.source, r.metric, r.tag].join('/')),
+    );
+    // The series limit already requires a complete inventory for the
+    // accepted dates. A new series cannot have an overlapping reading.
+    const series = new Set(recorded);
+    const existing = db.prepare(
+      'SELECT count,revision FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=? AND day=?',
+    );
+    const changes = rows.map((row) => {
+      const { source, metric, tag = '', count } = row;
+      invariant(
+        Object.hasOwn(feeds, source) &&
+          feeds[source]!.includes(metric) &&
+          day(row.day) >= start &&
+          row.day <= end &&
+          tag !== 'events',
+        'Unknown measurement.',
+      );
+      if (source === 'stripe') invariant(/^[A-Z]{3}$/.test(tag), 'Currency required.');
+      if (source === 'campaign') invariant(!!tag, 'Campaign required.');
+      if (source === 'profile' || source === 'channel')
+        invariant(/^[a-z0-9][a-z0-9_-]{0,39}$/.test(tag), 'Choose a location or channel ID.');
+      const seriesId = [source, metric, tag].join('/');
+      series.add(seriesId);
+      const id = seriesId + '/' + row.day;
+      invariant(!keys.has(id), 'Duplicate day.');
+      keys.add(id);
+      const prior = recorded.has(seriesId)
+        ? existing.get(owner.id, source, metric, tag, row.day)
+        : undefined;
+      const status = !prior
+        ? 'new'
+        : prior.count === count
+          ? 'same'
+          : mode !== 'file' && Number(prior.revision) >= revision
+            ? 'stale'
+            : 'correct';
+      return { row, status, previous: prior?.count ?? null, revision: prior?.revision ?? null };
+    });
+    invariant(series.size <= 64, 'Series limit.');
+    const fingerprint = hash(JSON.stringify([owner.id, changes]));
+    if (mode === 'file' && confirm === undefined) return { changes, fingerprint, applied: false };
+    invariant(mode !== 'file' || confirm === fingerprint, 'Preview changed.');
+    invariant(!changes.some((c) => c.status === 'stale'), 'Newer value exists.');
+    const insert = db.prepare(
+      'INSERT INTO daily VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,source,metric,tag,day) DO UPDATE SET count=excluded.count,revision=excluded.revision',
+    );
     db.prepare('DELETE FROM daily WHERE workspace=? AND day<?').run(owner.id, start);
-    for (const { row, status, revision: old } of changes) {
+    // Keep the previous value read under this transaction. Prepare the
+    // history write once even when the file corrects a whole year.
+    const remember = changes.some((c) => c.status === 'correct')
+      ? db.prepare('INSERT OR REPLACE INTO edits VALUES(?,?,?,?,?,?,?)')
+      : undefined;
+    for (const { row, status, previous, revision: old } of changes) {
       if (status === 'same' && (mode !== 'delivery' || Number(old) >= revision)) continue;
       if (status === 'correct')
-        db.prepare(
-          'INSERT OR REPLACE INTO edits SELECT workspace,source,metric,tag,day,count,? FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=? AND day=?',
-        ).run(revision, owner.id, row.source, row.metric, row.tag ?? '', row.day);
+        remember!.run(owner.id, row.source, row.metric, row.tag ?? '', row.day, previous, revision);
       insert.run(owner.id, row.source, row.metric, row.tag ?? '', row.day, row.count, revision);
     }
     db.exec('COMMIT');
+    return { changes, fingerprint, applied: true };
   } finally {
-    if (db.isTransaction) db.exec('ROLLBACK');
+    if (writing && db.isTransaction) db.exec('ROLLBACK');
   }
-  return { changes, fingerprint, applied: true };
 }
 export async function receive(users: Accounts, req: Request, now: Date) {
   const id = req.headers.get('x-riscontro-workspace') ?? '';

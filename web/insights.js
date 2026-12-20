@@ -7,6 +7,8 @@ const sources = {
   cloudflare: 'Cloudflare',
   netlify: 'Netlify Forms',
   ga4: 'Google Analytics 4',
+  channel: 'GA4 channel',
+  profile: 'Google Business Profile',
   cal: 'Cal.com',
   stripe: 'Stripe',
   sponsors: 'GitHub Sponsors',

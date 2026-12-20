@@ -1,3 +1,4 @@
+import { weeklyOpportunity, acquisition, dailyCSV, profileRows } from './acquisition.js';
 import { tools } from './insights.js';
 import { netlifyTotals } from './netlify.js';
 let selected = '';
@@ -8,6 +9,7 @@ const labels = {
     'Portfolio',
     'Connections',
     'Import data',
+    'Acquisition',
     'Campaigns',
     'Workspaces',
     'Preferences',
@@ -18,6 +20,7 @@ const labels = {
     'Panoramica',
     'Connessioni',
     'Importa dati',
+    'Acquisizione',
     'Campagne',
     'Spazi di lavoro',
     'Preferenze',
@@ -28,6 +31,7 @@ const labels = {
     'Übersicht',
     'Verbindungen',
     'Datenimport',
+    'Akquisition',
     'Kampagnen',
     'Arbeitsbereiche',
     'Einstellungen',
@@ -38,6 +42,7 @@ const labels = {
     'Portefeuille',
     'Connexions',
     'Importer',
+    'Acquisition',
     'Campagnes',
     'Espaces de travail',
     'Préférences',
@@ -45,6 +50,8 @@ const labels = {
 };
 const names = {
   ga4: 'Google Analytics 4',
+  channel: 'GA4 channel',
+  profile: 'Google Business Profile',
   github: 'GitHub response queue',
   pages: 'Search pages',
   linkedin: 'LinkedIn Page mentions',
@@ -104,41 +111,6 @@ function download(name, data, type = 'application/json') {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1500);
 }
-function dailyCSV(raw) {
-  const [first, ...rest] = raw
-    .replace(/^\uFEFF/, '')
-    .trim()
-    .split(/\r?\n/)
-    .filter((line) => line.trim() && !line.startsWith('#'));
-  if (!first) throw Error('Choose a CSV with a header and daily readings.');
-  const split = first.includes(';') ? ';' : ',';
-  const fields = (s) => s.split(split).map((v) => v.trim().replace(/^"([^"]*)"$/, '$1'));
-  const heading = fields(first)
-    .map((s) => s.toLowerCase().replaceAll(' ', '').replaceAll('_', ''))
-    .join(',');
-  const ga = heading === 'date,sessions,keyevents';
-  if (!ga && !['date,source,metric,count,tag', 'date,source,metric,count'].includes(heading))
-    throw Error('Use the template columns or Date, Sessions, Key events. Remove extra columns.');
-  const count = (s) => {
-    if (!/^\d+$/.test(s)) throw Error('Use whole counts with no separators.');
-    return Number(s);
-  };
-  const rows = rest.flatMap((line) => {
-    const values = fields(line);
-    if (values.length !== fields(first).length) throw Error('Check every column in the file.');
-    const [date, source, metric, n, tag] = values;
-    const day = date.replace(/^(\d{4})(\d\d)(\d\d)$/, '$1-$2-$3');
-    return ga
-      ? [
-          { day, source: 'ga4', metric: 'sessions', count: count(source) },
-          { day, source: 'ga4', metric: 'key_events', count: count(metric) },
-        ]
-      : [{ day, source, metric, count: count(n), ...(tag ? { tag } : {}) }];
-  });
-  if (!rows.length || rows.length > 730 || JSON.stringify(rows).length > 120000)
-    throw Error('Use 1–730 readings and split larger files by date.');
-  return rows;
-}
 export function workspace(model, request, load, run) {
   const root = document.getElementById(model.kind ? 'workspaceTools' : 'sharedArea');
   root.replaceChildren();
@@ -148,6 +120,7 @@ export function workspace(model, request, load, run) {
     request(['audit', 'import', 'package-history'].includes(action) ? 'totals' : 'tools', {
       action,
       value,
+      ...(action === 'import' ? { compact: true } : {}),
     });
   const save = async (action, value, message) => {
     await api(action, value);
@@ -228,6 +201,10 @@ export function workspace(model, request, load, run) {
     portfolio: () => display('portfolio', views.board),
     connections,
     imports,
+    acquisition: (focus) =>
+      display('acquisition', (area, data) =>
+        acquisition(area, data, { el, hint, field, button, download, model, open, api }, focus),
+      ),
     campaigns,
     spaces,
     settings,
@@ -238,15 +215,35 @@ export function workspace(model, request, load, run) {
     b.dataset.tool = key;
     b.setAttribute('aria-controls', panel.id);
   }
-  root.append(nav, panel);
+  root.append(nav);
+  const next = weeklyOpportunity(p.signals, set, r);
+  if (next) {
+    const highlight = el('article', '', 'acquisition-notice');
+    highlight.lang = set.language;
+    highlight.append(
+      el('strong', next.title),
+      el('p', next.label),
+      el(
+        'div',
+        next.pick.prior.toLocaleString(set.language) +
+          ' → ' +
+          next.pick.recent.toLocaleString(set.language),
+        'board-totals',
+      ),
+      el('p', next.tip),
+    );
+    button(highlight, next.compare, () => open('acquisition', next.pick));
+    root.append(highlight);
+  }
+  root.append(panel);
   if (r?.digest && set.language !== 'en') {
     const banner = el('article', '', 'work-brief');
     banner.lang = set.language;
     banner.append(el('strong', r.digest.subject), ...r.digest.lines.map((t) => el('p', t)));
     root.append(banner);
   }
-  function open(key) {
-    selected = key === selected ? '' : key;
+  function open(key, focus) {
+    selected = key === selected && !focus ? '' : key;
     for (const b of nav.children)
       b.setAttribute('aria-expanded', String(b.dataset.tool === selected));
     panel.replaceChildren();
@@ -259,7 +256,7 @@ export function workspace(model, request, load, run) {
         open(selected);
       });
       panel.append(header);
-      actions[selected]();
+      actions[selected](focus);
     }
   }
   const prior = selected;
@@ -622,6 +619,22 @@ export function workspace(model, request, load, run) {
         r.window.from + ',forms,phone_taps,5,',
       ].join('\n');
     if (r) button(panel, 'Daily CSV template', () => download('daily.csv', template(), 'text/csv'));
+    const templates = box(panel, 'Channel, campaign and location templates');
+    templates.append(
+      hint(
+        'In GA4 use daily sessions and whole key events with one session dimension. Use lowercase public campaign IDs. For local profiles choose a short location ID. Keep dates on the original reporting calendar. Blank counts stay missing.',
+      ),
+    );
+    for (const [name, header] of [
+      ['Channel', 'Date,Session default channel group,Sessions,Key events'],
+      ['Campaign', 'Date,Session campaign,Sessions,Key events'],
+      ['Location', 'Date,Location,Website clicks,Call clicks,Direction requests'],
+    ]) {
+      templates.append(el('code', header));
+      button(templates, name + ' CSV template', () =>
+        download(name.toLowerCase() + '.csv', header + '\r\n', 'text/csv'),
+      );
+    }
     const guide = box(panel, 'Accepted columns and measures');
     guide.append(
       hint(
@@ -631,9 +644,29 @@ export function workspace(model, request, load, run) {
     for (const [name, metrics] of Object.entries(p.feeds))
       guide.append(el('p', name + ' · ' + metrics.join(', '), 'hint'));
     const preview = el('div');
-    async function show(action, input) {
+    let generation = 0;
+    function clearReview() {
+      generation++;
       preview.replaceChildren();
+    }
+    async function show(action, input, after) {
+      clearReview();
+      const current = generation;
       const result = await api(action, input);
+      if (generation !== current || !preview.isConnected) return;
+      if (after) after.after(preview);
+      if (action === 'import' && result.previous) {
+        if (!result.fingerprint || result.previous.length !== input.rows.length)
+          throw Error('Preview changed. Please retry.');
+        result.changes = input.rows.map((row, i) => {
+          const previous = result.previous[i];
+          return {
+            row,
+            previous,
+            status: previous == null ? 'new' : previous === row.count ? 'same' : 'correct',
+          };
+        });
+      }
       if (result.empty) {
         preview.append(hint('No readings for those dates.'));
         return;
@@ -673,11 +706,50 @@ export function workspace(model, request, load, run) {
     const csv = form(panel, 'Preview daily totals', async () => {
       const file = fileInput.files[0];
       if (file.size > 131072) throw Error('Choose a file up to 128 KiB.');
-      await show('import', { rows: dailyCSV(await file.text()) });
+      clearReview();
+      const before = generation;
+      const rows = dailyCSV(await file.text());
+      if (generation === before) await show('import', { rows }, csv.f);
     });
     const fileInput = field(csv.f, 'Daily or GA4 CSV', 'file', 'file');
     fileInput.accept = '.csv';
+    csv.f.addEventListener('input', clearReview);
     csv.end();
+    const localProfile = box(panel, 'Google Business Profile history');
+    localProfile.append(
+      hint(
+        'Choose a saved daily metrics JSON response for one location. Check the location yourself. Only the location ID, daily counts and dates are sent for review. The file stays on this device. Choose a shorter range if there are more than 730 readings.',
+      ),
+    );
+    const profile = form(localProfile, 'Preview profile totals', async (v) => {
+      clearReview();
+      const before = generation;
+      const file = profileFile.files[0];
+      if (file.size > 524288) throw Error('Use a profile response up to 512 KiB.');
+      const { rows, excluded } = profileRows(await file.text(), v.place, v.start, v.end);
+      if (generation !== before) return;
+      await show('import', { rows }, localProfile);
+      if (generation === before + 1)
+        preview.prepend(
+          hint(
+            rows.length +
+              ' readings for ' +
+              v.place +
+              ' · ' +
+              excluded +
+              ' outside the selected dates.',
+          ),
+        );
+    });
+    const profileFile = field(profile.f, 'Business Profile JSON', 'profile', 'file');
+    profileFile.removeAttribute('name');
+    profileFile.accept = '.json';
+    field(profile.f, 'Location ID', 'place').placeholder = 'studio';
+    field(profile.f, 'Profile from', 'start', 'date', '', true);
+    field(profile.f, 'Profile through', 'end', 'date', '', true);
+    profile.f.addEventListener('input', clearReview);
+    profile.end();
+    button(panel, 'Compare saved acquisition data', () => open('acquisition'));
     if (model.host) {
       const net = box(panel, 'Count verified Netlify enquiries');
       net.append(
@@ -688,7 +760,7 @@ export function workspace(model, request, load, run) {
       const local = el('div');
       const n = form(net, 'Count enquiries on this device', async (v) => {
         local.replaceChildren();
-        preview.replaceChildren();
+        clearReview();
         const file = picker.files[0];
         if (!file || file.size > 4194304) throw Error('Use a CSV up to 4 MiB.');
         const bytes = await file.arrayBuffer();
@@ -727,8 +799,7 @@ export function workspace(model, request, load, run) {
           local,
           'Preview enquiry totals',
           async () => {
-            await show('import', { rows });
-            net.after(preview);
+            await show('import', { rows }, net);
             preview.scrollIntoView({ block: 'nearest' });
           },
           '',
@@ -755,7 +826,7 @@ export function workspace(model, request, load, run) {
       );
       n.f.addEventListener('input', () => {
         local.replaceChildren();
-        preview.replaceChildren();
+        clearReview();
       });
       n.end();
       net.append(local);
@@ -815,6 +886,7 @@ export function workspace(model, request, load, run) {
   }
 
   function campaigns() {
+    button(panel, 'Compare campaign results', () => open('acquisition'));
     panel.append(
       hint(
         'Tag a link for ' +

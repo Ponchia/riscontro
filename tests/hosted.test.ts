@@ -1635,6 +1635,69 @@ test('hosted npm archives bind exact dates and session, block conflicts and keep
   assert.equal(track('npm/downloads/'), null);
   assert.doesNotMatch(JSON.stringify(await read(b)), /archive/);
 });
+test('compact reviews protect corrections and isolate weekly acquisition totals by workspace and placement', async (t) => {
+  const { login, users } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  for (const u of [a, b]) await u.save('setup', site44);
+  const window = (await a.me()).review.window;
+  const view = async (u: typeof a) =>
+    (await u.request('/account/tools', { action: 'acquisition' })).json();
+  const rows = days(window).flatMap((day) => [
+    { day, source: 'profile', metric: 'call_clicks', count: 0, tag: 'north' },
+    { day, source: 'channel', metric: 'sessions', count: 3, tag: 'email' },
+    { day, source: 'campaign', metric: 'sessions', count: 2, tag: 'email' },
+    { day, source: 'ga4', metric: 'sessions', count: 12 },
+  ]);
+  const send = (value: unknown) =>
+    a.request('/account/totals', { action: 'import', value, compact: true });
+  const plan = await (await send({ rows })).json();
+  assert.deepEqual(plan.previous, Array(28).fill(null));
+  assert.deepEqual((await view(a)).rows, []);
+  assert.deepEqual(await (await send({ rows, confirm: plan.fingerprint })).json(), {
+    applied: true,
+  });
+  const board = await view(a);
+  assert.equal(board.weeks.length, 52);
+  assert.deepEqual(
+    board.rows.map((r: { key: string }) => r.key),
+    ['campaign/sessions/email', 'channel/sessions/email', 'profile/call_clicks/north'],
+  );
+  assert.deepEqual(
+    board.rows.map((r: { points: unknown[] }) => r.points.at(-1)),
+    [
+      { days: 7, value: 14 },
+      { days: 7, value: 21 },
+      { days: 7, value: 0 },
+    ],
+  );
+  assert.deepEqual((await view(b)).rows, []);
+  const change = [
+    { ...rows[0], count: 1 },
+    { ...rows[1], count: 0 },
+  ];
+  const correction = await (await send({ rows: change })).json();
+  assert.deepEqual(correction.previous, [0, 3]);
+  const other = [{ ...rows[1], count: 5 }];
+  const newer = await (await send({ rows: other })).json();
+  assert.equal((await send({ rows: other, confirm: newer.fingerprint })).status, 200);
+  assert.equal((await send({ rows: change, confirm: correction.fingerprint })).status, 409);
+  assert.equal(users.db.isTransaction, false);
+  assert.equal((await view(a)).rows[2].points.at(-1).value, 0);
+  const mixed = [...change, { ...rows[0], tag: 'south', count: 8 }];
+  const fresh = await (await send({ rows: mixed })).json();
+  assert.deepEqual(fresh.previous, [0, 5, null]);
+  assert.equal((await send({ rows: mixed, confirm: fresh.fingerprint })).status, 200);
+  const history = await (await a.request('/account/tools', { action: 'months' })).json();
+  assert.deepEqual(
+    history.edits.map((e: { tag: string; prior: number }) => [e.tag, e.prior]).sort(),
+    [
+      ['email', 5],
+      ['north', 0],
+    ],
+  );
+  assert.equal((await send({ rows: [{ ...rows[0], tag: '' }] })).status, 400);
+});
 test('portfolio includes only owned workspaces and refuses comparisons for incomplete or closed periods', async (t) => {
   const { login, call } = await fixture(t);
   const a = await login(first),
