@@ -2,6 +2,7 @@ import type { Secrets } from '../auth.js';
 import type { AggregateBindings } from '../collectors/bindings.js';
 import type { Config } from '../config.js';
 import { projectBrief, discussionBrief } from '../brief.js';
+import { socialReferrals } from '../social-referrals.js';
 import { investigateProject } from '../investigations.js';
 import { readReviewHistory, readReviewRecord } from '../journal.js';
 import { projectGraph } from '../project-graph.js';
@@ -211,10 +212,13 @@ export async function projectSummary(
         evidenceRef: { tool: ref.tool, arguments: { ...ref.arguments, findingId: finding.id } },
       };
     });
+    const discussions = discussionBrief(report);
+    const referrals = socialReferrals(report, discussions?.sources);
     return envelope(context, {
       view: 'compact',
       project: report.project,
-      ...(report.discussions ? { discussions: discussionBrief(report) } : {}),
+      ...(discussions ? { discussions } : {}),
+      ...(referrals ? { socialReferrals: referrals } : {}),
       window: report.window,
       leads,
       omittedLeads: investigation.omittedFindings,

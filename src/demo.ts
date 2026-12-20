@@ -90,7 +90,11 @@ export function evidenceDemoConfig(): Config {
       { id: 'demo-umami', provider: 'umami', tokenEnv: 'DEMO_UMAMI_KEY' },
     ],
     resources: [
-      ...base.resources,
+      ...base.resources.map((resource) =>
+        resource.id === 'ui-repo' && resource.provider === 'github'
+          ? { ...resource, groups: [...resource.groups, 'referrers'] }
+          : resource,
+      ),
       {
         id: 'sense6-rum',
         provider: 'cloudflare',
@@ -288,6 +292,27 @@ export async function seedDemo(
       counters.push(entry(`sense6.${metric}`, addDays(from, i), n + (i % 7), { test: 'riflessi' }));
   await publish('sense6-counters', 'activity', counters);
   if (scenario === 'evidence') {
+    // One network is already being followed. The other is a discovery lead.
+    const referrers = [
+      ['www.linkedin.com', 7],
+      ['bsky.app', 4],
+    ] as const;
+    await publish(
+      'ui-repo',
+      'referrers',
+      referrers.map(([referrer, views]) => ({
+        ...entry(
+          'github.referral_views',
+          to,
+          views,
+          { referrer },
+          'top_n',
+          'github-top10-rolling14-v1',
+        ),
+        from: addDays(to, -13),
+        kind: 'rolling' as const,
+      })),
+    );
     const cloudflare: Observation[] = [];
     const plausible: Observation[] = [];
     const umami: Observation[] = [];

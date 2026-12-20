@@ -5,6 +5,7 @@ import {
 } from './investigations.js';
 import type { ProjectGraph } from './project-graph.js';
 import type { ProjectReport } from './report.js';
+import { socialReferrals } from './social-referrals.js';
 
 export interface Finding {
   kind: 'coverage' | 'quality' | 'interpretation' | 'change' | 'baseline';
@@ -23,6 +24,7 @@ export interface Brief {
   omittedFindings: number;
   annotations: ProjectReport['annotations'];
   discussions?: ReturnType<typeof discussionBrief>;
+  socialReferrals?: ReturnType<typeof socialReferrals>;
   warnings: string[];
   limitation: string;
   evidence: ProjectReport['evidence'];
@@ -151,6 +153,8 @@ export function projectBrief(report: ProjectReport, maximum = 20, graph?: Projec
         comparableSeries: report.cards.filter((c) => c.comparison.absoluteChange !== null).length,
       },
     });
+  const discussions = discussionBrief(report);
+  const referrals = socialReferrals(report, discussions?.sources);
   return {
     schemaVersion: 1,
     project: report.project,
@@ -160,7 +164,8 @@ export function projectBrief(report: ProjectReport, maximum = 20, graph?: Projec
     findings: findings.slice(0, maximum),
     omittedFindings: Math.max(0, findings.length - maximum),
     annotations: report.annotations.filter((a) => !a.id.startsWith('mention:')),
-    ...(report.discussions ? { discussions: discussionBrief(report) } : {}),
+    ...(discussions ? { discussions } : {}),
+    ...(referrals ? { socialReferrals: referrals } : {}),
     warnings: report.warnings,
     evidence: report.evidence,
     ...(report.websites?.length ? { websites: report.websites } : {}),
@@ -231,6 +236,34 @@ export function markdownBrief(brief: Brief): string {
               '. ' +
               prose(site.reason),
           ),
+        ]
+      : []),
+    ...(brief.socialReferrals
+      ? [
+          '',
+          '## Social referrals',
+          brief.socialReferrals.guidance,
+          '',
+          ...brief.socialReferrals.items.map(
+            (item) =>
+              '- ' +
+              [
+                item.network + ' (' + item.host + ')',
+                item.label + ' ' + item.value,
+                prose(item.resourceId),
+                (item.period.from === item.period.to
+                  ? item.period.to
+                  : item.period.from + ' to ' + item.period.to) +
+                  ' ' +
+                  item.timezone,
+                item.trackedInWindow
+                  ? 'Tracked posts in report ' + item.trackedInWindow
+                  : 'No tracked posts in report',
+              ].join(' · '),
+          ),
+          ...(brief.socialReferrals.omitted
+            ? ['', 'Additional readings omitted · ' + brief.socialReferrals.omitted]
+            : []),
         ]
       : []),
     ...(brief.discussions

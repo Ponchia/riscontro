@@ -42,6 +42,32 @@ for (const width of [320, 1440])
       .filter({ hasText: 'Latest source bucket' });
     await expect(latestBucket).toContainText(/Latest source bucket \d{4}-\d{2}-\d{2}/);
     await expect(latestBucket).toContainText(' · Europe/Madrid · not a period total');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width + 1,
+    );
+    await page.goto('/?view=brief&project=bronto-ui');
+    const sources = page.getByRole('region', { name: 'Social referrals' });
+    await expect(sources).toContainText('LinkedIn · GitHub top-ten views 7');
+    await expect(sources).toContainText('No tracked posts in report');
+    await expect(sources).toContainText('Bluesky · GitHub top-ten views 4');
+    await expect(sources).toContainText('Tracked posts in report · 1');
+    await expect(sources.getByRole('link')).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width + 1,
+    );
+    await page.goto('/?view=discussions&project=bronto-ui');
+    await page.getByText('Prepare LinkedIn posts for import').press('Enter');
+    const form = page.getByRole('form', { name: 'LinkedIn draft' });
+    await form.getByLabel('Resource').selectOption('ui-repo');
+    await form
+      .getByLabel('Public post link')
+      .fill('https://www.linkedin.com/feed/update/urn:li:activity:12345/');
+    await form.getByLabel('Published (UTC)').fill('2026-03-05');
+    await form.getByRole('checkbox').check();
+    await form.getByRole('button', { name: 'Add to draft' }).click();
+    await expect(form.locator('code')).toContainText(
+      'mentions bronto-ui --resource ui-repo --source linkedin --input .pulse/linkedin.json --db .pulse/demo-evidence.db',
+    );
     expect(otherOrigins).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(
       false,

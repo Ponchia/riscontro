@@ -8,6 +8,7 @@ import {
   markdownReport,
 } from '../src/report.js';
 import { projectBrief, markdownBrief } from '../src/brief.js';
+import { socialReferrals } from '../src/social-referrals.js';
 import { csvReport } from '../src/report-export.js';
 import { fixture, database, now, window as shortWindow } from './helpers.js';
 import { days } from '../src/time.js';
@@ -302,4 +303,72 @@ test('rolling concentration thresholds are inclusive and a zero series is not an
   const assessed = assessEvidence(report([zero]));
   assert.equal(assessed.signals.length, 0);
   assert.equal(assessed.independentAdoption, 'not_measured');
+});
+
+test('social referral hints keep provider periods distinct and show untracked sources first', () => {
+  const linkedin = referral('www.LinkedIn.com', 8);
+  const daily = (host: string, value: number, date = window.to) => ({
+    ...referral(host, value),
+    resourceId: 'site',
+    metric: 'cloudflare.pageviews',
+    period: { from: date, to: date },
+    quality: 'observed' as const,
+  });
+  const site = daily('www.linkedin.com', 20);
+  const matomo = {
+    ...daily('news.ycombinator.com', 7),
+    metric: 'matomo.referrer_visits',
+    resourceId: 'blog',
+    quality: 'provider_limited' as const,
+  };
+  const source = report(
+    [],
+    [
+      linkedin,
+      site,
+      matomo,
+      daily('www.linkedin.com', 140, '2026-09-20'),
+      daily('www.linkedin.com.private.invalid', 500),
+      daily('https://www.linkedin.com/posts/private', 100),
+      { ...daily('dev.to', 500), quality: 'sampled' },
+      { ...daily('x.com', 500), group: 'pages' },
+      daily('reddit.com', -2),
+      daily('bsky.app', 0),
+      daily('mastodon.social', 0.1),
+    ],
+  );
+  const result = socialReferrals(source, [{ name: 'LinkedIn', tracked: 2 }]);
+  assert.ok(result);
+  assert.deepEqual(
+    result.items.map((x) => [x.network, x.value, x.trackedInWindow, x.timezone]),
+    [
+      ['Hacker News', 7, 0, 'site time'],
+      ['LinkedIn', 8, 2, 'UTC'],
+      ['LinkedIn', 20, 2, 'UTC'],
+    ],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+  assert.deepEqual(
+    socialReferrals({ ...source, breakdowns: [...source.breakdowns].reverse() }, [
+      { name: 'LinkedIn', tracked: 2 },
+    ]),
+    result,
+  );
+  assert.equal(socialReferrals(report([], [site, site])), undefined);
+  assert.equal(
+    socialReferrals(
+      report([], [linkedin, { ...linkedin, dimensions: { referrer: 'WWW.LINKEDIN.COM' } }]),
+    ),
+    undefined,
+  );
+  const earlier = { ...linkedin, period: { from: '2026-09-16', to: '2026-09-29' } };
+  assert.equal(socialReferrals(report([], [earlier, referral('other.example', 3)])), undefined);
+  assert.equal(
+    socialReferrals({ ...report([], [linkedin]), window: { from: '2026-09-20', to: window.to } }),
+    undefined,
+  );
+  const many = Array.from({ length: 15 }, (_, i) => ({ ...site, resourceId: 'site' + i }));
+  const bounded = socialReferrals(report([], many));
+  assert.equal(bounded?.items.length, 6);
+  assert.equal(bounded?.omitted, 9);
 });
