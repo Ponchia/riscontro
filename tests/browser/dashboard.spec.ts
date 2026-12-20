@@ -169,6 +169,8 @@ test('project CSV and Markdown downloads preserve private authenticated access',
 test('portfolio loads cards and exports full private reports only on request for the displayed window', async ({
   page,
 }) => {
+  // The heading appears before the first portfolio response supplies both dates.
+  await expect(page.locator('.project-card').first()).toBeVisible();
   const from = await page.locator('#from').inputValue(),
     to = await page.locator('#to').inputValue();
   const requests: URL[] = [];

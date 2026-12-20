@@ -1,5 +1,14 @@
 import { reviewedLink, metrics } from './reviewed-link.js';
 
+const counter = (el) =>
+  el('input', {
+    type: 'text',
+    inputmode: 'numeric',
+    pattern: '[0-9]{1,16}',
+    title: 'Enter a whole number or leave blank.',
+    placeholder: 'Unknown',
+  });
+
 // Only keep canonical rows in memory for the lifetime of this inbox view.
 // No input has a name, even a native form submission cannot put it in a URL.
 export function postDraft(el, download, catalog, selected) {
@@ -31,14 +40,7 @@ export function postDraft(el, download, catalog, selected) {
   });
   const date = el('input', { type: 'date', required: '' });
   const kind = el('select', {}, [option('mention', 'Mention'), option('promotion', 'Promotion')]);
-  const counter = () =>
-    el('input', {
-      type: 'text',
-      inputmode: 'numeric',
-      pattern: '[0-9]{1,16}',
-      title: 'Enter a whole number or leave blank.',
-      placeholder: 'Unknown',
-    });
+
   const source = el('span', { class: 'small post-source', 'aria-live': 'polite' });
   const counters = el('div', { class: 'inbox-filters' });
   const inputs = new Map();
@@ -50,7 +52,7 @@ export function postDraft(el, download, catalog, selected) {
     inputs.clear();
     if (parsed)
       for (const name of metrics[parsed.label]) {
-        const field = counter();
+        const field = counter(el);
         inputs.set(name.toLowerCase(), field);
         counters.append(label(name, field));
       }
@@ -214,5 +216,130 @@ export function postDraft(el, download, catalog, selected) {
   link.addEventListener('input', detect);
   detect();
   render();
+  return form;
+}
+
+// Reuse only the saved identity. Each new observation needs a fresh reading.
+export function recheckDraft(el, download, post, today) {
+  const { earliest, counts } = post.recheck;
+  const { label } = reviewedLink(post.url);
+  const fields = el('div', { class: 'inbox-filters' });
+  const entries = metrics[label].map((name) => {
+    const input = counter(el);
+    const previous = counts[name];
+    const hint = el('span', { class: 'small baseline' });
+    input.required = previous !== undefined;
+    input.placeholder = input.required ? 'Required' : 'Optional';
+    fields.append(el('label', {}, [name, input, hint]));
+    return { name, input, hint, previous };
+  });
+  const checked = el('input', {
+    type: 'date',
+    min: earliest,
+    max: today,
+    value: today,
+    required: '',
+  });
+  fields.append(
+    el('label', {}, [
+      'Counts checked (UTC)',
+      checked,
+      el('span', { class: 'small baseline', text: 'From ' + earliest }),
+    ]),
+  );
+  const confirm = el('input', { type: 'checkbox', required: '' });
+  const message = el('p', { class: 'small', role: 'status' });
+  const save = el('button', {
+    type: 'submit',
+    class: 'button secondary',
+    text: 'Download count update',
+  });
+  const command = el('code');
+  const next = el('div', {}, [
+    el('p', {
+      class: 'small',
+      text: 'Move the downloaded file to .riscontro/ and preview it. Adjust the database path if needed.',
+    }),
+    command,
+    el('p', {
+      class: 'small',
+      text: 'Check the preview against your current data. Add --apply to save this one update.',
+    }),
+  ]);
+  const form = el(
+    'form',
+    { class: 'post-draft', autocomplete: 'off', 'aria-label': 'Check saved post counts' },
+    [
+      el('p', {
+        class: 'small',
+        text: 'Open the original post and enter fresh counts. Include every previously saved count, even zero.',
+      }),
+      fields,
+      el('label', { class: 'post-confirm' }, [
+        confirm,
+        'I checked that this post is still public.',
+      ]),
+      save,
+      message,
+      next,
+    ],
+  );
+  function read() {
+    next.hidden = true;
+    const values = {};
+    let valid = true;
+    for (const { name, input, previous, hint } of entries) {
+      const current = Number(input.value);
+      input.setCustomValidity(
+        Number.isSafeInteger(current) ? '' : 'Enter a whole number within range.',
+      );
+      hint.textContent = previous === undefined ? 'No earlier count' : 'Saved ' + previous;
+      if (!input.validity.valid) valid = false;
+      if (!input.value || !input.validity.valid) continue;
+      values[name.toLowerCase()] = current;
+      if (previous !== undefined) {
+        const delta = current - previous;
+        hint.textContent += ' · ' + (delta === 0 ? 'Unchanged' : (delta > 0 ? '+' : '') + delta);
+      }
+    }
+    message.textContent = !valid
+      ? 'Enter all previous counters as whole numbers.'
+      : !Object.keys(values).length
+        ? 'Enter at least one count.'
+        : !checked.validity.valid
+          ? 'Choose a check date from ' + earliest + ' through ' + today + '.'
+          : '';
+    save.disabled = Boolean(message.textContent) || !confirm.checked;
+    return values;
+  }
+  form.addEventListener('input', read);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const values = read();
+    if (save.disabled) return;
+    const row = {
+      visibility: 'PUBLIC',
+      url: post.url,
+      date: post.date,
+      kind: post.promotion ? 'promotion' : 'mention',
+      ...values,
+    };
+    const file = 'post-' + post.id.slice(-12) + '-' + checked.value + '.json';
+    download(new Blob([JSON.stringify([row], null, 2) + '\n'], { type: 'application/json' }), file);
+    command.textContent =
+      'node dist/cli.js mentions ' +
+      post.projectId +
+      ' --resource ' +
+      post.resourceId +
+      ' --source reviewed --input .riscontro/' +
+      file +
+      ' --observed-on ' +
+      checked.value +
+      ' --only ' +
+      post.id;
+    next.hidden = false;
+    message.textContent = 'Prepared ' + file + '.';
+  });
+  read();
   return form;
 }

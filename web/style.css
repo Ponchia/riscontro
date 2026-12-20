@@ -1753,6 +1753,15 @@ code {
 .post-draft [hidden] {
   display: none;
 }
+.discussion-row > .post-draft {
+  flex-basis: 100%;
+  min-width: 0;
+  padding-top: 0.5rem;
+}
+.post-draft .baseline {
+  font-weight: 400;
+  min-height: 1.2em;
+}
 .post-source {
   display: block;
   color: var(--accent);

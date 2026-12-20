@@ -74,7 +74,7 @@ a post, author, person or conversion.
 
 Riscontro reads the existing project breakdowns. No new searches run.
 It recognizes selected exact hostnames for LinkedIn, Bluesky, Hacker
-News, DEV, Stack Overflow, mastodon.social, Reddit and X. It skips
+News, DEV, Stack Overflow, mastodon.social, Reddit, X and YouTube. It skips
 unrecognized referrers and ambiguous duplicate rows.
 
 - GitHub uses the latest returned top-ten list per repository. Choose at
@@ -172,6 +172,20 @@ type across files. The same post may have a share ID and a different
 activity ID. Riscontro cannot join them reliably.
 
 ### Update comment and reaction counts
+
+For a single reviewed post, go to **Discussions** and use **Open original**.
+Choose **Check counts** on the same row. This action appears on manually
+tracked links once a new reading is possible. It is unavailable in demos
+and for API results. Enter each previously recorded count again, including
+zero. The form shows the saved value and the net change. A new counter
+has no previous value to compare.
+
+Confirm public visibility and download the update. Place it in
+`.riscontro/` and preview with the command shown. Verify the project and
+changes before adding `--apply`. The command selects only that discussion.
+If the database has changed, rely on the fresh CLI preview.
+
+### Check a batch
 
 Open the public post again, check its visibility and record the counts
 you can see. Keep its original publication date, link type, resource and
