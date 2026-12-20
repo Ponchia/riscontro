@@ -18,6 +18,7 @@ import { sync, doctor, probe, MAX_PROBE_DAYS } from './sync.js';
 import { collectReconciliation } from './reconcile.js';
 import { projectReport, portfolio, markdownReport } from './report.js';
 import { channelReview, formatChannels } from './channels.js';
+import { mentions, formatMentions } from './mentions.js';
 import { demoReleaseDate, seedDemo, type DemoScenario } from './demo.js';
 import { McpReadError, releaseReview } from './mcp/domain.js';
 import { startServer } from './server.js';
@@ -58,6 +59,11 @@ riscontro init --project ID             Add any combination of the following sou
   --gsc PROPERTY [--google-ai] --bing URL --bing-timezone ZONE [--bing-crawl]
 riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
                                          Review sources and compare completed periods
+riscontro mentions PROJECT [--json]      List tracked public discussions in local SQLite
+riscontro mentions PROJECT --resource ID --source bluesky|hacker-news
+  [--tag TAG | --account DID] (--input FILE | --fetch) [--only ID] [--apply] [--json]
+                                         Preview public post matches or save them to the timeline
+riscontro mentions PROJECT --forget ID [--apply]  Preview or remove one tracked post
 riscontro validate                       Validate project mappings and credential references
 riscontro coverage --input FILE         Offline GitHub/npm and website-source coverage; no DB or API access
 riscontro coverage-report --input FILE  Read intended coverage, publications and source lag from existing storage
@@ -178,6 +184,12 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       json: { type: 'boolean' },
       provider: { type: 'string' },
       resource: { type: 'string' },
+      source: { type: 'string' },
+      account: { type: 'string' },
+      tag: { type: 'string' },
+      fetch: { type: 'boolean' },
+      forget: { type: 'string' },
+      only: { type: 'string' },
       group: { type: 'string' },
       from: { type: 'string' },
       to: { type: 'string' },
@@ -626,6 +638,17 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           : '.pulse/demo.db'
         : '.pulse/pulse.db'),
   );
+  if (command === 'mentions') {
+    const result = await mentions(
+      dbPath,
+      positionals[1]!,
+      v,
+      now,
+      v.config ? await configFrom(configPath) : undefined,
+    );
+    console.log(v.json ? JSON.stringify(result, null, 2) : formatMentions(result));
+    return 0;
+  }
   // Read bounded bytes and parse before creating a restore destination. An invalid
   // private JSON file must not create a database or echo its contents.
   const archive = command === 'import' ? await privateJson(v.input, 100 * 1024 * 1024) : undefined;

@@ -1569,3 +1569,73 @@ code {
 .saved-review-detail > .button {
   margin-top: 0.75rem;
 }
+
+.discussion-panel {
+  background: var(--paper);
+  border-left: 4px solid var(--accent);
+}
+.discussion-panel .badge {
+  color: var(--accent);
+  background: var(--wash);
+}
+.discussion-panel .release-controls {
+  margin-bottom: 1rem;
+}
+.discussion-row strong {
+  font-size: 15px;
+}
+.discussion-counts,
+.discussion-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+.discussion-counts span {
+  background: #f1f5f4;
+  border-radius: 6px;
+  padding: 0.2rem 0.55rem;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.discussion-check {
+  padding: 0.85rem 1rem;
+  background: var(--wash);
+  color: var(--accent);
+  border-radius: 8px;
+  align-items: baseline;
+}
+.discussion-check span {
+  flex: 1 1 270px;
+}
+.discussion-panel h4 {
+  margin: 1rem 0 0;
+}
+.discussion-row,
+.discussion-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.discussion-row {
+  border-top: 1px solid var(--line);
+  padding: 0.8rem 0;
+  justify-content: space-between;
+}
+.discussion-row > div:first-child {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+.discussion-actions a {
+  color: var(--accent);
+  font-weight: 600;
+  padding: 0.75rem 0;
+}
+.discussion-panel [hidden] {
+  display: none;
+}
+.discussion-panel [tabindex='-1']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}

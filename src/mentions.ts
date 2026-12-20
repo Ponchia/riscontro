@@ -1,0 +1,259 @@
+import { createHash } from 'node:crypto';
+import type { Config, Project } from './config.js';
+import { discussionPosts, discussionSearch } from './collectors/discussions.js';
+import { PulseError, invariant } from './errors.js';
+import { HttpClient, type Fetcher } from './http.js';
+import type { Annotation } from './model.js';
+import { privateJson } from './private-input.js';
+import { SqliteDriver } from './storage/sqlite.js';
+import { Store } from './storage/store.js';
+import { dateInZone } from './time.js';
+
+interface Options {
+  source?: string;
+  tag?: string;
+  account?: string;
+  resource?: string;
+  input?: string;
+  fetch?: boolean;
+  apply?: boolean;
+  forget?: string;
+  only?: string;
+}
+const bytes = 2 * 1024 * 1024;
+const maximum = 500;
+const guidance =
+  'Partial discovery only. Check the original discussion. Changes around a post do not establish cause.';
+function belongs(project: Project, resource: string, date: string) {
+  return project.resources.some(
+    (b) =>
+      b.resource === resource &&
+      (!b.effectiveFrom || b.effectiveFrom <= date) &&
+      (!b.effectiveTo || b.effectiveTo >= date),
+  );
+}
+async function discover(
+  config: Config,
+  project: Project,
+  options: Options,
+  now: Date,
+  fetcher?: Fetcher,
+) {
+  const resource = config.resources.find((r) => r.id === options.resource);
+  if (!resource || !project.resources.some((b) => b.resource === resource.id))
+    throw new PulseError('CONFIG', 'Choose a resource mapped to this project.');
+  if (
+    !options.account &&
+    !options.tag &&
+    project.resources.some((b) => b.resource === resource.id && b.scope)
+  )
+    throw new PulseError('CONFIG', 'Select an unscoped resource to match public links.');
+  const search = discussionSearch(resource, options);
+  if (options.fetch && (!resource.enabled || config.demo))
+    throw new PulseError('CONFIG', 'Live search requires an enabled resource outside the demo.');
+  const http = new HttpClient(
+    fetcher,
+    config.settings.requestTimeoutMs,
+    undefined,
+    bytes,
+    1,
+    false,
+  );
+  const data = options.fetch
+    ? await http.json(search.url)
+    : await privateJson(options.input, bytes);
+  const result = discussionPosts(data, search, now, config.settings.maxRows);
+  const posts: Annotation[] = [];
+  for (const post of result.posts) {
+    if (!belongs(project, resource.id, post.date)) continue;
+    const fingerprint = createHash('sha256').update(post.url).digest('hex');
+    const title = [
+      post.label,
+      search.target,
+      ...post.counts,
+      options.fetch ? 'Checked ' + dateInZone(now) : 'Saved file',
+    ].join(' · ');
+    invariant(title.length <= 160, 'Discussion summary exceeds its storage limit.');
+    posts.push({
+      id: 'mention:' + project.id + ':' + fingerprint,
+      resourceId: resource.id,
+      date: post.date,
+      kind: 'note',
+      title,
+      url: post.url,
+    });
+  }
+  return { scanned: result.scanned, requests: http.requests, posts };
+}
+
+/** Uses the existing private timeline. The project prefix prevents a
+ * discussion on a shared resource from appearing on a different project. */
+export async function mentions(
+  path: string,
+  projectId: string,
+  options: Options,
+  now: Date,
+  expected?: Config,
+  fetcher?: Fetcher,
+) {
+  const searching = !!(
+    options.source ||
+    options.resource ||
+    options.tag ||
+    options.account ||
+    options.input ||
+    options.fetch
+  );
+  if (options.forget && searching)
+    throw new PulseError('CONFIG', 'Forget a single discussion separately from search.');
+  if (!searching && !options.forget && options.apply)
+    throw new PulseError('CONFIG', 'Select a search or --forget before applying.');
+  if (searching && !!options.input === !!options.fetch)
+    throw new PulseError(
+      'CONFIG',
+      'Choose a saved response with --input or explicitly allow a public search with --fetch.',
+    );
+  const prefix = 'mention:' + projectId + ':';
+  if (
+    options.only &&
+    (!searching ||
+      !options.only.startsWith(prefix) ||
+      !/^[a-f0-9]{64}$/.test(options.only.slice(prefix.length)))
+  )
+    throw new PulseError('CONFIG', 'Use --only with a search and an ID from its preview.');
+  if (
+    options.forget &&
+    (!options.forget.startsWith(prefix) ||
+      !/^[a-f0-9]{64}$/.test(options.forget.slice(prefix.length)))
+  )
+    throw new PulseError('CONFIG', 'Choose a discussion ID from this project.');
+  // Require an existing installation even when applying. Do not initialize
+  // or migrate a database in order to discover a public post.
+  const read = new SqliteDriver(path, { readOnly: true });
+  let config: Config;
+  try {
+    const store = new Store(read);
+    const registered = await store.getConfig();
+    if (!registered || (await store.getSetting('schema_version')) !== '1')
+      throw new PulseError('CONFIG', 'Use a registered SQLite installation.');
+    if (expected && JSON.stringify(registered) !== JSON.stringify(expected))
+      throw new PulseError('CONFLICT', 'Configuration differs from the installation.');
+    config = registered;
+  } finally {
+    read.close();
+  }
+  const project = config.projects.find((p) => p.id === projectId);
+  if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
+  const discovery = searching
+    ? await discover(config, project, options, now, fetcher)
+    : { posts: [], requests: 0, scanned: 0 };
+  const driver = new SqliteDriver(path, { readOnly: !options.apply });
+  const db = driver.database;
+  try {
+    db.exec(options.apply ? 'BEGIN IMMEDIATE' : 'BEGIN');
+    if (JSON.stringify(await new Store(driver).getConfig()) !== JSON.stringify(config))
+      throw new PulseError(
+        'CONFLICT',
+        'Configuration changed during discovery. Preview the search again.',
+      );
+    const rows = db
+      .prepare(
+        "SELECT id,resource_id,date,title,url FROM annotations WHERE kind='note' AND id GLOB ? ORDER BY date DESC,id LIMIT ?",
+      )
+      .all(prefix + '*', maximum + 1);
+    const previous = new Map(
+      rows.map((row) => [
+        String(row.id),
+        {
+          id: String(row.id),
+          resourceId: String(row.resource_id),
+          date: String(row.date),
+          title: String(row.title),
+          url: String(row.url),
+        },
+      ]),
+    );
+    if (previous.size > maximum)
+      throw new PulseError('ROW_LIMIT', 'This project exceeds the discussion limit.');
+    const mode = options.apply ? 'apply' : searching || options.forget ? 'preview' : 'list';
+    const base = {
+      projectId,
+      mode,
+      requests: discovery.requests,
+      scanned: discovery.scanned,
+      guidance,
+    };
+    if (options.forget) {
+      const old = previous.get(options.forget);
+      if (!old) throw new PulseError('NOT_FOUND', 'Discussion was not found.');
+      if (options.apply)
+        db.prepare("DELETE FROM annotations WHERE id=? AND kind='note'").run(old.id);
+      db.exec('COMMIT');
+      return { ...base, posts: [{ ...old, action: 'remove' }] };
+    }
+    if (!searching) {
+      const posts = [...previous.values()]
+        .filter((p) => belongs(project, p.resourceId, p.date))
+        .map((p) => ({ ...p, action: 'tracked' }));
+      return { ...base, posts };
+    }
+    const selected = options.only
+      ? discovery.posts.filter((post) => post.id === options.only)
+      : discovery.posts;
+    if (options.only && !selected.length)
+      throw new PulseError(
+        'NOT_FOUND',
+        'The selected discussion is absent from these results. Preview again.',
+      );
+    const posts = selected.map((post) => {
+      const old = previous.get(post.id);
+      if (old && (old.date !== post.date || old.url !== post.url))
+        throw new PulseError(
+          'CONFLICT',
+          'A known post has a different date or link. Check its source.',
+        );
+      if (old && (!options.fetch || old.resourceId !== post.resourceId || old.title === post.title))
+        return { ...old, action: 'unchanged' };
+      return { ...post, action: old ? 'refresh' : 'add' };
+    });
+    if (previous.size + posts.filter((p) => p.action === 'add').length > maximum)
+      throw new PulseError(
+        'ROW_LIMIT',
+        'Keep up to 500 public discussions per project. Review older entries first.',
+      );
+    if (options.apply && posts.length) {
+      const insert = db.prepare(
+        "INSERT INTO annotations(id,resource_id,date,title,url,kind) VALUES(?,?,?,?,?,'note') ON CONFLICT(id) DO UPDATE SET title=excluded.title WHERE annotations.kind='note' AND annotations.url=excluded.url AND annotations.resource_id=excluded.resource_id AND annotations.date=excluded.date",
+      );
+      for (const post of posts)
+        if (post.action !== 'unchanged') {
+          if (insert.run(post.id, post.resourceId, post.date, post.title, post.url!).changes !== 1)
+            throw new PulseError('CONFLICT', 'The discussion key is already in use.');
+        }
+    }
+    db.exec('COMMIT');
+    return { ...base, posts };
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK');
+    driver.close();
+  }
+}
+
+export function formatMentions(result: Awaited<ReturnType<typeof mentions>>) {
+  return [
+    result.projectId +
+      ' · ' +
+      result.mode +
+      ' · Discussions ' +
+      result.posts.length +
+      ' · Provider requests ' +
+      result.requests,
+    ...result.posts.map((post) =>
+      [post.date + ' UTC · ' + post.action + ' · ' + post.title, post.url, post.id].join('\n'),
+    ),
+    result.guidance,
+    ...(result.mode === 'preview'
+      ? ['Preview only. Review each match before adding --apply.']
+      : []),
+  ].join('\n');
+}

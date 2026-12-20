@@ -202,6 +202,12 @@ export function markdownBrief(brief: Brief): string {
           '',
           '## Recorded context',
           ...brief.annotations.slice(0, 20).map((a) => `- ${a.date}: ${prose(a.title)}`),
+          ...(brief.annotations.some((a) => a.id.startsWith('mention:'))
+            ? [
+                '',
+                'Discussion coverage is partial. Compare activity around a post in the project dashboard and check for nearby releases.',
+              ]
+            : []),
         ]
       : []),
     ...(brief.warnings.length

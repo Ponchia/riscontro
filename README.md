@@ -108,6 +108,10 @@ Already have daily counts? The [source checkout](docs/history-and-capacity.md#mo
 can prepare a private spreadsheet template and preview missing or conflicting
 dates for GitHub, npm, PyPI Stats, Plausible, Umami and Matomo.
 
+The source build also lets you [track public discussions](docs/discussions.md)
+on Bluesky and Hacker News. Compare project activity before and after a post
+and check whether a release happened around the same time.
+
 ## Run the complete demo
 
 To install from a verified archive, download the archive and checksum from the

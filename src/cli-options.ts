@@ -100,6 +100,23 @@ const contracts: Readonly<Record<string, Contract>> = {
     minimum: 1,
     maximum: 1,
   },
+  mentions: {
+    options: [
+      ...installation,
+      'resource',
+      'input',
+      'source',
+      'tag',
+      'account',
+      'fetch',
+      'apply',
+      'forget',
+      'only',
+      'json',
+    ],
+    minimum: 1,
+    maximum: 1,
+  },
   'release-review': {
     options: [...installation, 'demo', 'date', 'days', 'metric', 'resource', 'json'],
     minimum: 0,
@@ -293,6 +310,7 @@ export function validateCliInput(
       'review-history',
       'release-review',
       'channels',
+      'mentions',
     ].includes(command) &&
     args.some((id) => !/^[a-z][a-z0-9_-]{0,63}$/.test(id))
   )

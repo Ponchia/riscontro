@@ -358,5 +358,14 @@ export async function seedDemo(
   };
   const existing = await store.annotations(['ui-repo'], { from, to });
   if (!existing.some((x) => x.id === release.id)) await store.addAnnotation(release);
+  const discussionId = 'mention:bronto-ui:' + '0'.repeat(64);
+  if (!existing.some((x) => x.id === discussionId))
+    await store.addAnnotation({
+      id: discussionId,
+      resourceId: 'ui-repo',
+      date: addDays(release.date, 3),
+      title: 'Bluesky · #brontoui · Replies 6 · Likes 28 · Reposts 4 · Synthetic',
+      kind: 'note',
+    });
   return config;
 }
