@@ -176,6 +176,25 @@ that resource can refresh the summary. Saved files only fill new matches.
 An absent post stays recorded until removed. The current record is a
 snapshot, not an engagement time series.
 
+### See what changed since the last check
+
+Repeat a live search to compare each match with the snapshot already
+stored for this project. A preview keeps the old baseline. Applying the
+refresh replaces it. For example, `Replies 2 → 5 (+3)` means the visible
+count grew by three. Replies may have been added and removed in between.
+Only counters present in both snapshots can change. A missing counter,
+a different match label or a newer check date alone gives no change.
+
+The private JSON result includes `change` on affected posts. It gives the
+previous check date or `Saved file`, the counters that moved and any
+question status transition. A saved file may be undated. A closed or
+restricted question has no comparable answer count. An answer can still
+leave the problem unresolved. Review the thread before acting.
+
+Changes are available in the command result for that run. Save the output
+privately if you need to refer back to it. The dashboard continues to show
+the latest saved counts.
+
 Open the private project report for dates containing the post. **Open
 original** leaves the dashboard for the public site. It sends no dashboard
 referrer. The dashboard never loads the original automatically. Private
@@ -257,6 +276,23 @@ node dist/cli.js mentions sample
   for a new entry. Existing posts retain their original resource. Changes
   to a catalog during collection stop publication under the old mapping.
 
+### Read a watchlist update
+
+Each successful preview or apply row includes an `activity` summary.
+Start with `moreResponses` to decide which project to open. The numbers
+count matching posts in that project. They overlap.
+
+- `changed` counts previously tracked posts whose comparable counters
+  or question status changed, including decreases.
+- `moreResponses` counts posts with a higher reply, comment or answer count.
+- `firstAnswers` counts previously unanswered questions that now have
+  at least one answer. These also count toward `moreResponses`.
+
+New matches are reported separately in `adds`. A refresh can update the
+check date without any activity. To inspect individual differences, preview
+the relevant single search before applying the batch. Each live search
+spends a new request and remains subject to provider waits.
+
 ### Find discussions in the portfolio
 
 Choose **Public discussions** on a project card or in the expanded owner
@@ -277,7 +313,8 @@ Neither the dashboard nor digest refreshes the watchlist.
 
 Run `npm run bench:discussions` from the source checkout. The fixture shares
 one synthetic repository across 100 projects with 50 matching stories.
-It checks that one request per pass suffices, replay adds nothing, each
+It checks that one request per pass suffices, replay adds nothing, and a
+third pass detects a higher comment count for all 5,000 entries. Each
 project sees only its own timeline and three portfolio reviews keep original
 links private. The result gives CPU time, peak process memory and database
 size. This is a shared-source workload in one installation. Unique searches,

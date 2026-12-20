@@ -46,7 +46,7 @@ try {
         _tags: ['story'],
         url: 'https://github.com/example/lib',
         created_at: '2026-03-03T02:00:00Z',
-        num_comments: i,
+        num_comments: calls >= 3 ? i + 1 : i,
       })),
     });
   };
@@ -59,7 +59,7 @@ try {
     await fn();
     return Math.round(cpu() - a);
   };
-  async function watch(published) {
+  async function watch(published, changed = 0) {
     const result = await watchMentions(
       db,
       policy,
@@ -73,11 +73,13 @@ try {
     for (const o of result.outcomes) {
       assert.equal(o.status, 'applied');
       assert.equal(o.published, published);
+      assert.deepEqual(o.activity, { changed, moreResponses: changed, firstAnswers: 0 });
     }
   }
   const initial = await measure(() => watch(50)),
-    replay = await measure(() => watch(0));
-  assert.equal(calls, 2);
+    replay = await measure(() => watch(0)),
+    refresh = await measure(() => watch(50, 50));
+  assert.equal(calls, 3);
   const reader = new Store(new SqliteDriver(db, { readOnly: true }));
   const reviews = await measure(async () => {
     for (let i = 0; i < 3; i++) {
@@ -103,9 +105,10 @@ try {
       {
         projects: 100,
         postsPerProject: 50,
-        requestsAcrossTwoPasses: calls,
+        requestsAcrossThreePasses: calls,
         initialCpuMs: initial,
         replayCpuMs: replay,
+        refreshCpuMs: refresh,
         threeReviewsCpuMs: reviews,
         bytes: statSync(db).size,
         peakKiB: process.resourceUsage().maxRSS,
