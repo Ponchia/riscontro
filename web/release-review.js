@@ -334,11 +334,54 @@ function nextCheck(review) {
   return 'Read the replies for concrete issues or requests. A useful discussion can leave little trace in traffic counts.';
 }
 
-export function discussionPanel(report, helpers, saved) {
+export function discussionRow(post, demo, el, button, project) {
+  const actions = el('div', { class: 'discussion-actions' });
+  if (!demo && publicThread(post.url))
+    actions.append(
+      el('a', {
+        href: post.url,
+        rel: 'noopener noreferrer',
+        target: '_blank',
+        referrerpolicy: 'no-referrer',
+        text: post.needsAnswer ? 'Check question ↗' : 'Open original ↗',
+      }),
+    );
+
+  if (button) actions.append(button);
+  const [network, match, ...details] = post.title.split(' · ');
+  const source = details.pop();
+  return el('article', { class: 'discussion-row' }, [
+    el('div', {}, [
+      ...(project ? [el('div', { class: 'inbox-project', text: project })] : []),
+      el('strong', { text: [network, match].filter(Boolean).join(' · ') }),
+      el('div', {
+        class: 'release-meta',
+        text: [post.date + ' UTC', post.resourceId, source].filter(Boolean).join(' · '),
+      }),
+      el(
+        'div',
+        { class: 'discussion-counts' },
+        details.map((text) =>
+          el('span', {
+            text,
+            class: post.needsAnswer && text === 'No answers' ? 'needs-answer' : '',
+          }),
+        ),
+      ),
+    ]),
+    actions,
+  ]);
+}
+
+export function discussionPanel(report, helpers, saved, selected) {
   const posts = report.annotations.filter(
     (a) => a.kind === 'note' && String(a.id).startsWith('mention:' + report.project.id + ':'),
   );
   if (!posts.length) return null;
+  if (selected) {
+    const i = posts.findIndex((p) => p.id === selected);
+    if (i > 0) posts.unshift(...posts.splice(i, 1));
+  }
   const { el, api } = helpers;
   const panel = el('section', {
     class: 'release-panel discussion-panel',
@@ -438,46 +481,13 @@ export function discussionPanel(report, helpers, saved) {
   function show() {
     const next = visible.slice(shown, shown + 5);
     for (const post of next) {
-      const actions = el('div', { class: 'discussion-actions' });
-      if (!report.demo && publicThread(post.url))
-        actions.append(
-          el('a', {
-            href: post.url,
-            rel: 'noopener noreferrer',
-            target: '_blank',
-            referrerpolicy: 'no-referrer',
-            text: post.needsAnswer ? 'Check question ↗' : 'Open original ↗',
-          }),
-        );
-      if (!saved) {
-        const button = el('button', { class: 'button secondary', text: 'Compare activity' });
-        button.addEventListener('click', () => compare(post));
-        actions.append(button);
-      }
-      const [network, match, ...details] = post.title.split(' · ');
-      const source = details.pop();
-      list.append(
-        el('article', { class: 'discussion-row' }, [
-          el('div', {}, [
-            el('strong', { text: [network, match].filter(Boolean).join(' · ') }),
-            el('div', {
-              class: 'release-meta',
-              text: [post.date + ' UTC', post.resourceId, source].filter(Boolean).join(' · '),
-            }),
-            el(
-              'div',
-              { class: 'discussion-counts' },
-              details.map((text) =>
-                el('span', {
-                  text,
-                  class: post.needsAnswer && text === 'No answers' ? 'needs-answer' : '',
-                }),
-              ),
-            ),
-          ]),
-          actions,
-        ]),
-      );
+      const button = saved
+        ? null
+        : el('button', { class: 'button secondary', text: 'Compare activity' });
+      button?.addEventListener('click', () => compare(post));
+      const row = discussionRow(post, report.demo, el, button);
+      if (selected === post.id) row.classList.add('inbox-selected');
+      list.append(row);
     }
     shown += next.length;
     more.hidden = shown >= visible.length;

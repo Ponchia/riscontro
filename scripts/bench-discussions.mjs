@@ -1,6 +1,7 @@
 // One synthetic installation shares a repository across 100 project views.
 // Each view has its own copy of each relevant discussion in its timeline.
 import { watchMentions } from '../dist/mentions-watch.js';
+import { discussionInbox, inboxSelection } from '../dist/storage/discussion-inbox.js';
 import { parseConfig } from '../dist/config.js';
 import { SqliteDriver } from '../dist/storage/sqlite.js';
 import { Store } from '../dist/storage/store.js';
@@ -99,6 +100,28 @@ try {
       );
     }
   });
+  const inboxBytes = [];
+  const inbox = await measure(async () => {
+    const seen = new Set();
+    for (const page of [1, 125, 250]) {
+      const output = await discussionInbox(
+        config,
+        reader.driver,
+        { from: '2026-03-01', to: '2026-03-07' },
+        inboxSelection(new URLSearchParams({ page: String(page) })),
+        now,
+      );
+      assert.equal(output.totals.tracked, 5000);
+      assert.equal(output.totals.projects, 100);
+      assert.equal(output.items.length, 20);
+      for (const item of output.items) {
+        assert.ok(item.id.startsWith('mention:' + item.projectId + ':'));
+        seen.add(item.id);
+      }
+      inboxBytes.push(Buffer.byteLength(JSON.stringify(output)));
+    }
+    assert.equal(seen.size, 60);
+  });
   reader.driver.close();
   console.log(
     JSON.stringify(
@@ -110,6 +133,8 @@ try {
         replayCpuMs: replay,
         refreshCpuMs: refresh,
         threeReviewsCpuMs: reviews,
+        threeInboxPagesCpuMs: inbox,
+        largestInboxPageBytes: Math.max(...inboxBytes),
         bytes: statSync(db).size,
         peakKiB: process.resourceUsage().maxRSS,
       },

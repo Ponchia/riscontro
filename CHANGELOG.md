@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Review discussions across projects in one private inbox. Narrow the
+  list by project, source, unanswered questions or LinkedIn promotions.
+  Jump to a specific post to compare project activity around its date.
+
 - Import public LinkedIn posts from reviewed links or authorized Posts API
   files. Compare activity around a post and see how many tracked LinkedIn
   entries are Page posts or promotions in project briefs.

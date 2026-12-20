@@ -387,6 +387,24 @@ check date without any activity. To inspect individual differences, preview
 the relevant single search before applying the batch. Each live search
 spends a new request and remains subject to provider waits.
 
+### Review the discussion inbox
+
+Select **Discussions** to scan the selected publication dates across all
+projects. Choose a project or source and select **Filter posts**. The four
+counts show all matches, unanswered Stack Overflow questions, marked
+LinkedIn promotions and Page posts, and the remaining matches. Select
+**Hide promotions** to focus on other conversations. The filter cannot
+identify unmarked advertising.
+
+**Review in project** brings that entry to the top of the project discussion
+list and focuses **Compare activity**. Browser Back returns to the inbox
+with the same filters and dates. **Export this page** downloads private JSON
+for up to 20 results. It can include identifying links. Keep it private.
+
+Each entry must belong to a project on its original publication date.
+Seeing the same post on two project timelines does not mean two people
+posted. Refresh reads saved results. Recheck a question before replying.
+
 ### Find discussions in the portfolio
 
 Open a project briefing to see how many tracked posts came from each

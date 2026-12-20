@@ -1706,3 +1706,128 @@ code {
 .discussion-counts .needs-answer {
   background: #fff0cd;
 }
+
+.inbox-filters,
+.inbox-head {
+  display: flex;
+  gap: 0.85rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 1.2rem;
+}
+.inbox-filters label {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  flex: 1 1 152px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.inbox-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.inbox-list {
+  padding: clamp(1rem, 2.4vw, 2rem);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+.inbox-head {
+  justify-content: space-between;
+  align-items: center;
+}
+.inbox-head h2 {
+  margin: 0;
+}
+.inbox-project {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 0.3rem;
+}
+.inbox-list .discussion-row {
+  padding-block: 1.1rem;
+}
+.inbox-list .report-actions {
+  margin: 1rem 0 0;
+}
+.inbox-selected {
+  background: var(--wash);
+  padding-inline: 0.75rem;
+  border-radius: 8px;
+}
+@media (max-width: 520px) {
+  .inbox-filters {
+    gap: 0.65rem;
+  }
+  .inbox-filters label {
+    flex-basis: 40%;
+  }
+  .inbox-filters .button {
+    flex: 1;
+  }
+  .inbox-list .discussion-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+.inbox-choices {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.inbox-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 0.65rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 0.55rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.inbox-choices button:hover {
+  border-color: var(--accent);
+}
+.inbox-choices button span {
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  min-width: 1.55rem;
+  padding: 0.15rem 0.32rem;
+  background: var(--wash);
+  color: var(--accent);
+}
+.inbox-choices button[aria-pressed='true'] {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+@media (max-width: 620px) {
+  .inbox-choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inbox-choices button {
+    padding: 0.45rem 0.5rem;
+    font-size: 12px;
+    gap: 0.3rem;
+  }
+}

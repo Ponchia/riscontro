@@ -1,8 +1,9 @@
-import { releasePanel, discussionPanel } from './release-review.js';
+import { releasePanel, discussionPanel, discussionRow } from './release-review.js';
 
 const content = document.querySelector('#content');
 const state = {
   view: 'portfolio',
+  inbox: new URLSearchParams(),
   project: null,
   savedReview: null,
   // An explicit resource focus belongs to this URL/view, not the saved catalog.
@@ -102,9 +103,11 @@ function syncControls() {
     ? 'Export saved review ↓'
     : state.view === 'health'
       ? 'Export all job statuses ↓'
-      : state.view === 'portfolio' && !state.project
-        ? 'Export latest report ↓'
-        : 'Export report ↓';
+      : state.view === 'discussions'
+        ? 'Export this page ↓'
+        : state.view === 'portfolio' && !state.project
+          ? 'Export latest report ↓'
+          : 'Export report ↓';
   const end = new Date();
   end.setUTCDate(end.getUTCDate() - 1);
   const to = end.toISOString().slice(0, 10);
@@ -455,6 +458,123 @@ function discussionShortcut(project, summary) {
     }
   });
   return button;
+}
+
+function renderInbox(data) {
+  const { selection, totals, projects, items, pageSize, matching } = data;
+  const labels = new Map(projects.map((p) => [p.id, p.label]));
+  const navigate = (params) => {
+    state.inbox = params;
+    $('from').value = data.window.from;
+    $('to').value = data.window.to;
+    void load({ push: true });
+  };
+  const controls = el('form', { class: 'inbox-filters', 'aria-label': 'Discussion filters' });
+  const addMenu = (name, label, options) => {
+    const menu = el(
+      'select',
+      { name },
+      options.map(([value, text]) => el('option', { value, text })),
+    );
+    menu.value = selection[name] ?? '';
+    controls.append(el('label', {}, [label, menu]));
+  };
+  addMenu('project', 'Project', [['', 'All projects'], ...labels]);
+  addMenu('source', 'Source', [['', 'All sources'], ...Object.entries(data.sources)]);
+  const clear = el('button', { class: 'button quiet', type: 'button', text: 'Clear filters' });
+  clear.addEventListener('click', () => navigate(new URLSearchParams()));
+  controls.append(
+    el('button', { type: 'submit', class: 'button secondary', text: 'Filter posts' }),
+    clear,
+  );
+  controls.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const params = new URLSearchParams();
+    for (const [name, value] of new FormData(controls)) if (value) params.set(name, value);
+    if (selection.filter) params.set('filter', selection.filter);
+    navigate(params);
+  });
+  const tabs = el('div', { class: 'inbox-choices', role: 'group', 'aria-label': 'Show posts' });
+  for (const [value, title, count] of [
+    [null, 'All posts', totals.tracked],
+    ['unanswered', 'Unanswered', totals.unanswered],
+    ['promotions', 'Promotions', totals.promotions],
+    ['exclude-promotions', 'Hide promotions', totals.tracked - totals.promotions],
+  ]) {
+    const tab = el(
+      'button',
+      { type: 'button', 'aria-pressed': String(value === selection.filter) },
+      [title, el('span', { text: count })],
+    );
+    tab.addEventListener('click', () => {
+      const params = new URLSearchParams(state.inbox);
+      params.delete('page');
+      if (value) params.set('filter', value);
+      else params.delete('filter');
+      navigate(params);
+    });
+    tabs.append(tab);
+  }
+  content.append(controls, tabs);
+  const start = (selection.page - 1) * pageSize;
+  const panel = el('section', { class: 'inbox-list', 'aria-label': 'Matching posts' });
+  const range = items.length
+    ? start + 1 + '–' + (start + items.length) + ' of ' + matching
+    : 'No posts on this page';
+  panel.append(
+    el('div', { class: 'inbox-head' }, [
+      el('h2', { text: 'Latest discussions' }),
+      el('span', { class: 'small', text: range }),
+    ]),
+  );
+  if (!items.length)
+    panel.append(
+      empty(
+        matching
+          ? 'The list changed. Return to the first page.'
+          : 'No tracked matches. Check the dates and filters or import a discussion. Coverage is partial.',
+      ),
+    );
+  for (const item of items) {
+    const review = el('button', { class: 'button secondary', text: 'Review in project' });
+    review.addEventListener('click', async () => {
+      $('from').value = data.window.from;
+      $('to').value = data.window.to;
+      const request = selectProject(item.projectId, 'portfolio', item.id);
+      const generation = state.loading;
+      await request;
+      if (state.loading !== generation || !state.data) return;
+      const selected = content.querySelector('.inbox-selected');
+      if (!selected) {
+        message('This discussion is no longer in the report. Return to Discussions and refresh.');
+        return;
+      }
+      selected.querySelector('button').focus({ preventScroll: true });
+      selected.scrollIntoView({ block: 'center' });
+    });
+    panel.append(discussionRow(item, data.demo, el, review, labels.get(item.projectId)));
+  }
+  const paging = el('div', { class: 'report-actions' });
+  const move = (label, page) => {
+    const button = el('button', { class: 'button secondary', type: 'button', text: label });
+    button.addEventListener('click', () => {
+      const params = new URLSearchParams(state.inbox);
+      params.set('page', String(page));
+      navigate(params);
+    });
+    paging.append(button);
+  };
+  if (selection.page > 1)
+    move(items.length ? 'Newer posts' : 'First page', items.length ? selection.page - 1 : 1);
+  if (start + items.length < matching) move('Older posts', selection.page + 1);
+  if (paging.childElementCount) panel.append(paging);
+  content.append(
+    panel,
+    el('p', {
+      class: 'small muted',
+      text: 'Unanswered questions reflect the last Stack Overflow check. Promotions include marked LinkedIn promotions and Page posts. Dates use UTC publication days. A post counts once per tracked project. Refresh reads saved results only.',
+    }),
+  );
 }
 
 function renderPortfolio(data) {
@@ -1324,7 +1444,7 @@ function reviewHistoryPanel(projectId) {
   return panel;
 }
 
-function renderProject(report, { saved = false } = {}) {
+function renderProject(report, { saved = false, focusPost } = {}) {
   if (!saved) {
     const back = el('button', { class: 'button quiet back-button', text: '← All projects' });
     back.addEventListener('click', () => selectView('portfolio'));
@@ -1351,7 +1471,7 @@ function renderProject(report, { saved = false } = {}) {
     content.append(el('div', { class: 'report-actions' }, [back, readBriefing, csv, briefing]));
     content.append(releasePanel(report, { el, api, download }));
   }
-  const discussions = discussionPanel(report, { el, api, download }, saved);
+  const discussions = discussionPanel(report, { el, api, download }, saved, focusPost);
   if (discussions) content.append(discussions);
   if (report.evidence) {
     content.append(
@@ -1848,6 +1968,8 @@ function saveView(push = false) {
     params.set('to', $('to').value);
   }
   if (state.project) params.set('project', state.project);
+  if (state.view === 'discussions')
+    for (const [key, value] of state.inbox) params.append(key, value);
   if (
     (state.focusResource && ['plan', 'health'].includes(state.view)) ||
     (state.view === 'portfolio' && state.project && state.focusResource)
@@ -1865,6 +1987,7 @@ function restoreView(params) {
   const view = params.get('view');
   state.view = [
     'portfolio',
+    'discussions',
     'review',
     'saved-review',
     'brief',
@@ -1874,6 +1997,10 @@ function restoreView(params) {
   ].includes(view)
     ? view
     : 'portfolio';
+  state.inbox = new URLSearchParams();
+  if (state.view === 'discussions')
+    for (const [key, value] of params)
+      if (['source', 'project', 'filter', 'page'].includes(key)) state.inbox.append(key, value);
   state.project =
     ['portfolio', 'saved-review', 'brief'].includes(state.view) &&
     /^[a-z][a-z0-9_-]{0,63}$/.test(params.get('project') ?? '')
@@ -1898,7 +2025,7 @@ function restoreView(params) {
   for (const id of ['from', 'to'])
     if (/^\d{4}-\d{2}-\d{2}$/.test(params.get(id) ?? '')) $(id).value = params.get(id);
 }
-async function load({ push = false } = {}) {
+async function load({ push = false, focusPost } = {}) {
   portfolioExport?.abort();
   portfolioExport = undefined;
   const generation = ++state.loading;
@@ -1935,28 +2062,30 @@ async function load({ push = false } = {}) {
               '/reviews/' +
               encodeURIComponent(state.savedReview),
           )
-        : state.view === 'health'
-          ? await api('/health')
-          : state.view === 'review'
-            ? await api('/review?' + query())
-            : state.view === 'brief'
-              ? await api(briefingPath(state.project))
-              : state.view === 'plan'
-                ? await api(
-                    '/plan?' +
-                      query() +
-                      (state.focusResource
-                        ? '&resource=' + encodeURIComponent(state.focusResource)
-                        : '') +
-                      (state.focusGroup ? '&group=' + encodeURIComponent(state.focusGroup) : ''),
-                  )
-                : state.view === 'definitions'
-                  ? await api('/metrics')
-                  : state.project
-                    ? await api(
-                        '/projects/' + encodeURIComponent(state.project) + '/report?' + query(),
-                      )
-                    : await api('/portfolio?' + query() + '&view=cards');
+        : state.view === 'discussions'
+          ? await api('/discussions?' + query() + '&' + state.inbox)
+          : state.view === 'health'
+            ? await api('/health')
+            : state.view === 'review'
+              ? await api('/review?' + query())
+              : state.view === 'brief'
+                ? await api(briefingPath(state.project))
+                : state.view === 'plan'
+                  ? await api(
+                      '/plan?' +
+                        query() +
+                        (state.focusResource
+                          ? '&resource=' + encodeURIComponent(state.focusResource)
+                          : '') +
+                        (state.focusGroup ? '&group=' + encodeURIComponent(state.focusGroup) : ''),
+                    )
+                  : state.view === 'definitions'
+                    ? await api('/metrics')
+                    : state.project
+                      ? await api(
+                          '/projects/' + encodeURIComponent(state.project) + '/report?' + query(),
+                        )
+                      : await api('/portfolio?' + query() + '&view=cards');
     if (generation !== state.loading) return;
     if (state.view === 'saved-review') validateSavedReview(data);
     state.data = data;
@@ -1970,6 +2099,12 @@ async function load({ push = false } = {}) {
       $('page-description').textContent =
         'A conclusion and its evidence at the time it was recorded.';
       $('breadcrumb').textContent = 'SAVED REVIEW / ' + data.projectId.toUpperCase();
+    } else if (state.view === 'discussions') {
+      renderInbox(data);
+      $('page-title').textContent = 'Discussion inbox';
+      $('page-description').textContent =
+        'Find unanswered questions and compare posts with project activity.';
+      $('breadcrumb').textContent = 'PUBLIC DISCUSSIONS';
     } else if (state.view === 'health') {
       renderHealth(data);
       $('page-title').textContent = 'Know what is collecting.';
@@ -2016,7 +2151,7 @@ async function load({ push = false } = {}) {
         'Review date windows and provider limits before collection.';
       $('breadcrumb').textContent = 'COLLECTION PLAN';
     } else if (state.project) {
-      renderProject(data);
+      renderProject(data, { focusPost });
       $('page-title').textContent = data.project.label;
       $('page-description').textContent = data.project.description;
       $('breadcrumb').textContent = 'PROJECT / ' + data.project.id.toUpperCase();
@@ -2092,6 +2227,7 @@ async function load({ push = false } = {}) {
   }
 }
 function selectView(view) {
+  state.inbox = new URLSearchParams();
   state.savedReview = null;
   state.view = view;
   state.project = null;
@@ -2099,13 +2235,13 @@ function selectView(view) {
   state.focusGroup = null;
   void load({ push: true });
 }
-function selectProject(id, view = 'portfolio') {
+function selectProject(id, view = 'portfolio', focusPost) {
   state.savedReview = null;
   state.view = view;
   state.project = id;
   state.focusResource = null;
   state.focusGroup = null;
-  const loaded = load({ push: true });
+  const loaded = load({ push: true, focusPost });
   window.scrollTo({ top: 0, behavior: 'instant' });
   return loaded;
 }
@@ -2115,10 +2251,14 @@ document
 document.querySelectorAll('[data-days]').forEach((b) =>
   b.addEventListener('click', () => {
     period(Number(b.dataset.days));
+    state.inbox.delete('page');
     void load();
   }),
 );
-$('apply').addEventListener('click', () => void load());
+$('apply').addEventListener('click', () => {
+  state.inbox.delete('page');
+  void load();
+});
 $('refresh').addEventListener('click', () => {
   if ($('refresh').getAttribute('aria-disabled') !== 'true') void load();
 });
