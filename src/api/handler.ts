@@ -46,7 +46,7 @@ export interface LazyApiContext extends ApiAccessContext {
 }
 const CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
-function secure(response: Response): Response {
+export function secure(response: Response): Response {
   const headers = new Headers(response.headers);
   headers.set('Cache-Control', 'no-store');
   headers.set('Content-Security-Policy', CSP);

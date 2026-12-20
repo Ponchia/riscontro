@@ -1,0 +1,180 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import * as z from 'zod/mini';
+import { asset } from '../server.js';
+import { handle, secure } from '../api/handler.js';
+import { openInstallation } from '../installation.js';
+import { RiscontroError } from '../errors.js';
+import { type Accounts, type Owner } from './accounts.js';
+import { checkGrant, provision } from './setup.js';
+import { saveCheckin, summary } from './week.js';
+
+const prefs = z.strictObject({ weekly: z.boolean(), alerts: z.boolean(), paused: z.boolean() });
+const csrf = (session: string) =>
+  createHash('sha256')
+    .update('hosted-write:' + session)
+    .digest('hex');
+const cookie = '__Host-riscontro=';
+const header = (session: string) =>
+  cookie +
+  session +
+  '; Path=/; Max-Age=' +
+  (session ? '86400' : '0') +
+  '; HttpOnly; Secure; SameSite=Strict';
+const error = (status: number, message: string) => Response.json({ error: message }, { status });
+const redirect = (where: string, session?: string) =>
+  new Response(null, {
+    status: 303,
+    headers: {
+      Location: where,
+      ...(session === undefined ? {} : { 'Set-Cookie': header(session) }),
+    },
+  });
+async function dashboardAsset(path: string) {
+  const response = await asset(path);
+  if (path !== '/index.html') return response;
+  const html = (await response.text()).replace(
+    '<span id="freshness"',
+    '<a data-hosted href="/account">My workspace</a><span id="freshness"',
+  );
+  return new Response(html, { headers: response.headers });
+}
+export class HostedService {
+  constructor(
+    readonly root: string,
+    readonly users: Accounts,
+    readonly origin: string,
+  ) {}
+  async respond(request: Request, now = new Date()): Promise<Response> {
+    try {
+      return secure(await this.route(request, now));
+    } catch (e) {
+      if (e instanceof RiscontroError && ['CONFIG', 'SCHEMA'].includes(e.code))
+        return secure(
+          error(400, 'Check the source, address and weekly totals. No changes were accepted.'),
+        );
+      return secure(error(503, 'Workspace temporarily unavailable. Please try again later.'));
+    }
+  }
+  private async route(req: Request, now: Date) {
+    const url = new URL(req.url),
+      path = url.pathname,
+      at = now.getTime();
+    if (url.origin !== this.origin) return error(403, 'Unknown origin.');
+    const raw = (req.headers.get('cookie') ?? '')
+      .split(';')
+      .map((c) => c.trim())
+      .filter((c) => c.startsWith(cookie));
+    const session = raw.length === 1 ? raw[0]!.slice(cookie.length) : '';
+    const owner = this.users.owner(session, at);
+    if (req.method === 'POST') {
+      const site = req.headers.get('sec-fetch-site'),
+        origin = req.headers.get('origin');
+      const logout = path === '/logout';
+      if (
+        (site && site !== 'same-origin') ||
+        (origin !== this.origin && !(logout && origin === 'null' && site === 'same-origin')) ||
+        url.search
+      )
+        return error(403, 'Use this workspace to submit changes.');
+      if (logout) {
+        this.users.logout(session);
+        return redirect('/login', '');
+      }
+      if (req.headers.get('content-type') !== 'application/json')
+        return error(415, 'Expected JSON.');
+      const input: unknown = await req.json().catch(() => null);
+      if (path === '/account/code' || path === '/account/verify') {
+        const parsed = z
+          .strictObject({
+            email: z.string().check(z.maxLength(254)),
+            code: z.optional(z.string().check(z.maxLength(64))),
+          })
+          .safeParse(input);
+        if (!parsed.success) return error(400, 'Enter your email and code.');
+        const email = parsed.data.email.trim().toLowerCase();
+        if (path === '/account/code') {
+          // Uniform response. Never put the code in URLs, responses or request logs.
+          await this.users
+            .request(email, at)
+            .catch(() => console.warn('Sign-in mail handoff failed.'));
+          return Response.json({ sent: true });
+        }
+        const token = this.users.verify(email, parsed.data.code ?? '', at);
+        return token
+          ? Response.json({ ok: true }, { headers: { 'Set-Cookie': header(token) } })
+          : error(401, 'That code is invalid or expired. Request a new code.');
+      }
+      if (!owner) return error(401, 'Sign in again.');
+      if (req.headers.get('x-riscontro-session') !== csrf(session))
+        return error(403, 'Workspace changed. Reload this page.');
+      if (path === '/account/setup') await provision(this.root, this.users, owner, input);
+      else if (path === '/account/checkin')
+        await saveCheckin(join(this.root, owner.id), owner, input, now);
+      else if (path === '/account/preferences' && owner.kind) {
+        const p = prefs.safeParse(input);
+        if (!p.success || (owner.source === 'manual' && p.data.alerts))
+          return error(400, 'Choose your email preferences.');
+        this.users.db
+          .prepare(
+            'UPDATE owners SET weekly=?,alerts=?,paused=?,due=CASE WHEN paused=1 AND ?=0 THEN 0 ELSE due END WHERE id=?',
+          )
+          .run(+p.data.weekly, +p.data.alerts, +p.data.paused, +p.data.paused, owner.id);
+      } else return error(404, 'Unknown action.');
+      return Response.json({ saved: true });
+    }
+    if (req.method !== 'GET') return error(405, 'Unsupported method.');
+    if (path === '/health') return Response.json({ ok: true });
+    if (['/hosted.js', '/hosted.css', '/favicon.svg'].includes(path)) return asset(path);
+    if (path === '/login' || path === '/account') return asset('/hosted.html');
+    if (path === '/account/me') {
+      if (!owner) return Response.json({ signedIn: false });
+      return this.profile(owner, now, session);
+    }
+    if (!owner) return path.startsWith('/api/') ? error(401, 'Sign in again.') : redirect('/login');
+    if (!owner.kind || owner.source === 'manual')
+      return path.startsWith('/api/') ? error(404, 'No connected source.') : redirect('/account');
+    if (path.startsWith('/mcp') || path.startsWith('/login')) return error(404, 'Unknown page.');
+    let installation: Awaited<ReturnType<typeof openInstallation>> | undefined;
+    try {
+      return await handle(req, {
+        access: async () => this.users.owner(session, now.getTime())?.id === owner.id,
+        apiToken: '',
+        secrets: {},
+        asset: dashboardAsset,
+        now: () => now,
+        loadData: async () => {
+          installation = await openInstallation(join(this.root, owner.id));
+          checkGrant(installation.config, owner, this.users.invites.get(owner.email));
+          return installation;
+        },
+      });
+    } finally {
+      installation?.store.driver.close?.();
+    }
+  }
+  private async profile(owner: Owner, now: Date, session: string) {
+    const { email, kind, goal, host, source, state, checked, weekly, paused, alerts } = owner;
+    const grant = this.users.invites.get(email);
+    // Keep pause and email controls available even if a source grant is withdrawn.
+    const review = kind
+      ? await summary(join(this.root, owner.id), owner, grant, now).catch(() => null)
+      : undefined;
+    return Response.json({
+      signedIn: true,
+      csrf: csrf(session),
+      email,
+      kind,
+      goal,
+      host,
+      source,
+      state,
+      checked,
+      weekly: !!weekly,
+      paused: !!paused,
+      alerts: !!alerts,
+      availableSite: grant?.host,
+      review,
+    });
+  }
+}

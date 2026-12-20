@@ -1,0 +1,297 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { localMail, startHosted } from '../src/hosted.js';
+import { request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { accounts, Accounts, type Grant } from '../src/hosted/accounts.js';
+import { readInvitations } from '../src/hosted/setup.js';
+import { HostedJobs } from '../src/hosted/jobs.js';
+import { HostedService } from '../src/hosted/service.js';
+import { days, defaultRange } from '../src/time.js';
+import { now } from './helpers.js';
+
+const origin = 'https://workspace.example',
+  first = 'first@example.org',
+  second = 'second@example.org';
+const grant = {
+  host: 'practice.example',
+  accountId: 'a'.repeat(32),
+  siteTag: 'b'.repeat(32),
+  token: 'synthetic-fixture',
+};
+const later = (minutes: number) => new Date(now.getTime() + minutes * 60000);
+async function fixture(t: TestContext, cloudflare?: Grant) {
+  const root = await mkdtemp(join(tmpdir(), 'hosted-test-'));
+  const db = await accounts(root);
+  t.after(async () => {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const mails: { to: string; subject: string; text: string }[] = [];
+  const invites = readInvitations([{ email: first, cloudflare }, { email: second }]);
+  const users = new Accounts(db, invites, async (to, subject, text) => {
+    mails.push({ to, subject, text });
+  });
+  const app = new HostedService(root, users, origin);
+  const call = (path: string, data?: unknown, cookie = '', csrf = '', at = now, from = origin) =>
+    app.respond(
+      new Request(origin + path, {
+        method: data ? 'POST' : 'GET',
+        headers: {
+          origin: from,
+          cookie,
+          'content-type': 'application/json',
+          'x-riscontro-session': csrf,
+        },
+        body: data ? JSON.stringify(data) : undefined,
+      }),
+      at,
+    );
+  const login = async (email: string) => {
+    await call('/account/code', { email });
+    const code = mails.at(-1)!.text.split('\n')[2]!;
+    const res = await call('/account/verify', { email, code });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('set-cookie')!, /HttpOnly; Secure; SameSite=Strict/);
+    const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
+    const profile = await (await call('/account/me', undefined, cookie)).json();
+    const request = (path: string, data?: unknown, at = now) =>
+      call(path, data, cookie, profile.csrf, at);
+    const save = async (path: string, data: unknown) =>
+      assert.equal((await request('/account/' + path, data)).status, 200);
+    const me = async () => (await request('/account/me')).json();
+    return { request, save, me, cookie, code, csrf: profile.csrf };
+  };
+  return { root, users, invites, call, login, mails };
+}
+test('only invited owners can redeem one short-lived sign-in code, rotate and revoke a session', async (t) => {
+  const { call, login, mails, users, invites } = await fixture(t);
+  assert.equal(
+    (await call('/account/code', { email: first }, '', '', now, 'https://foreign.example')).status,
+    403,
+  );
+  assert.equal((await call('/account/code', { email: 'unlisted@example.org' })).status, 200);
+  assert.equal(mails.length, 0);
+  const a = await login(first);
+  assert.equal((await call('/account/verify', { email: first, code: a.code })).status, 401);
+  await call('/account/code', { email: first });
+  assert.equal(mails.length, 1);
+  assert.equal((await a.request('/api/v1/projects', undefined, later(1440))).status, 401);
+  await users.request(first, +later(1));
+  const fresh = mails.at(-1)!.text.split('\n')[2]!;
+  assert.equal(users.verify(first, fresh, +later(11)), undefined);
+  await users.request(first, +later(12));
+  for (let i = 0; i < 5; i++) assert.equal(users.verify(first, 'wrong', +later(12)), undefined);
+  assert.equal(users.verify(first, mails.at(-1)!.text.split('\n')[2]!, +later(12)), undefined);
+  await users.request(first, +later(13));
+  const session = users.verify(first, mails.at(-1)!.text.split('\n')[2]!, +later(13))!;
+  assert.ok(users.owner(session, +later(14)));
+  assert.equal((await a.me()).signedIn, false);
+  invites.delete(first);
+  assert.equal(users.owner(session, +later(14)), undefined);
+  const b = await login(second);
+  await b.request('/logout', {});
+  assert.equal((await b.me()).signedIn, false);
+});
+test('business check-ins preserve unknowns and zero, reject foreign writes and retry private weekly mail once', async (t) => {
+  const { login, root, users, mails, call } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  const site = { kind: 'website', host: 'practice.example', goal: 'bookings', automatic: false };
+  assert.equal((await call('/account/setup', site, a.cookie, b.csrf)).status, 403);
+  assert.equal((await a.request('/account/setup', { ...site, automatic: true })).status, 400);
+  await a.save('setup', site);
+  await b.save('setup', site);
+  const { window, baseline } = (await a.me()).review;
+  await a.save('checkin', {
+    from: baseline.from,
+    visits: 42,
+    outcomes: 4,
+    action: 'Simpler booking form',
+  });
+  await a.save('checkin', { from: window.from, visits: 80, outcomes: 0 });
+  assert.equal((await b.me()).review.weeks[0].visits, null);
+  assert.equal((await a.me()).review.weeks[0].outcomes, 0);
+  assert.match((await a.me()).review.followup, /Simpler booking form.*4 to 0/);
+  assert.match((await a.me()).review.suggestion, /book an appointment/);
+  assert.equal(
+    (await a.request('/account/checkin', { from: '2026-10-12', visits: 99, outcomes: 3 })).status,
+    400,
+  );
+  const preferences = { weekly: true, alerts: false, paused: false };
+  await a.save('preferences', preferences);
+  const jobs = new HostedJobs(root, users, origin);
+  const original = users.send;
+  const broken = new Accounts(users.db, users.invites, async () => {
+    throw Error('offline');
+  });
+  await new HostedJobs(root, broken, origin).tick(now);
+  assert.equal((await a.me()).state, 'mail');
+  await jobs.tick(later(16));
+  await jobs.tick(later(90));
+  assert.equal(mails.length, 3);
+  assert.equal(mails[2]!.to, first);
+  assert.match(mails[2]!.text, /bookings · 0/);
+  await a.save('preferences', { ...preferences, paused: true });
+  await new HostedJobs(root, new Accounts(users.db, users.invites, original), origin).tick(
+    later(7 * 1440),
+  );
+  assert.equal(mails.length, 3);
+});
+test('public projects share only validated downloads and keep dashboards and sessions separate', async (t) => {
+  const { root, users, login, mails } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  const source = { kind: 'project', github: '', npm: 'sample', pypi: '' };
+  await a.save('setup', { ...source, name: 'North' });
+  await b.save('setup', { ...source, name: 'South' });
+  await a.save('preferences', { weekly: false, alerts: true, paused: false });
+  let calls = 0;
+  const jobs = new HostedJobs(root, users, origin, async (input) => {
+    calls++;
+    const [start, end] = new URL(String(input)).pathname.split('/')[3]!.split(':');
+    return Response.json({
+      package: 'sample',
+      start,
+      end,
+      downloads: days({ from: start!, to: end! }).map((day, i) => ({
+        day,
+        downloads: i === 27 ? 250 : 10,
+      })),
+    });
+  });
+  await jobs.tick(now);
+  await jobs.tick(later(2));
+  await jobs.tick(later(65));
+  assert.equal(calls, 1);
+  assert.equal((await a.me()).state, 'current');
+  assert.equal(mails.length, 3);
+  assert.equal(mails[2]!.to, first);
+  assert.match(mails[2]!.subject, /Changes/);
+  const firstReport = await a.request('/api/v1/portfolio');
+  assert.equal(firstReport.status, 200);
+  const body = await firstReport.text();
+  assert.match(body, /North/);
+  assert.doesNotMatch(body, /South/);
+  assert.match(await (await b.request('/api/v1/portfolio')).text(), /South/);
+  assert.equal((await b.request('/api/v1/portfolio?owner=first')).status, 400);
+  assert.equal((await a.request('/mcp', {})).status, 404);
+  assert.equal((await a.request('/api/v1/projects', {})).status, 404);
+});
+test('a pinned website imports daily Cloudflare data for its owner only and refuses changed grants', async (t) => {
+  const { root, users, login, invites } = await fixture(t, grant);
+  const a = await login(first);
+  const setup = { kind: 'website', host: grant.host, goal: 'calls', automatic: true };
+  assert.equal(
+    (await a.request('/account/setup', { ...setup, host: 'different.example' })).status,
+    400,
+  );
+  await a.save('setup', setup);
+  let calls = 0;
+  const jobs = new HostedJobs(root, users, origin, async (input, init) => {
+    calls++;
+    if (
+      String(input) !== 'https://api.cloudflare.com/client/v4/graphql' ||
+      new Headers(init?.headers).get('authorization') !== 'Bearer ' + grant.token
+    )
+      throw Error('scope');
+    const q = JSON.parse(String(init?.body)).query;
+    if (!q.includes(grant.host)) throw Error('host');
+    const data = days(defaultRange(now, 21)).map((date) => ({
+      dimensions: {
+        date,
+        requestPath: '/visit',
+        requestHost: grant.host,
+        refererHost: 'referral.example',
+      },
+      avg: { sampleInterval: 1 },
+      count: 25,
+      sum: { visits: 10 },
+    }));
+    return Response.json({
+      data: { viewer: { accounts: [{ rumPageloadEventsAdaptiveGroups: data }] } },
+    });
+  });
+  await jobs.tick(now);
+  const me = await a.me();
+  assert.equal(calls, 3);
+  assert.equal(me.state, 'current');
+  assert.equal(me.review.weeks[0].visits, 70);
+  assert.equal(me.review.weeks[1].visits, 70);
+  assert.equal(me.review.weeks[2].visits, null);
+  assert.equal(me.review.pages[0].name, '/visit');
+  assert.equal(me.review.referrers[0].value, 175);
+  await a.save('checkin', {
+    from: me.review.baseline.from,
+    visits: null,
+    outcomes: 0,
+    action: 'Updated listing',
+  });
+  await a.save('checkin', { from: me.review.window.from, visits: null, outcomes: 0 });
+  const reviewed = (await a.me()).review;
+  assert.match(reviewed.followup, /held steady at 0/);
+  assert.ok(reviewed.suggestion.includes('/visit'));
+  assert.ok(!reviewed.lines.join(' ').includes('/visit'));
+  assert.doesNotMatch(JSON.stringify(me), /synthetic-fixture/);
+  assert.equal(
+    (await a.request('/account/checkin', { from: me.review.window.from, visits: 55, outcomes: 2 }))
+      .status,
+    400,
+  );
+  invites.set(first, { ...grant, siteTag: 'c'.repeat(32) });
+  await jobs.tick(later(1441));
+  assert.equal(calls, 3);
+  assert.equal((await a.request('/api/v1/portfolio')).status, 503);
+  assert.equal((await a.me()).review, null);
+  await a.save('preferences', { weekly: false, alerts: false, paused: true });
+  assert.equal((await a.me()).paused, true);
+});
+
+test('hosted listener pins the HTTPS authority and hands sign-in mail to a local queue without exposing it', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'hosted-mail-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sink = join(root, 'capture');
+  await writeFile(
+    sink,
+    '#!/bin/sh\n[ "$1" = -i ] && [ "$2" = -t ] || exit 1\numask 077\ncat > "$0.eml"\n',
+    { mode: 0o700 },
+  );
+  await writeFile(join(root, 'invitations.json'), JSON.stringify([{ email: first }]), {
+    mode: 0o600,
+  });
+  const handoff = localMail('team@example.org', sink);
+  await assert.rejects(handoff(first + '\nCc: another@example.org', 'Hello', 'test'));
+  await assert.rejects(startHosted(root, 'http://workspace.example', first, 0, handoff));
+  const app = await startHosted(root, origin, first, 0, handoff);
+  try {
+    const port = (app.server.address() as AddressInfo).port;
+    const post = async (host: string) =>
+      new Promise<number>((resolve, reject) => {
+        const req = request(
+          {
+            host: '127.0.0.1',
+            port,
+            path: '/account/code',
+            method: 'POST',
+            headers: { host, origin, 'content-type': 'application/json' },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode!));
+          },
+        );
+        req.on('error', reject);
+        req.end(JSON.stringify({ email: first }));
+      });
+    assert.equal(await post('wrong.example'), 403);
+    assert.equal(await post('workspace.example'), 200);
+    const [headers, content] = (await readFile(sink + '.eml', 'utf8')).split('\n\n');
+    assert.ok(headers?.includes('To: ' + first));
+    assert.ok(/\n\n[0-9a-zA-Z_-]{32}\n\n/.test(Buffer.from(content!, 'base64').toString()));
+  } finally {
+    await app.close();
+  }
+});

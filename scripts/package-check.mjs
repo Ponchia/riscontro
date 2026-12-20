@@ -38,6 +38,10 @@ try {
   }
   for (const path of [
     'dist/cli.js',
+    'dist/hosted.js',
+    'web/hosted.html',
+    'web/hosted.js',
+    'web/hosted.css',
     'dist/index.js',
     'dist/index.d.ts',
     'dist/worker.js',

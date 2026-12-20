@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>My workspace · Riscontro</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="stylesheet" href="/hosted.css" />
+    <script type="module" src="/hosted.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="/account"><img width="34" height="34" alt="" src="/favicon.svg" />Riscontro</a>
+      <form action="/logout" method="post" hidden id="signout">
+        <button class="link">Sign out</button>
+      </form>
+    </header>
+    <main>
+      <p role="alert" id="problem" hidden></p>
+      <p role="status" id="status">Opening your workspace…</p>
+      <section hidden id="access" class="intro">
+        <p class="tag">Private workspace</p>
+        <h1>Welcome to Riscontro</h1>
+        <p>
+          See what changed last week and decide what to try next. Use your invited email to create
+          your account or sign in.
+        </p>
+        <form id="request">
+          <label
+            >Email address<input
+              name="email"
+              type="email"
+              required
+              maxlength="254"
+              autocomplete="email" /></label
+          ><button>Email me a code</button>
+        </form>
+        <form id="verify" hidden>
+          <label
+            >Sign-in code<input
+              name="code"
+              required
+              maxlength="32"
+              autocomplete="one-time-code"
+              spellcheck="false"
+              autocapitalize="off"
+          /></label>
+          <button>Open workspace</button
+          ><button type="button" class="link" id="again">Change email or resend</button>
+        </form>
+      </section>
+      <section hidden id="setup" class="intro">
+        <p class="tag">Your first workspace</p>
+        <h1>What do you want to grow?</h1>
+        <p>
+          Choose one focus for this account. You can adjust notifications and pause collection
+          later.
+        </p>
+        <div class="choices">
+          <button id="siteChoice" aria-pressed="true">Business website</button
+          ><button id="codeChoice" aria-pressed="false">Open-source project</button>
+        </div>
+        <form id="website">
+          <label
+            >Website address<input
+              name="host"
+              required
+              placeholder="example.com"
+              autocomplete="off"
+              maxlength="253"
+          /></label>
+          <label
+            >What matters most to you?<select name="goal">
+              <option value="bookings">Bookings</option>
+              <option value="enquiries">Enquiries</option>
+              <option value="calls">Phone calls</option>
+              <option value="orders">Orders</option>
+              <option value="signups">Signups</option>
+            </select></label
+          >
+          <label id="automaticLabel" hidden class="toggle"
+            ><input type="checkbox" name="automatic" /><span id="connectedSite"></span
+          ></label>
+          <p id="sourceInfo"></p>
+          <button>Create website workspace</button>
+        </form>
+        <form id="project" hidden>
+          <label>Project name<input name="name" required maxlength="80" /></label>
+          <p>Add one or more public sources. We’ll check them in the background. No keys needed.</p>
+          <label>GitHub repository<input name="github" placeholder="owner/repository" /></label>
+          <label>npm package<input name="npm" placeholder="@example/library" /></label>
+          <label>PyPI package<input name="pypi" placeholder="example-package" /></label>
+          <button>Create project workspace</button>
+        </form>
+      </section>
+      <section id="home" hidden>
+        <p class="tag" id="period"></p>
+        <h1 id="heading"></h1>
+        <div id="business" hidden>
+          <div class="grid">
+            <section class="card">
+              <p class="tag">Visits</p>
+              <p class="total" id="visits"></p>
+              <p id="visitsChange"></p>
+            </section>
+            <section class="card">
+              <p class="tag" id="goal"></p>
+              <p class="total" id="outcomes"></p>
+              <p id="outcomesChange"></p>
+            </section>
+            <section class="card advice">
+              <p class="tag">One thing to try</p>
+              <p id="suggestion"></p>
+            </section>
+          </div>
+          <p class="hint" id="basis"></p>
+          <p id="followup" hidden></p>
+          <div id="breakdowns" class="grid"></div>
+          <div class="columns">
+            <section class="card">
+              <h2>Weekly check-in</h2>
+              <p>
+                Enter totals only. Leave unknowns blank. Never enter names or individual customer
+                details.
+              </p>
+              <form id="checkin">
+                <label>Week starting Monday<select name="from" id="weeks"></select></label>
+                <label id="visitLabel"
+                  >Website visits<input
+                    type="number"
+                    name="visits"
+                    min="0"
+                    max="1000000000"
+                    inputmode="numeric"
+                /></label>
+                <label
+                  ><span id="goalLabel"></span
+                  ><input
+                    name="outcomes"
+                    type="number"
+                    min="0"
+                    max="1000000000"
+                    inputmode="numeric"
+                /></label>
+                <label
+                  >What changed that week?
+                  <select name="action" id="action"></select
+                ></label>
+                <button id="saveWeek">Save week</button>
+              </form>
+            </section>
+            <section class="card">
+              <h2>Recent weeks</h2>
+              <p>
+                Each row starts on Monday. A dash means no complete reading. Bars compare weeks
+                within each column.
+              </p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Starting</th>
+                    <th>Visits</th>
+                    <th id="goalColumn"></th>
+                  </tr>
+                </thead>
+                <tbody id="history"></tbody>
+              </table>
+              <button type="button" class="link" id="exportWeeks">Download weeks as CSV</button>
+            </section>
+          </div>
+        </div>
+        <div id="collection" class="card">
+          <h2>Automatic collection</h2>
+          <p id="progress"></p>
+          <a class="button" href="/">Open dashboard ↗</a
+          ><button type="button" id="refresh" class="link">Check progress</button>
+          <div id="signals"></div>
+        </div>
+        <section class="card">
+          <h2>Stay up to date</h2>
+          <p id="recipient"></p>
+          <form id="preferences">
+            <label class="toggle"
+              ><input type="checkbox" name="weekly" />Email my weekly review</label
+            >
+            <label class="toggle" id="alertLabel"
+              ><input type="checkbox" name="alerts" />Email me when the numbers change
+              unusually</label
+            >
+            <label class="toggle"
+              ><input type="checkbox" name="paused" />Pause background checks and review
+              emails</label
+            >
+            <button>Save preferences</button>
+          </form>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>
