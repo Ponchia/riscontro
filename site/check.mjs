@@ -170,6 +170,17 @@ assert.match(post, /GitHub views 196 266 \+70 .*Cloudflare pageviews 376 455 \+7
 assert.match(launch, /v0\.3\.0 release .*npm downloads 1,483 2,155 \+672/);
 assert.match(article, /GitHub views 134 — Withheld .*Cloudflare pageviews 91 — Withheld/);
 assert.match(question, /Unanswered .*Stack Overflow .*Withheld .*window has not ended/);
+assert.match(discussionPage, /href="#linkedin"/);
+for (const step of ['find', 'post', 'check']) {
+  assert.ok(discussionPage.includes(`aria-controls="referral-${step}"`));
+  assert.ok(discussionPage.includes(`<article id="referral-${step}">`));
+}
+assert.match(discussionPage, /GitHub top ten · 22 May – 4 Jun 2026/);
+assert.match(discussionPage, /7 views from LinkedIn/);
+assert.match(discussionPage, /2 comments · 14 reactions/);
+assert.ok(discussionPage.includes('Comments 2 → 5 (+3)'));
+assert.ok(discussionPage.includes('Reactions 14 → 23 (+9)'));
+assert.doesNotMatch(discussionPage, /urn:li:|linkedin\.com|12345/);
 assert.doesNotMatch(discussionPage, /npx |mention:|https:\/\/bsky\.app/);
 const html = await read('mcp/index.html');
 const config = JSON.parse(

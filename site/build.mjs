@@ -64,7 +64,7 @@ const home = `<section class="hero">
 <a href="${base}mcp/"><small>02 / MCP</small><span><strong>Can my assistant check a finding?</strong>Connect a read-only server and follow the evidence.</span><span>↗</span></a>
 <a href="${base}release-review/"><small>03 / Method</small><span><strong>Are these weeks comparable?</strong>Check dates, missing days and source calendars.</span><span>↗</span></a>
 <a href="${base}sources/"><small>04 / Sources</small><span><strong>Where did people find the project?</strong>Compare search results, listing views, package downloads and registry pulls.</span><span>↗</span></a>
-<a href="${base}discussions/"><small>05 / Preview</small><span><strong>What happened after a social post?</strong>Compare a Bluesky post with a release and find a question that needs an answer.</span><span>↗</span></a>
+<a href="${base}discussions/"><small>05 / Preview</small><span><strong>What happened after a social post?</strong>Compare a Bluesky post with a release, then investigate a LinkedIn referral.</span><span>↗</span></a>
 </section>
 <section class="faq"><p class="eyebrow">Questions</p>
 <details open><summary>Where does the data live?</summary><p>The local CLI stores your history in SQLite. You choose which providers to connect and when to collect. The demo uses synthetic data. This public site runs without a visitor tracker.</p></details>
@@ -206,9 +206,10 @@ const discussions = guide(
   'Source preview · Synthetic data',
   'What happened <em>after the post?</em>',
   'Switch between a Bluesky post and a release three days earlier. Then try a second project with an article and an unanswered question.',
-  `${await explorer(esc)}
+  `<p><a href="#linkedin">Try the LinkedIn walkthrough ↓</a></p>
+${await explorer(esc)}
 <h2>What can you conclude?</h2>
-<p>Each row compares the same source before and after the event. The bars scale separately for each row. A dash means the total is unavailable. The demo clock stops on 5 June 2026.</p>
+<p>In the event comparison, each row compares the same source before and after the event. The bars scale separately for each row. A dash means the total is unavailable. The demo clock stops on 5 June 2026.</p>
 <p>A rise in downloads can include automated installs. Pageviews and replies measure different activity. These counts cannot tell you which readers installed the package.</p>
 <p><a href="${base}release-review/">Check the individual days around the release →</a></p>
 <h2>Try it on your machine</h2>
@@ -219,6 +220,7 @@ npm ci
 npm run build
 node dist/cli.js demo --serve`)}
 <p>Open <strong>Bronto UI → Public discussions → Compare activity</strong>. Try 28 days to see what happens when the history runs out. In <strong>Bronto Annotations</strong>, choose <strong>Show unanswered only</strong>.</p>
+<p>For LinkedIn, open <strong>Discussions → Prepare LinkedIn posts for import</strong> in your private dashboard. <a href="${repo}/blob/main/docs/discussions.md#update-comment-and-reaction-counts">Compare a later manual check ${arrow}</a> with the saved counts. Riscontro reads a reviewed file and never signs in to LinkedIn.</p>
 <p><a href="${repo}/blob/main/docs/discussions.md">Set up a private watchlist ${arrow}</a> for public tags, account mentions and links. Review the search terms first. Live searches send them to the provider.</p>`,
 );
 const pages = [
