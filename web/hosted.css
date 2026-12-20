@@ -356,6 +356,76 @@ details[open] summary {
 #upload input {
   font-size: 14px;
 }
+.growthHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.growthHeading .link {
+  padding-inline: 0;
+  text-align: left;
+}
+#discoveryStats:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+#discoveryStats div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #eef4ee;
+}
+#discoveryStats span {
+  font-size: 14px;
+}
+#discoveryStats strong {
+  font:
+    500 24px Georgia,
+    serif;
+  color: var(--green);
+}
+#discoveryStats small {
+  grid-column: 1/-1;
+  color: #51645b;
+}
+#steps details,
+.tracked {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+#steps summary,
+#discoveryFields summary {
+  font-size: 16px;
+}
+#steps p {
+  max-width: 70ch;
+  margin: 6px 0 12px;
+}
+#steps code,
+#actionHistory code {
+  display: inline-block;
+  background: #fcf1d8;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+#steps h3,
+#actionHistory h3 {
+  margin: 0 0 8px;
+}
+#growthNote {
+  margin-top: 8px;
+}
+#discoveryFields {
+  padding: 10px 0;
+}
 @media (max-width: 820px) {
   .trend {
     grid-template-columns: minmax(0, 1fr);

@@ -19,7 +19,16 @@ export function readWeeks(text, model) {
   const header = cells(lines[0]).map((s) => s.toLowerCase());
   const daily = header.includes('date');
   const dateKey = daily ? 'date' : 'week_start';
-  const allowed = [dateKey, 'visits', model.goal, ...(daily ? [] : ['change'])];
+  const discovery = ['impressions', 'clicks', 'listing_clicks'];
+  const searchFile = daily && header.includes('clicks') && header.includes('impressions');
+  const allowed = [
+    dateKey,
+    'visits',
+    model.goal,
+    ...discovery,
+    ...(searchFile ? ['ctr', 'position'] : []),
+    ...(daily ? [] : ['change']),
+  ];
   if (
     new Set(header).size !== header.length ||
     !header.includes(dateKey) ||
@@ -73,7 +82,17 @@ export function readWeeks(text, model) {
       outside++;
       continue;
     }
-    const group = groups.get(from) ?? { from, visits: [], outcomes: [], action };
+    const group = groups.get(from) ?? {
+      from,
+      visits: [],
+      outcomes: [],
+      action,
+      discovery: [[], [], []],
+    };
+    discovery.forEach((name, index) => {
+      const value = count(name);
+      if (value !== null) group.discovery[index].push(value);
+    });
     if (visits !== null) {
       if (model.source === 'manual') group.visits.push(visits);
       else protectedVisits = true;
@@ -95,10 +114,20 @@ export function readWeeks(text, model) {
     };
     const visits = sum(group.visits),
       outcomes = sum(group.outcomes);
-    if (visits !== null || outcomes !== null || group.action)
-      weeks.push({ from: group.from, visits, outcomes, action: group.action });
+    const metrics = group.discovery.map(sum);
+    const measured = metrics.some((value) => value !== null);
+    if (visits !== null || outcomes !== null || group.action || measured)
+      weeks.push({
+        from: group.from,
+        visits,
+        outcomes,
+        action: group.action,
+        ...(measured ? { discovery: metrics } : {}),
+      });
   }
   const notes = [];
+  if (searchFile)
+    notes.push('Search totals use the dates in the file. Rates and positions are ignored.');
   if (outside) notes.push('Rows outside the 52 completed weeks skipped · ' + outside + '.');
   if (partial)
     notes.push(

@@ -40,6 +40,48 @@ If visits rose from 80 to 110 while bookings stayed at four, try the
 booking process on a phone from a popular page. Make one change, record it
 and check back next week. This is a practical test, not a growth forecast.
 
+## Choose one change to try
+
+Open **Growth actions** in the website workspace. Expand a suggestion to
+see the figures and the next step. For example, a services page that
+dropped from 140 to 70 views might be worth checking on a phone. Try
+opening it from the main menu. Look for an outdated link or an unclear
+label. Riscontro does not change your website or business listing.
+
+Use **Add search or listing counts** to enter totals for a completed
+week. To add the preceding week, select its Monday in **Weekly check-in**.
+You can also use the CSV templates below. Compare the same search report,
+filters and business listing each week. The hosted pilot reads page views
+from an approved Cloudflare connection. Search and listing counts come
+from the owner. It does not sign in to a search or listings account.
+
+These are rules for deciding what to check. They cannot establish why
+something changed. The first matching check appears first in this order.
+
+| What to check     | When the suggestion appears                                                                                                                                                                | Measure for follow-up           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| Links to a page   | Largest qualifying loss of at least 10 views and 25% on one path. Requires 14 complete, unsampled daily readings on the connected host.                                                    | Views of that path              |
+| Search visibility | Impressions fell by at least 50 and 25%.                                                                                                                                                   | Search impressions              |
+| Search title      | At least 100 impressions with no clicks, or a relative click-rate drop of at least 25% with five fewer clicks and at least 100 impressions each week. A visibility alert takes precedence. | Search clicks                   |
+| Local listing     | Website clicks fell by at least three and 30% from at least five previously.                                                                                                               | Website clicks from the listing |
+| Customer journey  | Visits rose without more outcomes, or the latest outcome total is zero or below target. Requires visits above zero.                                                                        | The selected business outcome   |
+
+Once you have made a change, select **I made this change** in the same
+week. Riscontro keeps the last completed week's reading. It excludes the
+week in which you recorded the change and compares the first full
+Monday–Sunday week afterward. An unknown reading stays unknown. If a
+manual total is missing, choose **Add missing total**. A page needs all
+seven unsampled daily readings in the follow-up week. The review week
+must still be within the 52-week history.
+
+Only one change can be tracked at a time. **Save result** keeps a snapshot
+in **Past results**, including the page path for a page check. It retains
+the 12 most recent completed reviews. Changing a weekly total later does
+not rewrite the snapshot. **Stop tracking** closes an unfinished review
+without saving it. Neither option changes weekly totals. The opt-in weekly
+email includes the first suggested check or the tracked result. It leaves
+page paths and referring hosts out.
+
 ## Bring in previous weeks
 
 Open **Import past weeks** and download a weekly or daily template. Fill
@@ -50,14 +92,22 @@ UTF-8 CSV with commas or semicolons, up to 64 KiB and 366 data rows.
 - Use `week_start` for Mondays or `date` for daily records, in YYYY-MM-DD
   format. Use each date only once. The import covers the last 52
   completed Monday–Sunday weeks. The preview reports out-of-range rows.
-- Include `visits` or the selected outcome column, such as `bookings`, or
-  both. Weekly files also support a `change` from the check-in menu. Leave
+- Include at least one measure such as `visits`, the selected outcome
+  (for example `bookings`), `impressions`, `clicks` or `listing_clicks`.
+  The last three refer to search impressions, search clicks and website
+  clicks from your local business listing. Weekly files also support a
+  `change` from the check-in menu. Leave
   unknown counts blank. A zero is a reading. Counts must be whole numbers
   without thousands separators, from zero to one billion per week.
 - Daily rows contribute a weekly total only with seven separate readings
   for that measure. Choose additive counts in the same calendar. Never
   add daily unique visitors to estimate weekly visitors. Automatic
   Cloudflare sites ignore imported visits and can still import outcomes.
+- A dates-only search export can use the header
+  `Date,Clicks,Impressions,CTR,Position`. CTR and Position are discarded
+  in the browser. Weekly click rates use the totals for that week. Omit
+  queries, visitor details and page URLs. Dates are used as supplied.
+  Avoid comparing partial weeks or mixing calendars from different sources.
 - Select **Preview import**. Parsing happens in the browser. The service
   receives only validated week dates, counts and predefined changes. The
   preview does not save anything. Check the workspace name before applying.

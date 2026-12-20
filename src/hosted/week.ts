@@ -1,4 +1,5 @@
 import { actions, history, lastWeek, progress, type Checkin } from './history.js';
+import { evaluateChange, followupText, suggestions } from './actions.js';
 import { openInstallation } from '../installation.js';
 import { projectReport, type ProjectReport } from '../report.js';
 import { growthAlerts } from '../growth-alerts.js';
@@ -78,14 +79,17 @@ function advice(goal: string, current: Checkin, prior: Checkin, topPage?: string
 
 export async function summary(dir: string, owner: Owner, grant: Grant | undefined, now: Date) {
   const window = lastWeek(now);
-  const { weeks, target } =
-    owner.kind === 'website' ? await history(dir, window.from) : { weeks: [], target: null };
+  const { weeks, target, active, results } =
+    owner.kind === 'website'
+      ? await history(dir, window.from)
+      : { weeks: [], target: null, active: undefined, results: undefined };
   const current = weeks[0],
     prior = weeks[1];
   let pages: ReturnType<typeof leaders> = [],
     referrers: typeof pages = [];
   let alerts: ReturnType<typeof growthAlerts> = [];
   let lines: string[] = [];
+  let decline, trackedPage;
   if (owner.source !== 'manual') {
     const { config, store } = await openInstallation(dir);
     try {
@@ -105,6 +109,19 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
         }
         pages = leaders(report, 'path');
         referrers = leaders(report, 'referrer');
+        decline = await store.websitePages('site', owner.host!, {
+          from: previous(window).from,
+          to: window.to,
+        });
+        if (active?.path && active.review <= window.from && active.review >= weeks.at(-1)!.from)
+          trackedPage = (
+            await store.websitePages(
+              'site',
+              owner.host!,
+              { from: active.review, to: addDays(active.review, 6) },
+              active.path,
+            )
+          )?.latest;
       } else {
         lines = report.cards
           .filter(
@@ -144,6 +161,9 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
     followup = 'The previous week you recorded “' + prior.action + '”. ' + comparison;
   }
   const trend = current ? progress(weeks, target, owner.goal!) : undefined;
+  const choices = current ? suggestions(weeks, owner.goal!, target, decline) : [];
+  const tracking = active ? evaluateChange(active, weeks, trackedPage) : undefined;
+  const check = tracking ? { ...tracking, report: followupText(tracking) } : undefined;
   if (current && trend)
     lines = [
       'Visits · ' + (current.visits ?? 'unknown'),
@@ -152,13 +172,20 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
       ...(trend.line ? [trend.line] : []),
       ...(followup ? [followup] : []),
       // The email leaves out page paths and referral details.
-      advice(owner.goal!, current, prior!),
+      ...(check
+        ? [check.title, check.report]
+        : choices[0]
+          ? [choices[0].title, choices[0].detail, choices[0].instruction]
+          : [advice(owner.goal!, current, prior!)]),
     ];
   return {
     window,
     baseline: previous(window),
     weeks,
     trend,
+    choices,
+    check,
+    results,
     pages,
     referrers,
     alerts,

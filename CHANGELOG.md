@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Suggest website improvements from page views, search visibility, local
+  listing clicks and business outcomes. Record one change at a time,
+  review the first full week afterward and keep up to 12 completed results.
+  Add search and listing counts through a check-in or a CSV.
+
 - Add an optional hosted pilot with passwordless invitations, separate
   workspaces, public project collection, Cloudflare Web Analytics and
   opt-in email reviews. Website owners can compare visits and business
