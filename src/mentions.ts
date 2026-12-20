@@ -8,6 +8,7 @@ import { privateJson } from './private-input.js';
 import { SqliteDriver } from './storage/sqlite.js';
 import { Store } from './storage/store.js';
 import { dateInZone } from './time.js';
+import { stackRead } from './stack-quota.js';
 
 interface Options {
   source?: string;
@@ -19,6 +20,7 @@ interface Options {
   apply?: boolean;
   forget?: string;
   only?: string;
+  'quota-root'?: string;
 }
 const bytes = 2 * 1024 * 1024;
 const maximum = 500;
@@ -57,6 +59,7 @@ export async function readDiscussionPage(
   fetcher?: Fetcher,
   input?: string,
   reserve?: () => void,
+  quotaRoot?: string,
 ) {
   const http = new HttpClient(
     fetcher,
@@ -67,7 +70,12 @@ export async function readDiscussionPage(
     false,
     reserve,
   );
-  const data = input === undefined ? await http.json(search.url) : await privateJson(input, bytes);
+  const data =
+    input !== undefined
+      ? await privateJson(input, bytes)
+      : search.source === 'stack-overflow'
+        ? await stackRead(quotaRoot, search.url, () => http.json(search.url))
+        : await http.json(search.url);
   const result = discussionPosts(data, search, now, config.settings.maxRows);
   return { ...result, requests: http.requests };
 }
@@ -149,6 +157,8 @@ export async function mentions(
   );
   if (options.forget && searching)
     throw new PulseError('CONFIG', 'Forget a single discussion separately from search.');
+  if (options['quota-root'] && (!options.fetch || options.source !== 'stack-overflow'))
+    throw new PulseError('CONFIG', 'Use --quota-root only for a live Stack Overflow search.');
   if (!searching && !options.forget && options.apply)
     throw new PulseError('CONFIG', 'Select a search or --forget before applying.');
   if (searching && !!options.input === !!options.fetch)
@@ -178,7 +188,15 @@ export async function mentions(
   let discovery: { posts: Annotation[]; requests: number; scanned: number } | undefined;
   if (searching) {
     const plan = prepareSearch(config, project, options);
-    const page = await readDiscussionPage(config, plan.search, now, fetcher, options.input);
+    const page = await readDiscussionPage(
+      config,
+      plan.search,
+      now,
+      fetcher,
+      options.input,
+      undefined,
+      options['quota-root'],
+    );
     discovery = {
       posts: discussionEntries(plan, page, now, !!options.fetch),
       scanned: page.scanned,

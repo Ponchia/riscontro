@@ -304,7 +304,9 @@ function publicThread(url) {
   return (
     typeof url === 'string' &&
     (/^https:\/\/bsky\.app\/profile\/did:plc:[a-z2-7]{24}\/post\/[a-z0-9]{1,32}$/.test(url) ||
-      /^https:\/\/news\.ycombinator\.com\/item\?id=[1-9]\d{0,15}$/.test(url))
+      /^https:\/\/news\.ycombinator\.com\/item\?id=[1-9]\d{0,15}$/.test(url) ||
+      /^https:\/\/dev\.to\/[a-zA-Z0-9_-]{1,64}\/[a-z0-9][a-z0-9-]{0,249}$/.test(url) ||
+      /^https:\/\/stackoverflow\.com\/questions\/[1-9]\d{0,15}$/.test(url))
   );
 }
 
@@ -351,6 +353,40 @@ export function discussionPanel(report, helpers, saved) {
   );
   let generation = 0,
     shown = 0;
+  const unanswered = posts.filter((p) => p.needsAnswer === true);
+  let visible = posts;
+  if (unanswered.length) {
+    const filter = el('button', {
+      class: 'button secondary question-filter',
+      type: 'button',
+      'aria-pressed': 'false',
+      text: 'Show unanswered only (' + unanswered.length + ')',
+    });
+    filter.addEventListener('click', () => {
+      const active = filter.getAttribute('aria-pressed') !== 'true';
+      filter.setAttribute('aria-pressed', String(active));
+      filter.textContent = active
+        ? 'Show all discussions'
+        : 'Show unanswered only (' + unanswered.length + ')';
+      visible = active ? unanswered : posts;
+      generation++;
+      output.replaceChildren();
+      shown = 0;
+      list.replaceChildren();
+      show();
+    });
+    panel.append(
+      el('div', { class: 'question-reminder' }, [
+        el('div', {}, [
+          el('strong', { text: 'Questions with no answers · ' + unanswered.length }),
+          el('p', {
+            text: 'Check for a newer reply before offering help. Repeated questions can point to missing documentation.',
+          }),
+        ]),
+        ...(unanswered.length === posts.length ? [] : [filter]),
+      ]),
+    );
+  }
   const list = el('div');
   const more = el('button', { class: 'button secondary', text: 'Show more discussions' });
   const output = el('div', { 'aria-live': 'polite', tabindex: '-1' });
@@ -396,7 +432,7 @@ export function discussionPanel(report, helpers, saved) {
     output.focus();
   }
   function show() {
-    const next = posts.slice(shown, shown + 5);
+    const next = visible.slice(shown, shown + 5);
     for (const post of next) {
       const actions = el('div', { class: 'discussion-actions' });
       if (!report.demo && publicThread(post.url))
@@ -406,7 +442,7 @@ export function discussionPanel(report, helpers, saved) {
             rel: 'noopener noreferrer',
             target: '_blank',
             referrerpolicy: 'no-referrer',
-            text: 'Open original ↗',
+            text: post.needsAnswer ? 'Check question ↗' : 'Open original ↗',
           }),
         );
       if (!saved) {
@@ -427,7 +463,12 @@ export function discussionPanel(report, helpers, saved) {
             el(
               'div',
               { class: 'discussion-counts' },
-              details.map((text) => el('span', { text })),
+              details.map((text) =>
+                el('span', {
+                  text,
+                  class: post.needsAnswer && text === 'No answers' ? 'needs-answer' : '',
+                }),
+              ),
             ),
           ]),
           actions,
@@ -435,7 +476,7 @@ export function discussionPanel(report, helpers, saved) {
       );
     }
     shown += next.length;
-    more.hidden = shown >= posts.length;
+    more.hidden = shown >= visible.length;
   }
   more.addEventListener('click', show);
   panel.append(list, more, output);

@@ -2,7 +2,8 @@ import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { stackRead } from '../src/stack-quota.js';
 import { mentions } from '../src/mentions.js';
 import { watchMentions } from '../src/mentions-watch.js';
 import { readOwnerReview, markdownReview } from '../src/review.js';
@@ -320,4 +321,160 @@ test('one denied provider pauses its remaining searches and withholds only depen
   assert.equal(result.outcomes[1]?.status, 'applied');
   assert.equal((await mentions(path, 'a', {}, now)).posts.length, 0);
   assert.equal((await mentions(path, 'b', {}, now)).posts.length, 1);
+});
+
+const dev = {
+  type_of: 'article',
+  slug: 'example-intro',
+  url: 'https://dev.to/demo/example-intro',
+  tag_list: ['example'],
+  title: 'private caption',
+  comments_count: 5,
+  public_reactions_count: 6,
+  published_at: '2026-10-12T10:00:00Z',
+};
+const question = {
+  question_id: 123,
+  link: 'https://stackoverflow.com/questions/123/private-title',
+  tags: ['example'],
+  creation_date: Date.parse(window.from + 'T14:00:00Z') / 1000,
+  view_count: 16,
+  is_answered: false,
+  answer_count: 0,
+  owner: { display_name: 'private name' },
+};
+const developer = { source: 'devto', resource: 'source', tag: 'example' };
+const stack = { source: 'stack-overflow', resource: 'source', tag: 'example' };
+
+test('developer discussions use explicit tags, supported links and trustworthy zero-answer evidence', async (t) => {
+  const { path, config, input, store } = await setup(t);
+  const analyze = (query: typeof developer, raw: unknown) =>
+    discussionPosts(raw, discussionSearch(config.resources[0]!, query), now, 100);
+  assert.throws(() => analyze({ ...developer, tag: 'a/b' }, []));
+  assert.throws(() => analyze({ ...stack, tag: 'other;tag' }, { items: [] }));
+  assert.throws(() =>
+    analyze(developer, [{ ...dev, url: 'https://dev.to.invalid/demo/example-intro' }]),
+  );
+  assert.throws(() => analyze(developer, [{ ...dev, slug: 'another' }]));
+  assert.equal(analyze(developer, [{ ...dev, tag_list: ['examples'] }]).posts.length, 0);
+  assert.equal(analyze(stack, { items: [{ ...question, tags: ['examples'] }] }).posts.length, 0);
+  for (const delta of [
+    { question_id: 12 },
+    { answer_count: undefined },
+    { answer_count: -1 },
+    { is_answered: true },
+    { creation_date: 9999999999 },
+    { link: 'https://stackoverflow.com.invalid/questions/123' },
+  ])
+    assert.throws(() => analyze(stack, { items: [{ ...question, ...delta }] }));
+  const variant = (id: number, delta: Record<string, unknown>) => ({
+    ...question,
+    question_id: id,
+    link: 'https://stackoverflow.com/questions/' + id,
+    ...delta,
+  });
+  writeFileSync(
+    input,
+    JSON.stringify({
+      items: [
+        question,
+        variant(124, { closed_date: 1 }),
+        variant(125, { answer_count: 1 }),
+        variant(126, { locked_date: 1 }),
+      ],
+    }),
+  );
+  assert.equal((await mentions(path, 'a', { ...stack, input, apply: true }, now)).requests, 0);
+  let report = await projectReport(config, store, 'a', window, now);
+  assert.equal(report.discussions?.unanswered, 1);
+  assert.deepEqual(
+    report.annotations.filter((a) => a.needsAnswer).map((a) => a.url),
+    ['https://stackoverflow.com/questions/123'],
+  );
+  assert.match(
+    markdownReview(await readOwnerReview(config, store, window, now), true),
+    /Questions with no answers at last check.*1/,
+  );
+  const live = { fetch: true, apply: true, 'quota-root': dirname(path) };
+  const list = {
+    maxRequests: 2,
+    searches: [
+      { ...developer, project: 'a' },
+      { ...stack, project: 'a' },
+    ],
+  };
+  const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = new URL(String(input));
+    assert.equal(init?.credentials, 'omit');
+    assert.equal(init?.redirect, 'manual');
+    assert.equal(new Headers(init?.headers).get('authorization'), null);
+    if (u.hostname === 'dev.to') {
+      assert.equal(u.pathname, '/api/articles');
+      assert.equal(u.searchParams.get('tag'), 'example');
+      return Response.json([dev]);
+    }
+    assert.equal(
+      u.href,
+      'https://api.stackexchange.com/2.3/questions?site=stackoverflow&tagged=example&order=desc&sort=activity&pagesize=50',
+    );
+    return Response.json({ items: [{ ...question, answer_count: 2, is_answered: true }] });
+  };
+  await assert.rejects(
+    watchMentions(path, list, { fetch: true }, now, config, async () =>
+      assert.fail('preflight should block'),
+    ),
+    { code: 'CONFIG' },
+  );
+  const result = await watchMentions(path, list, live, now, config, fetcher);
+  assert.equal(result.requests, 2);
+  assert.equal(result.outcomes[0]?.status, 'applied');
+  report = await projectReport(config, store, 'a', window, now);
+  assert.equal(report.discussions?.unanswered, undefined);
+  assert.ok(report.annotations.some((a) => a.title.includes('Answers 2')));
+  assert.ok(report.annotations.some((a) => a.title.includes('Reactions 6')));
+  assert.doesNotMatch(JSON.stringify(report.annotations), /private/);
+  const denied = await watchMentions(path, list, live, now, config, fetcher);
+  assert.equal(denied.requests, 1);
+  assert.equal(denied.outcomes[0]?.status, 'failed');
+});
+
+test('Stack Overflow duplicate, concurrent and provider waits survive reopening without holding a project database lock', async (t) => {
+  const { path } = await setup(t);
+  let timestamp = now.getTime();
+  const root = dirname(path);
+  const read = (id: string, data: unknown = { items: [] }) =>
+    stackRead(
+      root,
+      id,
+      async () => data,
+      () => timestamp,
+    );
+  const wait = async (id: string) =>
+    assert.rejects(
+      stackRead(
+        root,
+        id,
+        async () => assert.fail('must not dispatch'),
+        () => timestamp,
+      ),
+      { code: 'RATE_LIMIT' },
+    );
+  await stackRead(
+    root,
+    'a',
+    async () => {
+      await assert.rejects(read('b'), { code: 'CONFLICT' });
+      return { items: [] };
+    },
+    () => timestamp,
+  );
+  await wait('a');
+  await read('b', { items: [], backoff: 120 });
+  timestamp += 119999;
+  await wait('a');
+  timestamp += 1;
+  await read('a', { items: [], quota_remaining: 0 });
+  await wait('c');
+  timestamp += 86400000;
+  await read('c');
 });

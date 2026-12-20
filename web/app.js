@@ -427,6 +427,14 @@ function discussionShortcut(project, summary) {
     [
       el('span', {}, [
         el('strong', { text: 'Public discussions · ' + summary.tracked }),
+        ...(summary.unanswered
+          ? [
+              el('small', {
+                class: 'needs-answer',
+                text: 'Questions with no answers · ' + summary.unanswered,
+              }),
+            ]
+          : []),
         el('small', { text: 'Latest ' + summary.latest + ' UTC · Partial coverage' }),
         ...(summary.releaseInPeriod ? [el('small', { text: 'Release in the same period' })] : []),
       ]),

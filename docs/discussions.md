@@ -60,6 +60,69 @@ ranked, delayed, denied or incomplete. Bluesky post links currently require
 a PLC author DID and a lowercase alphanumeric post key. No result is proof
 of zero mentions. Keep using the source directly when search access is limited.
 
+## Find articles and support questions
+
+Choose **Bronto Annotations** in the source demo. Its synthetic discussion
+panel shows a tagged DEV article and a Stack Overflow question. Select
+**Show unanswered only** to isolate the question. Check the original for
+a newer reply. Repeated questions can suggest improvements to the docs.
+
+Choose a project-specific tag. A language or framework tag can match
+unrelated projects. Preview first. Use `--only` to keep one match.
+
+### DEV Community
+
+```sh
+node dist/cli.js mentions sample --resource repository --source devto --tag examplelib --fetch
+node dist/cli.js mentions sample --resource repository --source devto --tag examplelib --input articles.json
+```
+
+[DEV article search](https://developers.forem.com/api/v1#tag/articles/operation/getArticles)
+requests one page of published articles for one lowercase alphanumeric tag
+up to 30 characters. Results can favor popular articles. Saved input is the
+JSON array from this endpoint. Riscontro checks `tag_list`, article type and
+the DEV permalink against the slug. It uses publication dates, comments
+and public reactions where available. It discards off-site canonical URLs,
+titles, article text and author profiles. A changed permalink can appear
+as a new match.
+
+### Stack Overflow
+
+Read a saved [questions response](https://api.stackexchange.com/docs/questions)
+with an `items` array or search anonymously. Choose a single lowercase tag
+up to 35 characters. Quote shell arguments containing punctuation.
+
+```sh
+node dist/cli.js mentions sample --resource repository --source stack-overflow --tag examplelib --input questions.json
+node dist/cli.js mentions sample --resource repository --source stack-overflow --tag examplelib --fetch --quota-root /private/quota
+```
+
+The live query requests up to 50 questions by recent activity. Riscontro
+checks the exact tag and the Stack Overflow question ID against the link.
+The dashboard uses creation dates, strips titles from links and shows view
+counts when present. An open question with zero answers at the last check
+gets a follow-up flag. A question with replies but no accepted answer does
+not qualify. Closed, locked and migrated questions are excluded from the
+flag. A live match refreshes its status. A question missing from the next
+page retains the previous snapshot. Riscontro never posts a reply.
+
+**Share one quota directory across installations behind the same public IP.**
+Choose an existing private directory controlled by the operator on a local
+filesystem with SQLite locking. Pass `--quota-root DIR` to live Stack Overflow
+queries, including watchlists. Saved input and offline plans need no quota
+directory. Multiple hosts with separate directories cannot coordinate
+requests. Use one collector for the shared address.
+
+Even an online preview records request limits in `.riscontro-stack.db` and
+uses `.riscontro-stack-lock.db` inside that directory. The ledger contains
+query hashes and wait deadlines. It keeps no response bodies or credentials.
+It prevents concurrent requests and reserves a minute for each identical
+query before dispatch. Wait before rerunning a preview with `--apply`.
+The [provider's backoff](https://api.stackexchange.com/docs/throttle) can
+pause all question searches for longer. Exhausting the reported shared quota
+pauses them for 24 hours. Transport errors trigger at least a minute's pause.
+Keep these files between runs.
+
 ## Keep selected matches
 
 Preview returns a discussion ID for each match. Pass the same search with
@@ -175,7 +238,9 @@ node dist/cli.js mentions sample
   1–20 provider requests. Plans exceeding the budget fail before any request.
   The command does not create a schedule or enforce a daily limit across runs.
 - Use only the fields above. Bluesky can also use `account` instead of
-  `tag`, or omit both to search for links. Identical searches across projects
+  `tag`, or omit both to search for links. DEV and Stack Overflow require
+  `tag`. Include `--quota-root DIR` when fetching a watchlist containing
+  Stack Overflow. Identical searches across projects
   share one response. Repeating one search in the same project is an error.
   No results are reused across installations or later invocations.
 - One failed search withholds all changes for that project. Other projects
@@ -201,8 +266,9 @@ A release in the same period is a reason to check timing. It does not show
 that a particular post concerns that release.
 
 [Private digests](reporting.md#recurring-private-reviews) include tracked
-post counts, the number of distinct posting dates, the latest date and
-whether there was a release during the period. They omit social links,
+post counts, the number of distinct posting dates, the latest date,
+unanswered questions and whether there was a release during the period.
+They omit social links,
 tags and engagement counts from this summary. A missing section means
 there are no tracked matches in the report window. Coverage can be incomplete.
 Neither the dashboard nor digest refreshes the watchlist.

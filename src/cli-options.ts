@@ -101,7 +101,7 @@ const contracts: Readonly<Record<string, Contract>> = {
     maximum: 1,
   },
   'mentions-watch': {
-    options: [...installation, 'input', 'fetch', 'apply'],
+    options: [...installation, 'input', 'fetch', 'apply', 'quota-root'],
     minimum: 0,
     maximum: 0,
     required: ['input'],
@@ -117,6 +117,7 @@ const contracts: Readonly<Record<string, Contract>> = {
       'fetch',
       'apply',
       'forget',
+      'quota-root',
       'only',
       'json',
     ],

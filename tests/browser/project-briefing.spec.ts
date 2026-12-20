@@ -208,11 +208,45 @@ test('discussion comparison shows overlapping releases, withheld evidence and sa
     const post = data.annotations.find((a: { kind: string }) => a.kind === 'note');
     post.url = 'https://news.ycombinator.com/item?id=123';
     data.annotations.push({ ...post, url: 'https://news.ycombinator.com.invalid/item?id=123' });
+    data.annotations.push(
+      { ...post, url: 'https://stackoverflow.com/questions/123', needsAnswer: true },
+      { ...post, url: 'https://stackoverflow.com.invalid/questions/12', needsAnswer: true },
+      { ...post, url: 'https://dev.to/demo/demo-article' },
+      { ...post, url: 'https://dev.to/demo/demo-article?ref=unexpected' },
+    );
     await route.fulfill({ response, json: data });
   });
   await page.reload();
-  const link = panel.getByRole('link', { name: /Open original/ });
+  const link = panel.locator('a[href^="https://news.ycombinator.com/"]');
+  await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(2);
+  await expect(panel.getByRole('link', { name: /Check question/ })).toHaveAttribute(
+    'href',
+    'https://stackoverflow.com/questions/123',
+  );
+  await expect(panel.locator('a[href^="https://dev.to/"]')).toHaveAttribute(
+    'href',
+    'https://dev.to/demo/demo-article',
+  );
   await expect(link).toHaveCount(1);
   await expect(link).toHaveAttribute('href', 'https://news.ycombinator.com/item?id=123');
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+});
+
+test('an owner can isolate unanswered questions and restore the discussion list at phone width', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const shortcut = page.getByRole('button', { name: 'Open discussions for Bronto Annotations' });
+  await expect(shortcut).toContainText('Questions with no answers · 1');
+  await shortcut.click();
+  const panel = page.getByRole('region', { name: 'Public discussions' });
+  await expect(panel.getByRole('article')).toHaveCount(2);
+  await panel.getByRole('button', { name: 'Show unanswered only (1)' }).press('Enter');
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  await expect(panel.getByRole('article')).toContainText('Stack Overflow');
+  await expect(panel.getByRole('link')).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Show all discussions' }).click();
+  await expect(panel.getByRole('article')).toHaveCount(2);
+  await expect(panel).toContainText('Reactions 19');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
