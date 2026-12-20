@@ -6,7 +6,8 @@ import { request } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { accounts, Accounts, type Grant } from '../src/hosted/accounts.js';
+import { accounts, Accounts, type Grant, type Owner } from '../src/hosted/accounts.js';
+import { availableSources, chooseSource, supplement } from '../src/hosted/sources.js';
 import { readInvitations } from '../src/hosted/setup.js';
 import { HostedJobs } from '../src/hosted/jobs.js';
 import { HostedService } from '../src/hosted/service.js';
@@ -20,7 +21,7 @@ import { createHmac } from 'node:crypto';
 import type { Services } from '../src/hosted/settings.js';
 import type { Fetcher } from '../src/http.js';
 import { channels, gaReport, responseQueue, packageStats } from '../src/hosted/providers.js';
-import { pageFindings, perspective } from '../src/hosted/signals.js';
+import { pageFindings, perspective, snapshot } from '../src/hosted/signals.js';
 
 const origin = 'https://workspace.example',
   first = 'first@example.org',
@@ -1383,4 +1384,157 @@ test('hosted listener pins the HTTPS authority and hands sign-in mail to a local
   } finally {
     await app.close();
   }
+});
+
+test('only identical public targets share a normalized report across passes until the original expiry', async (t) => {
+  const { users, login, root, invites } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  const config = {
+    kind: 'project',
+    name: 'Example',
+    github: 'org/project',
+    npm: 'example',
+    pypi: '',
+  };
+  await a.save('setup', config);
+  await b.save('setup', { ...config, github: 'Org/Project' });
+  const enable = async (session: typeof a, version: string) => {
+    await session.me();
+    for (const source of ['github', 'dependents'])
+      await session.save('tools', { action: 'connect', value: { source, enabled: true, version } });
+  };
+  const calls: string[] = [];
+  const fetcher: Fetcher = async (input) => {
+    const url = new URL(String(input));
+    calls.push(url.hostname);
+    return Response.json(
+      url.hostname === 'api.github.com'
+        ? [
+            {
+              user: { type: 'User', login: 'not-retained' },
+              number: 5,
+              comments: 0,
+              created_at: '2026-10-10T12:00Z',
+            },
+          ]
+        : { directDependentCount: 5, indirectDependentCount: 1 },
+    );
+  };
+  const tick = (minutes: number) => supplement(users, later(minutes), fetcher, origin, root);
+  await enable(a, '1.2.3');
+  await tick(0);
+  await enable(b, '1.2.3');
+  await tick(60);
+  assert.deepEqual(calls.sort(), ['api.deps.dev', 'api.github.com']);
+  const status = async (source: string) =>
+    (await b.me()).portal.reports.find((r: { source: string }) => r.source === source);
+  assert.equal((await status('github')).checked, +now);
+  assert.equal((await status('github')).nextCheck, +later(1440));
+  assert.doesNotMatch(
+    JSON.stringify(users.db.prepare('SELECT * FROM public_reports').all()),
+    /not-retained|@example|fixture/,
+  );
+  await enable(b, '2.0.0');
+  assert.equal((await status('dependents')).report, undefined);
+  await tick(61);
+  assert.equal(calls.length, 3);
+  invites.set(second, { tools: { githubRoles: ['OWNER'] } });
+  await tick(1441);
+  assert.equal(calls.filter((s) => s === 'api.github.com').length, 3);
+  assert.equal(calls.filter((s) => s === 'api.deps.dev').length, 2);
+});
+test('a provider pause skips blocked queues and a disconnect during refresh cannot publish', async (t) => {
+  const { users, root, invites } = await fixture(t);
+  const add = (id: string) => {
+    const email = id + '@example.org';
+    invites.set(email, { tools: { youtube: { term: 'demo', key: 'synthetic' } } });
+    users.db
+      .prepare("INSERT INTO owners(email,id,kind,source) VALUES(?,?,'project','public')")
+      .run(email, id);
+    const owner = users.db.prepare('SELECT * FROM owners WHERE id=?').get(id) as unknown as Owner;
+    snapshot(users, id, 'project', { github: 'org/' + id, name: id });
+    chooseSource(users, owner, { source: 'github', enabled: true }, now);
+    return owner;
+  };
+  const owners = Array.from({ length: 6 }, (_, i) => add('repo' + i));
+  const last = owners[5]!;
+  chooseSource(users, last, { source: 'youtube', enabled: true }, now);
+  const urls: string[] = [];
+  const run = (minutes: number) =>
+    supplement(
+      users,
+      later(minutes),
+      async (input) => {
+        const url = String(input);
+        urls.push(url);
+        if (url.includes('youtube')) return Response.json({ items: [] });
+        if (minutes === 0)
+          return new Response(null, { status: 429, headers: { 'retry-after': '5400' } });
+        if (url.includes('repo1'))
+          chooseSource(users, owners[1]!, { source: 'github', enabled: false }, later(minutes));
+        return Response.json([]);
+      },
+      origin,
+      root,
+    );
+  await run(0);
+  await run(60);
+  assert.equal(urls.length, 2);
+  assert.match(urls[1]!, /youtube/);
+  assert.equal(
+    availableSources(users, last, later(60)).find((s) => s.source === 'github')!.waiting,
+    true,
+  );
+  await run(91);
+  assert.match(urls[2]!, /repo1/);
+  assert.equal(
+    users.db
+      .prepare('SELECT 1 FROM snapshots WHERE source=? AND workspace=?')
+      .get('report:github', 'repo1'),
+    undefined,
+  );
+  assert.equal(users.db.prepare('SELECT COUNT(*) n FROM public_reports').get()!.n, 3);
+});
+test('the rolling GitHub budget counts comments and reviews before retrying the oldest waiting job', async (t) => {
+  const { users, invites, root } = await fixture(t);
+  for (let i = 0; i < 6; i++) {
+    const id = 'id' + i,
+      email = id + '@example.org';
+    invites.set(email, {});
+    users.db
+      .prepare("INSERT INTO owners(email,id,kind,source) VALUES(?,?,'project','public')")
+      .run(email, id);
+    const owner = users.db.prepare('SELECT * FROM owners WHERE id=?').get(id) as unknown as Owner;
+    snapshot(users, id, 'project', { github: 'org/' + id, name: id });
+    chooseSource(users, owner, { source: 'github', enabled: true }, now);
+  }
+  const urls: string[] = [];
+  const run = (minutes: number) =>
+    supplement(
+      users,
+      later(minutes),
+      async (input) => {
+        const url = String(input);
+        urls.push(url);
+        if (!url.includes('issues?')) return Response.json([{ user: { type: 'Bot' } }]);
+        return Response.json(
+          Array.from({ length: 4 }, (_, i) => ({
+            number: i + 1,
+            comments: 1,
+            pull_request: {},
+            created_at: '2026-10-10T12:00Z',
+            user: { type: 'User', login: 'opener' },
+          })),
+        );
+      },
+      origin,
+      root,
+    );
+  await run(0);
+  await run(59);
+  assert.equal(urls.length, 36);
+  await run(61);
+  assert.match(urls[36]!, /id4/);
+  assert.equal(urls.length, 54);
 });

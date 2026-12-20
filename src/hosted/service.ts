@@ -279,9 +279,14 @@ export class HostedService {
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
     if (
-      ['/hosted.js', '/weekly-csv.js', '/workspace.js', '/hosted.css', '/favicon.svg'].includes(
-        path,
-      )
+      [
+        '/hosted.js',
+        '/weekly-csv.js',
+        '/workspace.js',
+        '/netlify.js',
+        '/hosted.css',
+        '/favicon.svg',
+      ].includes(path)
     )
       return asset(path);
     if (path === '/login' || path === '/account' || path === '/account/google-return')

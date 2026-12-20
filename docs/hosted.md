@@ -270,7 +270,7 @@ access and future work. It retains the account and history.
   schedule and delivery markers. Verified sessions select the directory.
   The reporting API stays read-only. Hosted mode excludes MCP access.
 - Up to 16 due workspaces enter the main queue per pass. The separate
-  connections queue serves up to four additional jobs per pass. Public projects
+  connections queue serves up to four additional jobs and 32 cached public reports per pass. Public projects
   share the [public collection budget](shared-collection.md) and validated
   public responses within a pass. The daily limits are 24 requests per
   public owner and 2,000 overall, with 600 for GitHub, 1,000 for npm and

@@ -74,6 +74,11 @@ export async function accounts(root: string) {
       CREATE TABLE IF NOT EXISTS snapshots(workspace TEXT,source TEXT,data TEXT,PRIMARY KEY(workspace,source)) STRICT;
       CREATE TABLE IF NOT EXISTS jobs(workspace TEXT,source TEXT,enabled INTEGER,due INTEGER,last INTEGER,issue TEXT,PRIMARY KEY(workspace,source)) STRICT;
       CREATE INDEX IF NOT EXISTS jobs_due ON jobs(enabled,due);
+      CREATE TABLE IF NOT EXISTS public_targets(workspace TEXT,source TEXT,key TEXT,PRIMARY KEY(workspace,source)) STRICT;
+      CREATE TABLE IF NOT EXISTS public_reports(key TEXT PRIMARY KEY,report TEXT,observed INTEGER,expires INTEGER) STRICT;
+      CREATE INDEX IF NOT EXISTS public_expiry ON public_reports(expires);
+      CREATE TABLE IF NOT EXISTS public_waits(source TEXT PRIMARY KEY,until INTEGER) STRICT;
+      CREATE TABLE IF NOT EXISTS github_attempts(sent INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS campaigns(workspace TEXT,tag TEXT,source TEXT,medium TEXT,path TEXT,PRIMARY KEY(workspace,tag)) STRICT;
       CREATE TABLE IF NOT EXISTS favorites(workspace TEXT,source TEXT,url TEXT,until INTEGER,PRIMARY KEY(workspace,source,url)) STRICT;
       CREATE TABLE IF NOT EXISTS dismissed(workspace TEXT,source TEXT,url TEXT,until INTEGER,PRIMARY KEY(workspace,source,url)) STRICT;
