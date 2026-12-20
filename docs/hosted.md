@@ -267,6 +267,11 @@ access and future work. It retains the account and history.
   public responses within a pass. The daily limits are 24 requests per
   public owner and 2,000 overall, with 600 for GitHub, 1,000 for npm and
   400 for PyPI. Each pass tries one public dataset per owner.
+- A manual website without search or email work uses no scheduled slots
+  after setup. Turning on weekly reviews queues the first review. Once
+  sent, the next one is due on Monday at 00:00 UTC. With search connected,
+  the earlier of the search and email deadlines wins. Mail failures keep
+  their 15-minute retry. A busy queue can delay the start of a check.
 - Cloudflare uses the site's dedicated credential outside the public
   budget. It checks up to three due datasets per site for a rolling
   21-day window. Older weeks fill in as the service runs. Failed checks

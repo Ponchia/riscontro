@@ -206,9 +206,16 @@ export class HostedService {
           return error(400, 'Choose your email preferences.');
         this.users.db
           .prepare(
-            'UPDATE owners SET weekly=?,alerts=?,paused=?,due=CASE WHEN paused=1 AND ?=0 THEN 0 ELSE due END WHERE id=?',
+            "UPDATE owners SET weekly=?,alerts=?,paused=?,due=CASE WHEN (paused=1 AND ?=0) OR (source='manual' AND weekly<>?) THEN 0 ELSE due END WHERE id=?",
           )
-          .run(+p.data.weekly, +p.data.alerts, +p.data.paused, +p.data.paused, owner.id);
+          .run(
+            +p.data.weekly,
+            +p.data.alerts,
+            +p.data.paused,
+            +p.data.paused,
+            +p.data.weekly,
+            owner.id,
+          );
       } else return error(404, 'Unknown action.');
       return Response.json({ saved: true });
     }

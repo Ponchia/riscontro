@@ -4,7 +4,14 @@ import { mkdir } from 'node:fs/promises';
 import { parseConfig, type Config } from '../config.js';
 import { prepareInstallation } from '../installation.js';
 import { invariant } from '../errors.js';
-import { type Grant, type Owner, type Accounts, type Invitations, mailbox } from './accounts.js';
+import {
+  type Grant,
+  type Owner,
+  type Accounts,
+  type Invitations,
+  mailbox,
+  idleDue,
+} from './accounts.js';
 
 const domain = z
   .string()
@@ -161,7 +168,17 @@ export async function provision(root: string, users: Accounts, owner: Owner, inp
   if (p.config) await prepareInstallation(root, owner.id, p.config, true);
   else await mkdir(join(root, owner.id), { mode: 0o700 });
   const result = users.db
-    .prepare('UPDATE owners SET kind=?,host=?,goal=?,source=? WHERE id=? AND kind IS NULL')
-    .run(p.kind, p.host, p.goal, p.source, owner.id);
+    .prepare(
+      'UPDATE owners SET kind=?,host=?,goal=?,source=?,state=?,due=? WHERE id=? AND kind IS NULL',
+    )
+    .run(
+      p.kind,
+      p.host,
+      p.goal,
+      p.source,
+      p.source === 'manual' ? 'manual' : 'queued',
+      p.source === 'manual' ? idleDue : 0,
+      owner.id,
+    );
   invariant(result.changes, 'Workspace already exists.');
 }

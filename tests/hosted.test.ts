@@ -134,7 +134,7 @@ test('business check-ins preserve unknowns and zero, reject foreign writes and r
   await new HostedJobs(root, broken, origin).tick(now);
   assert.equal((await a.me()).state, 'mail');
   await jobs.tick(later(16));
-  await jobs.tick(later(90));
+  assert.equal(await jobs.tick(later(90)), 0);
   assert.equal(mails.length, 3);
   assert.equal(mails[2]!.to, first);
   assert.match(mails[2]!.text, /bookings · 0/);
@@ -143,6 +143,35 @@ test('business check-ins preserve unknowns and zero, reject foreign writes and r
     later(7 * 1440),
   );
   assert.equal(mails.length, 3);
+});
+test('idle accounts yield all job slots and weekly reviews wake at the UTC boundary', async (t) => {
+  const { root, users, login, mails } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  for (const user of [a, b])
+    await user.save('setup', {
+      kind: 'website',
+      host: grant.host,
+      goal: 'calls',
+      automatic: false,
+    });
+  const jobs = new HostedJobs(root, users, origin);
+  assert.equal(await jobs.tick(now), 0);
+  const preferences = { weekly: true, alerts: false, paused: false };
+  await a.save('preferences', preferences);
+  assert.equal(await jobs.tick(now), 1);
+  assert.equal(mails.length, 3);
+  const monday = new Date('2026-10-19T00:00:00Z');
+  assert.equal(await jobs.tick(new Date(+monday - 1)), 0);
+  assert.equal(await jobs.tick(monday), 1);
+  assert.equal(mails.length, 4);
+  assert.equal(mails.at(-1)?.to, first);
+  assert.equal(await jobs.tick(new Date(+monday + 3600000)), 0);
+  const c = await login(second, new Date(+monday + 3600000));
+  await c.save('preferences', preferences);
+  assert.equal(await jobs.tick(new Date(+monday + 3600000)), 1);
+  assert.equal(mails.at(-1)?.to, second);
+  assert.equal(mails.filter((m) => m.subject === 'Your Riscontro week').length, 3);
 });
 test('a preview fills only missing fields, rejects stale or foreign confirmations and preserves target history across reloads', async (t) => {
   const { login, root, users, mails } = await fixture(t);
@@ -318,7 +347,7 @@ test('discovery requires owner consent, protects saved totals and limits each pi
   assert.equal((await b.me()).review.weeks[0].discovery, undefined);
   await a.save('discovery', { ...select, enabled: false });
   await a.save('discovery', select);
-  await jobs.tick(later(61));
+  assert.equal(await jobs.tick(later(61)), 0);
   assert.equal(requests.length, 2);
   invites.set(first, {
     search: { ...google, host: 'other.example' },
