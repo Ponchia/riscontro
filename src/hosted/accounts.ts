@@ -18,6 +18,8 @@ export type Invitation = {
   search?: GoogleAccess;
 };
 export type Invitations = Map<string, Invitation | undefined>;
+// Keep inactive manual accounts behind every real timestamp in the pending index.
+export const idleDue = Number.MAX_SAFE_INTEGER;
 export interface Owner {
   email: string;
   id: string;

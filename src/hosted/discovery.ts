@@ -54,7 +54,8 @@ export function setDiscovery(users: Accounts, owner: Owner, input: unknown) {
       'INSERT INTO search_sync(owner,enabled) VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET enabled=excluded.enabled',
     )
     .run(owner.id, +enabled);
-  if (enabled && !row) users.db.prepare('UPDATE owners SET due=0 WHERE id=?').run(owner.id);
+  if (enabled && !row?.enabled)
+    users.db.prepare('UPDATE owners SET due=MIN(due,?) WHERE id=?').run(row?.due ?? 0, owner.id);
   return true;
 }
 

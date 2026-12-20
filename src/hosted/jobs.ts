@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import type { Accounts, Owner } from './accounts.js';
+import { idleDue, type Accounts, type Owner } from './accounts.js';
+import { lastWeek } from './history.js';
+import { addDays } from '../time.js';
 import { summary } from './week.js';
 import { checkGrant } from './setup.js';
 import { sync } from '../sync.js';
@@ -86,12 +88,32 @@ export class HostedJobs {
     return due.length;
   }
   private finish(owner: Owner, state: State, at: number) {
-    const delay = { current: 60, collecting: 1, manual: 60, retry: 30, waiting: 60, mail: 15 }[
-      state
-    ];
+    const due =
+      state === 'manual'
+        ? this.nextManual(owner, at)
+        : at + { current: 60, collecting: 1, retry: 30, waiting: 60, mail: 15 }[state] * minute;
     this.users.db
       .prepare('UPDATE owners SET state=?,checked=?,due=? WHERE id=? AND paused=0')
-      .run(state, at, at + delay * minute, owner.id);
+      .run(state, at, due, owner.id);
+  }
+  private nextManual(owner: Owner, at: number) {
+    // Re-read after network and mail handoffs so an opt-in during a job isn't lost.
+    const row = this.users.db
+      .prepare(
+        "SELECT o.weekly,n.fingerprint,s.due FROM owners o LEFT JOIN notices n ON n.owner=o.id AND n.kind='weekly' LEFT JOIN search_sync s ON s.owner=o.id AND s.enabled=1 WHERE o.id=?",
+      )
+      .get(owner.id)!;
+    let due = idleDue;
+    if (row.weekly) {
+      const week = lastWeek(new Date(at));
+      due = row.fingerprint === week.to ? Date.parse(addDays(week.from, 14) + 'T00:00:00Z') : at;
+    }
+    // A withdrawn grant leaves its old deadline in place. Check again tomorrow.
+    if (typeof row.due === 'number') {
+      const grant = this.users.invites.get(owner.email)?.search;
+      due = Math.min(due, grant?.host === owner.host ? row.due : at + 1440 * minute);
+    }
+    return due;
   }
   private async site(owner: Owner, now: Date): Promise<State> {
     const grant = this.users.invites.get(owner.email)?.cloudflare;
@@ -129,6 +151,14 @@ export class HostedJobs {
   }
   private async notify(owner: Owner, now: Date) {
     if (!owner.weekly && !owner.alerts) return true;
+    if (
+      owner.weekly &&
+      !owner.alerts &&
+      this.users.db
+        .prepare("SELECT 1 FROM notices WHERE owner=? AND kind='weekly' AND fingerprint=?")
+        .get(owner.id, lastWeek(now).to)
+    )
+      return true;
     const report = await summary(
       join(this.root, owner.id),
       owner,

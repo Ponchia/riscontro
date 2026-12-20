@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Skip hourly checks for idle manual websites. Wake for search, a weekly
+  review or a retry, and avoid rebuilding a review that was already sent.
+
 - Let invited website owners turn on daily Search Console imports for
   their exact site. Fill gaps in the last 12 complete weeks while
   preserving saved counts. Compare traffic to up to three dedicated
