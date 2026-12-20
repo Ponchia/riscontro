@@ -182,5 +182,13 @@ In this mode each journey also requests the full portfolio and its compact
 card view. The runner compares metric values, project ownership and discussion
 counts, checks that the overview omits post details, and verifies discussion
 recovery during each restore. It reports mean JSON body sizes in bytes before
-compression. Compare sizes within one run. These journeys make five HTTPS
-requests each, so their times include more work than the default three.
+compression. Compare sizes within one run.
+
+The same session also requests the discussion inbox on a different
+installation, expects an access denial, then checks the first page on its
+own installation against the full report. Every installation uses the same
+project ID. The test verifies ownership, order, totals and demo link privacy.
+`meanInboxPageBytes` measures the average first page before compression.
+`p95InboxMs` measures the 95th percentile of authorized inbox reads over
+loopback HTTPS. These journeys make seven requests each, compared with three
+in the default run.
