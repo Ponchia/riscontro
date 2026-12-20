@@ -39,6 +39,10 @@ export function setupPlan(values) {
       error: 'Start with a lowercase project ID, up to 64 letters, digits, hyphens or underscores.',
     };
   const cli = 'npx --no-install riscontro';
+  // The pinned beta predates the new local defaults. Keep every generated
+  // command on the same explicit files, including the download-only flow.
+  const configArg = ' --config riscontro.config.json';
+  const files = configArg + ' --db .riscontro/riscontro.db';
   const init = [cli, 'init --project', project];
   const selected = [];
   for (const [field, label, pattern, limit, error] of sources) {
@@ -81,8 +85,12 @@ export function setupPlan(values) {
     ]
       .filter(Boolean)
       .join(' · '),
-    setup: [init.join(' '), cli + ' validate', cli + ' plan'].join('\n'),
-    collect: [cli + ' sync --ready-only', cli + ' channels ' + project, cli + ' serve'].join('\n'),
+    setup: [init.join(' '), cli + ' validate', cli + ' plan']
+      .map((line) => line + configArg)
+      .join('\n'),
+    collect: [cli + ' sync --ready-only', cli + ' channels ' + project, cli + ' serve']
+      .map((line) => line + files)
+      .join('\n'),
     daily: Boolean(values.package || values.pypi),
   };
 }

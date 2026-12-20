@@ -6,7 +6,7 @@ Lifecycle: current
 
 The [local command builder](https://ponchia.github.io/riscontro/cli/#setup)
 prepares commands for public GitHub, npm, PyPI and Docker Hub sources.
-Enter public identifiers only. Download `pulse.config.json` for anonymous
+Enter public identifiers only. Download `riscontro.config.json` for anonymous
 collection or use the generated initialization command. Check the plan first.
 
 Install Node.js 24.15 or newer. In an empty directory you control, run
@@ -22,20 +22,25 @@ when client configuration refers to a project-local binary.
 | Both sources in one project                   | `npx riscontro init --project my-lib --repository owner/repo --package @example/my-lib` |
 
 Skip initialization if you saved the downloaded file in this directory.
-Otherwise pick one initialization command. Substitute a lowercase project ID and real source
-names. Review the generated `pulse.config.json`. Initialization refuses to overwrite a
+Otherwise pick one initialization command and append `--config riscontro.config.json`.
+Substitute a lowercase project ID and real source names. The builder already
+includes the path flags required by beta.6. Review the generated
+`riscontro.config.json`. Initialization refuses to overwrite a
 file. For existing portfolios, edit the [configuration](configuration.md) instead.
 Keep configuration, databases, exports and credentials outside version control.
 
-1. Run `npx riscontro validate` and `npx riscontro plan` offline.
-2. To collect available public sources, run `npx riscontro sync --ready-only`
+1. Run `npx riscontro validate --config riscontro.config.json` and
+   `npx riscontro plan --config riscontro.config.json` offline.
+2. To collect available public sources, run
+   `npx riscontro sync --ready-only --config riscontro.config.json --db .riscontro/riscontro.db`
    in a shell without provider credentials. GitHub configurations made with
    `init` can optionally use a separate `GITHUB_TOKEN` for collection.
    The generated repository entry requests repository and release data only.
    Enable traffic groups deliberately if you have the required access.
-3. Check `npx riscontro doctor` and `npx riscontro brief my-lib` for actual coverage.
+3. Check `npx riscontro doctor --config riscontro.config.json --db .riscontro/riscontro.db`
+   and `npx riscontro brief my-lib --config riscontro.config.json --db .riscontro/riscontro.db` for actual coverage.
    A collector can succeed with no observations.
-4. In a shell without provider credentials, run `npx riscontro mcp-config --db .pulse/pulse.db`.
+4. In a shell without provider credentials, run `npx riscontro mcp-config --db .riscontro/riscontro.db`.
    Use the printed JSON in the client you trust. See [agent review](agent-review.md).
    The server reads stored evidence. Run collection separately to keep it current.
 

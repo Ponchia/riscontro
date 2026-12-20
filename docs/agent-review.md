@@ -37,7 +37,7 @@ comparison details. The demo includes deliberately incompatible calendars.
 
 **Switch to an existing database** · In the directory used for
 [collection](quickstart.md#use-the-npm-package), run
-`npx riscontro mcp-config --db .pulse/pulse.db`. Add `--config pulse.config.json`
+`npx riscontro mcp-config --db .riscontro/riscontro.db`. Add `--config riscontro.config.json`
 if you want the server to require a matching registered configuration.
 The check never creates, migrates or silently replaces a real database.
 If the file cannot be opened, confirm the absolute path and permissions.
