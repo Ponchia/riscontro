@@ -63,6 +63,31 @@ ranked, delayed, denied or incomplete. Bluesky post links currently require
 a PLC author DID and a lowercase alphanumeric post key. No result is proof
 of zero mentions. Keep using the source directly when search access is limited.
 
+## Find a hashtag on mastodon.social
+
+Use the [hashtag timeline](https://docs.joinmastodon.org/methods/timelines/#tag)
+to check a project tag, or import an authorized JSON array of
+[statuses](https://docs.joinmastodon.org/entities/Status/) from that timeline.
+An offline import works without provider access.
+
+```sh
+node dist/cli.js mentions sample --resource repository --source mastodon --tag ExampleLib --input statuses.json
+node dist/cli.js mentions sample --resource repository --source mastodon --tag ExampleLib --fetch
+```
+
+The live query requests up to 40 local posts from mastodon.social.
+It covers only that server. Access can change. If anonymous searches
+are unavailable, use authorized saved data. No result establishes that
+a hashtag has gone unused.
+
+Use the same tag syntax as Bluesky. Riscontro compares the structured tag
+name without regard to ASCII case. It keeps public original posts with
+a matching local account, post ID and permalink. It skips boosts, remote
+accounts and non-public posts, including unlisted posts. Replies, favourites
+and boosts are separate counters. The permalink identifies the account.
+Review matches before adding `--apply`. A deleted or edited post may no
+longer appear in future searches. Use `--forget` to remove its snapshot.
+
 ## Find articles and support questions
 
 Choose **Bronto Annotations** in the source demo. Its synthetic discussion
@@ -201,8 +226,9 @@ the latest saved counts.
 Open the private project report for dates containing the post. **Open
 original** leaves the dashboard for the public site. It sends no dashboard
 referrer. The dashboard never loads the original automatically. Private
-reports, backups and saved reviews can include the source permalink, which
-identifies the Bluesky account, the date, the match label and public counts.
+reports, backups and saved reviews can include the source permalink,
+the date, the match label and public counts. Links can identify the
+Bluesky, Mastodon or DEV account.
 The collector discards post text, profiles, submitted links, images and
 raw responses. Keep exported evidence private.
 
@@ -260,7 +286,7 @@ node dist/cli.js mentions sample
   1–20 provider requests. Plans exceeding the budget fail before any request.
   The command does not create a schedule or enforce a daily limit across runs.
 - Use only the fields above. Bluesky can also use `account` instead of
-  `tag`, or omit both to search for links. DEV and Stack Overflow require
+  `tag`, or omit both to search for links. Mastodon, DEV and Stack Overflow require
   `tag`. Include `--quota-root DIR` when fetching a watchlist containing
   Stack Overflow. Identical searches across projects
   share one response. Repeating one search in the same project is an error.

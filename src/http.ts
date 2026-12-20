@@ -3,6 +3,7 @@ import { retryAfterSeconds } from './retry-after.js';
 import type { PublicReadJob } from './public-reads.js';
 export type Fetcher = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 const ORIGINS = new Set([
+  'https://mastodon.social',
   'https://dev.to',
   'https://api.stackexchange.com',
   'https://public.api.bsky.app',
@@ -71,6 +72,19 @@ export class HttpClient {
     const target = new URL(url);
     if (!ORIGINS.has(target.origin) || target.username || target.password)
       throw new PulseError('CONFIG', 'Provider request origin is not permitted.');
+    if (target.hostname === 'mastodon.social') {
+      if (
+        !/^\/api\/v1\/timelines\/tag\/[a-z][a-z0-9_]{0,47}$/.test(target.pathname) ||
+        target.search !== '?local=true&limit=40' ||
+        target.hash ||
+        Object.keys(init).length
+      )
+        throw new PulseError(
+          'CONFIG',
+          'Only bounded anonymous local Mastodon hashtag requests are permitted.',
+        );
+      init = { method: 'GET', credentials: 'omit', referrerPolicy: 'no-referrer' };
+    }
     if (target.hostname === 'dev.to' || target.hostname === 'api.stackexchange.com') {
       const stack = target.hostname === 'api.stackexchange.com';
       const params = target.searchParams;

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Find public posts tagged on mastodon.social, compare replies, favourites
+  and boosts on refresh, and include local hashtags in watchlists.
+
 - Explore synthetic activity around a release, a Bluesky post, a DEV article
   and a Stack Overflow question on the public discussions page.
 

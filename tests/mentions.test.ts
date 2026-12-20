@@ -597,3 +597,106 @@ test('Stack Overflow duplicate, concurrent and provider waits survive reopening 
   timestamp += 86400000;
   await read('c');
 });
+
+test('Mastodon matches local public originals by tag and canonical post, refreshes counters and shares one anonymous request', async (t) => {
+  const { config, path, input, store } = await setup(t);
+  const selector = { source: 'mastodon', tag: 'Example', resource: 'source' };
+  const id = '123456789012345678';
+  const status = {
+    id,
+    visibility: 'public',
+    reblog: null,
+    url: 'https://mastodon.social/@ExampleDev/' + id,
+    created_at: '2026-10-13T00:30:00+02:00',
+    account: { username: 'ExampleDev', acct: 'ExampleDev', note: 'private-profile' },
+    tags: [{ name: 'examPLE' }],
+    content: 'private-body',
+    replies_count: 2,
+    favourites_count: 3,
+    reblogs_count: 1,
+  };
+  writeFileSync(
+    input,
+    JSON.stringify([
+      status,
+      status,
+      ...['private', 'unlisted', 'direct'].map((visibility) => ({
+        ...status,
+        visibility,
+        id: '2',
+      })),
+      { ...status, id: '3', reblog: status },
+      { ...status, id: '4', account: { ...status.account, acct: 'ExampleDev@elsewhere.invalid' } },
+      { ...status, id: '5', tags: [{ name: 'examples' }] },
+    ]),
+  );
+  const saved = await mentions(path, 'a', { ...selector, input, apply: true }, now);
+  assert.equal(saved.requests, 0);
+  assert.equal(saved.posts.length, 1);
+  assert.equal(saved.posts[0]?.url, status.url);
+  assert.equal(saved.posts[0]?.date, window.from);
+  assert.match(saved.posts[0]!.title, /Mastodon · #example · Replies 2 · Favourites 3 · Boosts 1/);
+  assert.doesNotMatch(JSON.stringify(await store.export()), /private-(body|profile)/);
+  const endpoint = 'https://mastodon.social/api/v1/timelines/tag/example?local=true&limit=40';
+  const policy = {
+    maxRequests: 1,
+    searches: [
+      { ...selector, project: 'a' },
+      { ...selector, tag: 'example', project: 'b' },
+    ],
+  };
+  const result = await watchMentions(
+    path,
+    policy,
+    { fetch: true, apply: true },
+    now,
+    config,
+    async (url, init) => {
+      assert.equal(String(url), endpoint);
+      assert.equal(init?.credentials, 'omit');
+      assert.equal(init?.redirect, 'manual');
+      assert.equal(init?.referrerPolicy, 'no-referrer');
+      assert.equal(init?.method, 'GET');
+      assert.equal(init?.headers, undefined);
+      return Response.json([{ ...status, replies_count: 4 }]);
+    },
+  );
+  assert.equal(result.requests, 1);
+  assert.deepEqual(
+    result.outcomes.map((o) => 'activity' in o && o.activity?.moreResponses),
+    [1, 0],
+  );
+  assert.doesNotMatch(JSON.stringify(result), /ExampleDev|mastodon.social|private-/);
+  const resource = config.resources[0]!;
+  for (const tag of [undefined, '#example', 'bad/tag', '1example', 'a'.repeat(49)])
+    assert.throws(() => discussionSearch(resource, { ...selector, tag }));
+  assert.throws(() => discussionSearch(resource, { ...selector, account: did }));
+  for (const change of [
+    { id: 123 },
+    { url: status.url + '?x' },
+    { url: status.url.replace('.social', '.social.invalid') },
+    { reblogs_count: -1 },
+  ])
+    await assert.rejects(
+      mentions(path, 'a', { ...selector, fetch: true, apply: true }, now, config, async () =>
+        Response.json([
+          { ...status, replies_count: 9 },
+          { ...status, ...change },
+        ]),
+      ),
+    );
+  assert.match((await mentions(path, 'a', {}, now)).posts[0]!.title, /Replies 4/);
+  const client = new HttpClient(async () => assert.fail('unexpected request'));
+  for (const url of [
+    endpoint.replace('local=true', 'local=false'),
+    endpoint.replace('limit=40', 'limit=41'),
+    endpoint + '&max_id=1',
+    endpoint.replace('/tag/example', '/home'),
+    endpoint.replace('.social', '.social.invalid'),
+  ])
+    await assert.rejects(client.json(url), { code: 'CONFIG' });
+  await assert.rejects(client.json(endpoint, { headers: { 'X-Test': 'fixture' } }), {
+    code: 'CONFIG',
+  });
+  assert.equal(client.requests, 0);
+});

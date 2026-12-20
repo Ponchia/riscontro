@@ -110,7 +110,7 @@ can prepare a private spreadsheet template and preview missing or conflicting
 dates for GitHub, npm, PyPI Stats, Plausible, Umami and Matomo.
 
 The source build also lets you [track public discussions](docs/discussions.md)
-on Bluesky and Hacker News, find tagged DEV articles and follow up on
+on Bluesky, mastodon.social and Hacker News, find tagged DEV articles and follow up on
 Stack Overflow questions with no answers. Compare activity around a post
 and check whether a release happened around the same time.
 Use a [saved watchlist](docs/discussions.md#check-several-projects-together)
