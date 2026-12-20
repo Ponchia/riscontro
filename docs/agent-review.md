@@ -58,6 +58,11 @@ CLI command in your scripts. The configuration, `.pulse/` database paths,
 stay compatible. Existing database migrations belong to the collector.
 Make a backup before upgrading a collector. The MCP reader never migrates it.
 
+The current plugin reads `RISCONTRO_CLI_PATH`, `RISCONTRO_CONFIG_PATH`
+and `RISCONTRO_DB_PATH`. The three older `PULSE_` names work as a
+complete set. Switch all three together. The launcher refuses a mix
+so it cannot combine a configuration and database from two setups.
+
 Generate a new local entry with `npx riscontro mcp-config --db .pulse/pulse.db`.
 Review the paths, switch the client to the new entry and verify
 `list_projects`. Avoid running both entries against the same portfolio.
@@ -87,9 +92,9 @@ From the repository root, set absolute paths in the same terminal that will
 launch the client:
 
 ```sh
-export PULSE_CLI_PATH="$(pwd)/dist/cli.js"
-export PULSE_CONFIG_PATH="$(pwd)/.riscontro/demo.config.json"
-export PULSE_DB_PATH="$(pwd)/.riscontro/demo.db"
+export RISCONTRO_CLI_PATH="$(pwd)/dist/cli.js"
+export RISCONTRO_CONFIG_PATH="$(pwd)/.riscontro/demo.config.json"
+export RISCONTRO_DB_PATH="$(pwd)/.riscontro/demo.db"
 ```
 
 For a Codex client with the `codex plugin` commands, register the local
@@ -127,8 +132,8 @@ the [private setup workflow](quickstart.md#configure-a-real-installation) or
 an explicit archive restore, then replace the two data paths:
 
 ```sh
-export PULSE_CONFIG_PATH="/private/riscontro/riscontro.config.json"
-export PULSE_DB_PATH="/private/riscontro/riscontro.db"
+export RISCONTRO_CONFIG_PATH="/private/riscontro/riscontro.config.json"
+export RISCONTRO_DB_PATH="/private/riscontro/riscontro.db"
 ```
 
 Keep demo and real databases separate. The MCP process requires an already
@@ -180,8 +185,8 @@ authentication. Its evidence comes from the hosted database; no local copy or
 provider credentials are required in the client.
 
 Place the existing reporting token in the client's private environment as
-`PULSE_REPORT_TOKEN`. It is the same secret configured on the Riscontro server as
-`PULSE_API_TOKEN`; the name here separates the client setting from server setup.
+`RISCONTRO_REPORT_TOKEN`. It is the same secret configured on the Riscontro server as
+`RISCONTRO_API_TOKEN`; the name here separates the client setting from server setup.
 Do not put its literal value in a command, committed configuration or chat.
 
 A Codex client can register the private endpoint while referencing that
@@ -190,7 +195,7 @@ environment variable:
 ```sh
 codex mcp add riscontro \
   --url https://YOUR-RISCONTRO-HOST/mcp \
-  --bearer-token-env-var PULSE_REPORT_TOKEN
+  --bearer-token-env-var RISCONTRO_REPORT_TOKEN
 ```
 
 That command changes the client's MCP configuration when the owner runs it.
@@ -204,7 +209,7 @@ configuration outside Git, then pass it with `--mcp-config`:
       "type": "http",
       "url": "https://YOUR-RISCONTRO-HOST/mcp",
       "headers": {
-        "Authorization": "Bearer ${PULSE_REPORT_TOKEN}"
+        "Authorization": "Bearer ${RISCONTRO_REPORT_TOKEN}"
       }
     }
   }

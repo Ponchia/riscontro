@@ -239,7 +239,7 @@ test('wildcard listener is opt-in and rejects invalid origins and tokens before 
         {},
         { host: '0.0.0.0', publicOrigin: 'https://pulse.example.test/', token: 'short' },
       ),
-      /PULSE_API_TOKEN/,
+      /RISCONTRO_API_TOKEN/,
     );
     await assert.rejects(
       startServer(

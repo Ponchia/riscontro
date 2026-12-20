@@ -13,13 +13,14 @@ import { collectHistory } from './history.js';
 import { collectReconciliation } from './reconcile.js';
 import { scheduleOptions } from './worker-schedule.js';
 import { RiscontroError, safeError } from './errors.js';
-import type { Secrets } from './auth.js';
+import { dashboardToken, type Secrets } from './auth.js';
 import { workerAccess, type AccessEnvironment } from './api/access.js';
 export interface WorkerEnv
   extends AccessEnvironment, AggregateEnvironment, WorkerConfigEnvironment {
   DB: D1Like;
   ASSETS: { fetch(request: Request): Promise<Response> };
   PULSE_API_TOKEN?: string;
+  RISCONTRO_API_TOKEN?: string;
   GITHUB_TOKEN?: string;
   CLOUDFLARE_API_TOKEN?: string;
   GOOGLE_ACCESS_TOKEN?: string;
@@ -136,7 +137,7 @@ export default {
           return data;
         },
         secrets: environmentSecrets(env),
-        apiToken: env.PULSE_API_TOKEN ?? '',
+        apiToken: dashboardToken(env) ?? '',
         access: workerAccess(env),
         bindings: workerBindings(env),
         asset: (path) => env.ASSETS.fetch(new Request(new URL(path, request.url))),

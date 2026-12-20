@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util';
 import { validateCliInput } from './cli-options.js';
 import { localConfig, localDatabase } from './local-paths.js';
+import { dashboardToken } from './auth.js';
 import { readFileSync, realpathSync } from 'node:fs';
 import { readFile, writeFile, mkdir, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -1205,13 +1206,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return 0;
     }
     if (command === 'serve' || (isDemo && v.serve)) {
-      const configuredToken = process.env.PULSE_API_TOKEN;
+      const configuredToken = dashboardToken(process.env);
       const host = v.host ?? '127.0.0.1';
       const publicOrigin = v['public-origin'];
       if (!['127.0.0.1', '::1', 'localhost'].includes(host) && !configuredToken)
         throw new RiscontroError(
           'AUTH',
-          'Non-loopback serving requires an explicitly configured strong PULSE_API_TOKEN.',
+          'Non-loopback serving requires an explicitly configured strong RISCONTRO_API_TOKEN.',
         );
       // Keep the displayable, newly generated local token separate from the
       // operator-provided secret. Never send configured credentials to output.

@@ -28,9 +28,9 @@ async function availablePort(): Promise<number> {
   );
   return port;
 }
-for (const configured of [false, true]) {
+for (const configured of [undefined, 'RISCONTRO_API_TOKEN', 'PULSE_API_TOKEN']) {
   test(
-    `local startup ${configured ? 'never logs a configured reporting token' : 'shows only its freshly generated local token'}`,
+    `local startup ${configured ? 'never logs ' + configured : 'shows only its freshly generated local token'}`,
     { timeout: 25000 },
     async () => {
       const dir = directory(),
@@ -40,7 +40,7 @@ for (const configured of [false, true]) {
         PATH: process.env.PATH,
         HOME: dir,
         TZ: 'UTC',
-        ...(configured ? { PULSE_API_TOKEN: supplied } : {}),
+        ...(configured ? { [configured]: supplied } : {}),
       };
       const child = spawn(
         process.execPath,
@@ -123,6 +123,21 @@ test('an explicitly configured invalid token fails without printing or generatin
     assert.equal(response.status, 1);
     assert.match(response.stderr, /AUTH/);
     assert.ok(!response.stdout.includes('One-session local access token:'));
+    const mixed = spawnSync(process.execPath, ['--import', loader, cli, 'serve'], {
+      cwd: dir,
+      encoding: 'utf8',
+      timeout: 10000,
+      env: {
+        PATH: process.env.PATH,
+        HOME: dir,
+        TZ: 'UTC',
+        PULSE_API_TOKEN: 'synthetic-old-dashboard-token',
+        RISCONTRO_API_TOKEN: 'synthetic-current-dashboard-token',
+      },
+    });
+    assert.equal(mixed.status, 1);
+    assert.match(mixed.stderr, /Conflicting dashboard credentials/);
+    assert.doesNotMatch(mixed.stderr + mixed.stdout, /synthetic-|One-session/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

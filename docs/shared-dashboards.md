@@ -48,11 +48,15 @@ secret channel. Avoid shell arguments, URLs, screenshots or logs.
 An existing [pilot layout](managed-pilot.md#prepare-one-isolated-pilot)
 can be used directly if its files meet the checks below. Each folder needs
 a matching `riscontro.config.json` and `data/riscontro.db`. The owner-only
-`dashboard.env` must contain one unquoted `PULSE_API_TOKEN` assignment
+`dashboard.env` must contain one unquoted `RISCONTRO_API_TOKEN` assignment
 with 32–256 ASCII letters, digits or the characters `._~-`. Use a fresh
 random key per owner. The server ignores the process-wide token. The
 directory and files must be ordinary paths with no symlinks or shared
 hard-linked files.
+
+Legacy files with a single `PULSE_API_TOKEN` assignment remain readable.
+New installations and explicit key rotations write `RISCONTRO_API_TOKEN`.
+Upgrade readers before rotating a key. No existing keys change on upgrade.
 
 Use [history import](history-and-capacity.md#import-daily-files) with that
 owner's explicit `--config` and `--db` paths. Obtain authorization before

@@ -37,14 +37,14 @@ export async function dashboardKey(dir: string) {
       'Check dashboard credential size and owner-only permissions.',
     );
   // One assignment, no dotenv expansion or collector environment.
-  const key = /^PULSE_API_TOKEN=([A-Za-z0-9._~-]{32,256})\r?\n?$/.exec(
+  const key = /^(?:RISCONTRO|PULSE)_API_TOKEN=([A-Za-z0-9._~-]{32,256})\r?\n?$/.exec(
     await readFile(path, 'utf8'),
   )?.[1];
   if (!key) throw new RiscontroError('CONFIG', 'Invalid dashboard credential file.');
   return key;
 }
 
-const freshKeyFile = () => 'PULSE_API_TOKEN=' + randomBytes(32).toString('hex') + '\n';
+const freshKeyFile = () => 'RISCONTRO_API_TOKEN=' + randomBytes(32).toString('hex') + '\n';
 
 /** Replace one private dashboard credential only. Exclusive staging prevents
  * overlapping rotations from publishing a half-written key. */

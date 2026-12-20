@@ -14,11 +14,20 @@ async function main() {
     return;
   }
   if (process.argv.length !== 2) {
-    refuse('Set the three PULSE path environment variables; no launcher arguments are accepted.');
+    refuse(
+      'Set the three RISCONTRO path environment variables. No launcher arguments are accepted.',
+    );
     return;
   }
 
-  const names = ['PULSE_CLI_PATH', 'PULSE_CONFIG_PATH', 'PULSE_DB_PATH'];
+  const keys = ['CLI_PATH', 'CONFIG_PATH', 'DB_PATH'];
+  const provided = (prefix) => keys.some((key) => process.env[prefix + key] !== undefined);
+  if (provided('RISCONTRO_') && provided('PULSE_')) {
+    refuse('Use one complete set of RISCONTRO paths. Remove the older PULSE settings first.');
+    return;
+  }
+  const prefix = provided('PULSE_') ? 'PULSE_' : 'RISCONTRO_';
+  const names = keys.map((key) => prefix + key);
   const paths = [];
   for (const name of names) {
     const path = process.env[name];

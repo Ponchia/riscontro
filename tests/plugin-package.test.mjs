@@ -46,7 +46,7 @@ test('launcher refuses missing owner paths without writing protocol output', () 
   const result = spawnSync(process.execPath, [launcher], { env: {}, encoding: 'utf8' });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
-  assert.match(result.stderr, /PULSE_CLI_PATH must be an absolute path/);
+  assert.match(result.stderr, /RISCONTRO_CLI_PATH must be an absolute path/);
 });
 
 test('launcher preserves private paths as arguments and excludes provider credentials', async () => {
@@ -61,22 +61,32 @@ test('launcher preserves private paths as arguments and excludes provider creden
       cli,
       "process.stdout.write(JSON.stringify({args:process.argv.slice(2),hasProviderKey:'PULSE_TEST_PROVIDER_KEY' in process.env,hasNodeOptions:'NODE_OPTIONS' in process.env}));process.exitCode=23;",
     );
-    const result = spawnSync(process.execPath, [launcher], {
-      env: {
-        PULSE_CLI_PATH: cli,
-        PULSE_CONFIG_PATH: config,
-        PULSE_DB_PATH: db,
-        PULSE_TEST_PROVIDER_KEY: 'synthetic-do-not-forward',
-        NODE_OPTIONS: '--no-warnings',
-      },
+    for (const prefix of ['RISCONTRO', 'PULSE']) {
+      const result = spawnSync(process.execPath, [launcher], {
+        env: {
+          [prefix + '_CLI_PATH']: cli,
+          [prefix + '_CONFIG_PATH']: config,
+          [prefix + '_DB_PATH']: db,
+          PULSE_TEST_PROVIDER_KEY: 'synthetic-do-not-forward',
+          NODE_OPTIONS: '--no-warnings',
+        },
+        encoding: 'utf8',
+      });
+      assert.equal(result.status, 23);
+      assert.equal(result.stderr, '');
+      const output = JSON.parse(result.stdout);
+      assert.deepEqual(output.args, ['mcp', '--config', config, '--db', db]);
+      assert.equal(output.hasProviderKey, false);
+      assert.equal(output.hasNodeOptions, false);
+    }
+    const mixed = spawnSync(process.execPath, [launcher], {
+      env: { RISCONTRO_CLI_PATH: cli, PULSE_CONFIG_PATH: config, PULSE_DB_PATH: db },
       encoding: 'utf8',
     });
-    assert.equal(result.status, 23);
-    assert.equal(result.stderr, '');
-    const output = JSON.parse(result.stdout);
-    assert.deepEqual(output.args, ['mcp', '--config', config, '--db', db]);
-    assert.equal(output.hasProviderKey, false);
-    assert.equal(output.hasNodeOptions, false);
+    assert.equal(mixed.status, 1);
+    assert.equal(mixed.stdout, '');
+    assert.match(mixed.stderr, /one complete set/);
+    assert.ok(!mixed.stderr.includes(dir));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -18,7 +18,7 @@ export default defineConfig({
     url: 'http://127.0.0.1:4178/health',
     reuseExistingServer: false,
     timeout: 30000,
-    env: { PULSE_API_TOKEN: 'synthetic-browser-test-token-not-a-real-secret' },
+    env: { RISCONTRO_API_TOKEN: 'synthetic-browser-test-token-not-a-real-secret' },
   },
   reporter: [['list']],
 });

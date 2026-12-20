@@ -3,6 +3,16 @@ import { RiscontroError } from './errors.js';
 import { HttpClient } from './http.js';
 import { object, text } from './validation.js';
 export type Secrets = Record<string, string | undefined>;
+/** Do not silently switch a dashboard to another credential during an upgrade. */
+export function dashboardToken(env: { RISCONTRO_API_TOKEN?: string; PULSE_API_TOKEN?: string }) {
+  const { RISCONTRO_API_TOKEN: current, PULSE_API_TOKEN: legacy } = env;
+  if (current !== undefined && legacy !== undefined && current !== legacy)
+    throw new RiscontroError(
+      'AUTH',
+      'Conflicting dashboard credentials. Configure only RISCONTRO_API_TOKEN.',
+    );
+  return current ?? legacy;
+}
 function required(env: Secrets, name: string | undefined): string {
   const value = name ? env[name] : undefined;
   if (!value?.trim())

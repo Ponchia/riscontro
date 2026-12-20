@@ -2,7 +2,7 @@
 
 Lifecycle: current
 
-Every `/api/v1/` endpoint requires `Authorization: Bearer <PULSE_API_TOKEN>` or
+Every `/api/v1/` endpoint requires `Authorization: Bearer <RISCONTRO_API_TOKEN>` or
 a signed browser session. Session cookies are HTTP-only, SameSite Strict,
 secure over HTTPS and expire after one hour. `/health` is a minimal public
 liveness check with no project information.

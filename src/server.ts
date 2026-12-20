@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.js';
-import type { Secrets } from './auth.js';
+import { dashboardToken, type Secrets } from './auth.js';
 import { RiscontroError } from './errors.js';
 import { Store } from './storage/store.js';
 import { handle } from './api/handler.js';
@@ -14,7 +14,7 @@ export async function startServer(
   {
     port = 4177,
     host = '127.0.0.1',
-    token = secrets.PULSE_API_TOKEN ?? '',
+    token = dashboardToken(secrets) ?? '',
     publicOrigin,
     bindings,
   }: {
@@ -57,7 +57,7 @@ export async function startServer(
       'Non-loopback listening requires an exact HTTPS public origin and a reverse proxy.',
     );
   if (token.length < 24)
-    throw new RiscontroError('AUTH', 'PULSE_API_TOKEN must contain at least 24 characters.');
+    throw new RiscontroError('AUTH', 'RISCONTRO_API_TOKEN must contain at least 24 characters.');
   return listenForReports(host, port, (authority) => {
     const base = publicUrl?.origin ?? `http://${authority}`;
     try {
