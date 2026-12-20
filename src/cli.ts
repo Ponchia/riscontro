@@ -68,8 +68,9 @@ riscontro mentions PROJECT --resource ID --source linkedin --input FILE
   [--account urn:li:organization:ID | --tag TAG] [--only ID] [--apply] [--json]
                                          Import reviewed links or a saved Posts API response
 riscontro mentions PROJECT --forget ID [--apply]  Preview or remove one tracked post
-riscontro mentions-watch --input FILE [--fetch [--quota-root DIR] [--apply]]
+riscontro mentions-watch --input FILE [--fetch [--quota-root DIR] [--apply] [--changes]]
                                          Plan public searches or refresh a saved watchlist
+                                         --changes includes private IDs and links for follow-up
 riscontro validate                       Validate project mappings and credential references
 riscontro coverage --input FILE         Offline GitHub/npm and website-source coverage; no DB or API access
 riscontro coverage-report --input FILE  Read intended coverage, publications and source lag from existing storage
@@ -194,6 +195,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       account: { type: 'string' },
       tag: { type: 'string' },
       fetch: { type: 'boolean' },
+      changes: { type: 'boolean' },
       forget: { type: 'string' },
       'quota-root': { type: 'string' },
       only: { type: 'string' },

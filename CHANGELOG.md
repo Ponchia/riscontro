@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `--changes` to an online watchlist check to see a private shortlist
+  of new posts and changing conversations. Use project-specific `ignore`
+  IDs to keep unwanted matches out of future updates.
+
 - Review discussions across projects in one private inbox. Narrow the
   list by project, source, unanswered questions or LinkedIn promotions.
   Jump to a specific post to compare project activity around its date.

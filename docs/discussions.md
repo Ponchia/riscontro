@@ -310,7 +310,7 @@ the source. Keep a [restorable backup](operations.md) before applying changes.
 
 Use a private watchlist to repeat the same searches in one SQLite
 installation. Start with `mentions` to check the match quality of each
-search. Watchlist apply tracks every matching post. Use individual searches
+search. Watchlist apply tracks every matching post except ignored IDs. Use individual searches
 and `--only` when you need to choose each result yourself.
 
 Save this example as `watch.json` in a private directory. Use resource
@@ -345,6 +345,53 @@ node dist/cli.js mentions-watch --input watch.json --fetch --apply
 node dist/cli.js mentions sample
 ```
 
+### Find the threads that need a reply
+
+The default summary omits project identifiers and post details. Add
+`--changes` to see private links and counter changes in the same pass.
+Use it only where the output stays private. Avoid public CI logs.
+
+```sh
+node dist/cli.js mentions-watch --input watch.json --fetch --changes
+```
+
+Each successful project includes up to ten entries in `changes.items` and
+the number left out in `changes.omitted`. Newly unanswered questions come
+first, followed by questions that gained their first answer, higher reply
+or comment counts, other question status changes, new posts and other
+counter changes. Within a group the most recent publication day comes first.
+The links can identify authors. Verify the current thread before replying.
+
+The output uses the same provider responses as the summary. It makes no
+extra requests. An online preview keeps the old baseline. Include
+`--apply` to save the refreshed snapshots. A later pass will only show
+new differences. A check date alone does not count as a change.
+
+### Ignore repeat matches
+
+Add an optional `ignore` array next to `searches`. Copy the discussion
+`id` from private change output, a single-search preview or the inbox
+page export. Replace this synthetic ID with one from the same project.
+
+```json
+{
+  "maxRequests": 1,
+  "searches": [
+    { "project": "sample", "resource": "repository", "source": "bluesky", "tag": "ExampleLib" }
+  ],
+  "ignore": ["mention:sample:0000000000000000000000000000000000000000000000000000000000000000"]
+}
+```
+
+Use at most 500 unique IDs. An ID covers all searches for that project
+in this file. It cannot suppress the same post in another project.
+The search still runs. `matches` includes the ignored results and
+`ignored` counts them separately. They do not consume timeline space
+or change any stored snapshot. Existing entries stay visible. To remove
+one, use `mentions PROJECT --forget ID` and review before applying.
+Remove the ID from the file to resume tracking. A different watchlist
+or an individual search has its own scope.
+
 ### Request and publication limits
 
 - Use a file up to 64 KiB with 1–100 searches and a per-invocation budget of
@@ -363,7 +410,7 @@ node dist/cli.js mentions sample
   its first search in the file. A search failure also gives `failedSearch`.
   `matches` counts distinct posts after mapping and deduplication.
   `adds` and `refreshes` describe the proposed changes. `published` counts
-  committed entries. The summary omits project identifiers and post details.
+  committed entries. Without `--changes` the summary omits project identifiers and post details.
   Exit code 2 means one or more projects failed. Exit code 1 indicates an
   invalid command, plan or installation.
 - If a post matches several searches, the first match in file order wins

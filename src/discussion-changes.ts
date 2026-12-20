@@ -72,6 +72,11 @@ export function describeChange(change: DiscussionChange) {
   return 'Compared with ' + change.baseline + ' · ' + details.join(' · ');
 }
 
+function moreReplies(change: DiscussionChange) {
+  return change.counters.some(
+    (c) => ['Replies', 'Comments', 'Answers'].includes(c.name) && c.delta > 0,
+  );
+}
 export function summarizeChanges(posts: readonly { change?: DiscussionChange }[]) {
   let changed = 0,
     moreResponses = 0,
@@ -79,13 +84,64 @@ export function summarizeChanges(posts: readonly { change?: DiscussionChange }[]
   for (const { change } of posts) {
     if (!change) continue;
     changed++;
-    if (
-      change.counters.some(
-        (c) => ['Replies', 'Comments', 'Answers'].includes(c.name) && c.delta > 0,
-      )
-    )
-      moreResponses++;
+    if (moreReplies(change)) moreResponses++;
     if (change.status?.from === 'unanswered' && change.status.to === 'has answers') firstAnswers++;
   }
   return { changed, moreResponses, firstAnswers };
+}
+
+type Candidate = {
+  id: string;
+  date: string;
+  title: string;
+  url?: string;
+  action: string;
+  change?: DiscussionChange;
+};
+function reason(post: Candidate) {
+  if (post.action === 'add') {
+    if (post.title.startsWith('Stack Overflow · ') && post.title.includes(' · No answers · '))
+      return 'unanswered';
+    return 'new';
+  }
+  const change = post.change;
+  if (!change) return;
+  if (change.status?.to === 'unanswered') return 'unanswered';
+  if (change.status?.from === 'unanswered' && change.status.to === 'has answers')
+    return 'first-answer';
+  if (moreReplies(change)) return 'more-responses';
+  return change.status ? 'question-status' : 'counters';
+}
+const priorities = [
+  'unanswered',
+  'first-answer',
+  'more-responses',
+  'question-status',
+  'new',
+  'counters',
+];
+/** Private output only. No raw text, retained credentials or second provider read. */
+export function watchChanges(posts: readonly Candidate[]) {
+  const items = posts.flatMap((post) => {
+    const why = reason(post);
+    if (!why) return [];
+    const { id, date, url, title, change } = post;
+    return [
+      {
+        reason: why,
+        id,
+        date,
+        url,
+        source: title.split(' · ', 1)[0],
+        ...(change ? { change } : {}),
+      },
+    ];
+  });
+  items.sort(
+    (a, b) =>
+      priorities.indexOf(a.reason) - priorities.indexOf(b.reason) ||
+      b.date.localeCompare(a.date) ||
+      a.id.localeCompare(b.id),
+  );
+  return { items: items.slice(0, 10), omitted: Math.max(0, items.length - 10) };
 }
