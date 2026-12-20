@@ -1,17 +1,47 @@
+import { tools } from './insights.js';
 import { netlifyTotals } from './netlify.js';
 let selected = '';
 const labels = {
-  en: ['Weekly review', 'Connections', 'Import data', 'Campaigns', 'Workspaces', 'Preferences'],
-  it: ['Riepilogo', 'Connessioni', 'Importa dati', 'Campagne', 'Spazi di lavoro', 'Preferenze'],
+  en: [
+    'Weekly review',
+    'Trends',
+    'Portfolio',
+    'Connections',
+    'Import data',
+    'Campaigns',
+    'Workspaces',
+    'Preferences',
+  ],
+  it: [
+    'Riepilogo',
+    'Tendenze',
+    'Panoramica',
+    'Connessioni',
+    'Importa dati',
+    'Campagne',
+    'Spazi di lavoro',
+    'Preferenze',
+  ],
   de: [
     'Wochenbericht',
+    'Trends',
+    'Übersicht',
     'Verbindungen',
     'Datenimport',
     'Kampagnen',
     'Arbeitsbereiche',
     'Einstellungen',
   ],
-  fr: ['Bilan', 'Connexions', 'Importer', 'Campagnes', 'Espaces de travail', 'Préférences'],
+  fr: [
+    'Bilan',
+    'Tendances',
+    'Portefeuille',
+    'Connexions',
+    'Importer',
+    'Campagnes',
+    'Espaces de travail',
+    'Préférences',
+  ],
 };
 const names = {
   ga4: 'Google Analytics 4',
@@ -115,7 +145,10 @@ export function workspace(model, request, load, run) {
   const p = model.portal,
     r = model.review;
   const api = (action, value) =>
-    request(['audit', 'import'].includes(action) ? 'totals' : 'tools', { action, value });
+    request(['audit', 'import', 'package-history'].includes(action) ? 'totals' : 'tools', {
+      action,
+      value,
+    });
   const save = async (action, value, message) => {
     await api(action, value);
     await load(message);
@@ -172,7 +205,33 @@ export function workspace(model, request, load, run) {
   panel.id = 'activePanel';
   panel.hidden = true;
   const words = labels[set.language] ?? labels.en;
-  const actions = { review, connections, imports, campaigns, spaces, settings };
+  const views = tools({ api, save, button, field, form, download, model, open });
+  function display(key, draw) {
+    const area = el('div');
+    area.append(hint('Reading saved data…'));
+    panel.append(area);
+    run(async () => {
+      try {
+        const data = await api(key);
+        if (!area.isConnected) return;
+        area.replaceChildren();
+        draw(area, data);
+      } catch (error) {
+        area.replaceChildren(hint('Could not read the saved report. Reopen this panel to retry.'));
+        throw error;
+      }
+    });
+  }
+  const actions = {
+    review,
+    trends: () => display('trends', views.trends),
+    portfolio: () => display('portfolio', views.board),
+    connections,
+    imports,
+    campaigns,
+    spaces,
+    settings,
+  };
   for (const [i, key] of Object.keys(actions).entries()) {
     if (key === 'campaigns' && !model.host) continue;
     const b = button(nav, words[i], () => open(key), '');
@@ -550,6 +609,7 @@ export function workspace(model, request, load, run) {
     button(panel, 'Refresh connections', () => load('Connection status updated.'));
   }
   function imports() {
+    views.packages(panel);
     panel.append(
       hint(
         'Use one row per day and measure. Compare corrections before saving. Keep contact details, private messages and transaction IDs out of the file.',

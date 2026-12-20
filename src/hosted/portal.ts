@@ -1,3 +1,5 @@
+import { insights, portfolio, changeMilestone } from './insights.js';
+import { packageHistory } from './packages.js';
 import { join } from 'node:path';
 import type { Accounts, Owner } from './accounts.js';
 import { invariant } from '../errors.js';
@@ -24,6 +26,7 @@ import {
   chooseSource,
   hideItem,
   registerProject,
+  projectInfo,
   acceptAudit,
 } from './sources.js';
 import {
@@ -32,6 +35,7 @@ import {
   optionsFor,
   prefs,
   readSnapshot,
+  snapshot,
   signals,
   sourceWeek,
   mappings,
@@ -60,6 +64,7 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
     id,
     settings,
     feeds,
+    project: projectInfo(users, owner),
     viewers,
     spaces: spaces(users, owner),
     max: limit(users, owner),
@@ -98,6 +103,25 @@ export async function command(
   if (action === 'identity') return identity(users, owner, value, now);
   invariant(owner.kind, 'Set up a workspace.');
   switch (action) {
+    case 'portfolio':
+      return portfolio(root, users, owner, now);
+    case 'trends':
+      return insights(root, users, owner, now);
+    case 'focus': {
+      const key = typeof value === 'string' ? value : null;
+      invariant(
+        key !== null &&
+          (!key || (await insights(root, users, owner, now)).rows.some((row) => row.key === key)),
+        'Select an available measure.',
+      );
+      snapshot(users, id, 'focus', key);
+      break;
+    }
+    case 'milestone':
+      changeMilestone(users, id, now, value);
+      break;
+    case 'package-history':
+      return packageHistory(root, users, owner, now, session, value);
     case 'months':
       return {
         rows: months(users, id, now),

@@ -188,6 +188,37 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(page.locator('#activePanel')).toContainText('Netlify Forms');
     await expect(page.locator('#activePanel')).toContainText('Google Analytics 4');
     await expect(page.locator('#activePanel')).toContainText('1/7');
+    await button('Trends').click();
+    const tools = page.locator('#activePanel');
+    await tools
+      .getByRole('combobox', { name: 'Measure', exact: true })
+      .selectOption('weekly/bookings/');
+    await tools.getByRole('combobox', { name: 'Weeks per period', exact: true }).selectOption('1');
+    await expect(tools.locator('.plot-line')).toHaveCount(2);
+    await tools.getByText('Add a milestone', { exact: true }).click();
+    await tools.getByLabel('Milestone date').fill(dates[1]!);
+    await button('Save milestone').click();
+    await expect(tools.locator('.week-event')).toContainText(['Sent newsletter']);
+    await tools.getByRole('combobox', { name: 'Weeks per period' }).selectOption('1');
+    await tools.getByRole('combobox', { name: 'Compare around' }).selectOption({ index: 1 });
+    await expect(tools).toContainText('excluded.');
+    await expect(tools.locator('.plot-line')).toHaveCount(2);
+    await tools.getByRole('combobox', { name: 'Also show' }).selectOption('weekly/visits/');
+    await expect(tools.locator('.period-tiles')).toHaveCount(2);
+    await expect(tools.locator('.plot-line.secondary')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Pin to portfolio').click();
+    await expect(button('Unpin from portfolio')).toBeVisible();
+    await expect(tools.getByRole('combobox', { name: 'Measure', exact: true })).toHaveValue(
+      'weekly/bookings/',
+    );
+    const weeklyFile = page.waitForEvent('download');
+    await button('Download 52 weeks').click();
+    const weeklyStream = await (await weeklyFile).createReadStream();
+    const weeklyChunks: Buffer[] = [];
+    for await (const part of weeklyStream) weeklyChunks.push(part);
+    expect(Buffer.concat(weeklyChunks).toString().trim().split('\n')).toHaveLength(53);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Campaigns').click();
     await page.getByLabel('Campaign ID', { exact: true }).fill('workshop');
     await page.getByLabel('Source', { exact: true }).fill('linkedin');
@@ -205,7 +236,10 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('New hostname').fill('second.example');
     await button('Add workspace').click();
     await expect(page.getByRole('heading', { name: 'second.example' })).toBeVisible();
-    await button('Workspaces').click();
+    await button('Portfolio').click();
+    await expect(tools.locator('.portfolio-card')).toHaveCount(2);
+    await expect(tools).toContainText('Weekly check-in · bookings');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Open practice.example').click();
     await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
@@ -229,6 +263,33 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('Project name').fill('Sample library');
     await page.getByLabel('npm package').fill('sample-library');
     await button('Create project workspace').click();
+    await button('Import data').click();
+    await tools.getByText('Recover package downloads', { exact: true }).click();
+    await tools.getByRole('combobox', { name: 'Archive format' }).selectOption('json');
+    const day = dates[1]!;
+    await tools.getByLabel('Package history file').setInputFiles({
+      name: 'sample.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          package: 'sample-library',
+          start: day,
+          end: day,
+          downloads: [{ day, downloads: 12 }],
+        }),
+      ),
+    });
+    await button('Preview package history').click();
+    await expect(tools).toContainText('1 new day');
+    await button('Save package history').click();
+    await expect(page.getByText(/History saved/)).toBeVisible();
+    await button('Trends').click();
+    await tools
+      .getByRole('combobox', { name: 'Measure', exact: true })
+      .selectOption('npm/downloads/archive');
+    await expect(tools.locator('.week-plot')).toContainText('1/7 days · Partial');
+    await expect(tools).toContainText('Incomplete comparison');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Connections').click();
     await page.getByLabel('Exact package version').fill('1.2.3');
     await button('Track package version').click();

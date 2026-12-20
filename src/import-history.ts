@@ -251,7 +251,16 @@ export async function importHistory(
   path: string,
   apply: boolean,
   now: Date,
-  options: { format?: 'json' | 'csv'; failOnConflict?: boolean } = {},
+  options: {
+    format?: 'json' | 'csv';
+    failOnConflict?: boolean;
+    review?: (
+      window: DateRange,
+      ordered: readonly string[],
+      existing: ReadonlySet<string>,
+      differing: readonly string[],
+    ) => void;
+  } = {},
 ) {
   const format = options.format ?? 'json';
   const resource = config.resources.find((r) => r.id === resourceId);
@@ -263,6 +272,9 @@ export async function importHistory(
   const window = csv?.window ?? normalized.window;
   validateCollected(collected(window, observations), resource.provider, config.settings.maxRows);
   const summarize = (existing: Set<string>, differing: string[] = []) => {
+    // Bind a hosted confirmation to the exact gaps while this connection holds
+    // the transaction. A concurrent sync can change the preview before apply.
+    options.review?.(window, ordered, existing, differing);
     const incoming = ordered.filter((date) => !existing.has(date));
     const blocked = !!options.failOnConflict && differing.length > 0;
     return {

@@ -51,6 +51,64 @@ customer identifiers and private URLs out of uploads and campaign names.
   Compare release dates with observed totals. The reports stay separate.
   One release and a traffic spike in the same week cannot prove causality.
 
+## Review your portfolio
+
+Open **Portfolio** to check all websites and projects you own. A guest
+summary never grants access to the owner's board. **Needs attention**
+filters for source problems, overdue GitHub replies, missed weekly targets,
+incomplete reports, selected declines and provider waits. A decline needs
+two comparable weeks, at least ten in the earlier week and a fall of at
+least 30% in a supported count such as enquiries or downloads. These
+flags are prompts to investigate. They do not send new notifications.
+
+**Trends** shows up to 52 completed Monday–Sunday weeks. Choose a measure
+and **Pin to portfolio** to keep the board focused on it. The board has
+one week per side. In Trends, select a week ending and compare one, four,
+eight, thirteen or twenty-six weeks with the preceding period. **Also show**
+lets you check a second measure over the same dates. Each chart has its
+own scale. Search, analytics and imported readings retain the source's
+calendar dates, so a change in visits cannot be attributed to an individual
+enquiry or download.
+
+- A weekly check-in is one reading. A daily total needs seven observed dates.
+  Incomplete weeks show the reported values but cannot establish a full
+  period total. Provisional counts and planned closures also block comparisons.
+- GitHub stars, forks and open issues (including PRs) use the latest
+  snapshot in a week. Compare only observed Sunday endpoints. A change
+  in stars is a net difference.
+- **Add a milestone** marks an event in a completed week. Keep up to 52
+  named milestones. Website changes and up to 104 recent release tags
+  also appear on the timeline. **Compare around** excludes the event week
+  and uses full periods before and after it. If there are too few weeks,
+  try a shorter period. Other events could have affected the result.
+- **Download 52 weeks** exports just the selected series with dates,
+  recorded values, coverage and status. Missing values are blank. Use
+  a separate export for a second measure. The board and charts read
+  stored data on demand and never trigger a provider refresh.
+
+## Recover package downloads
+
+Open a project that tracks npm or PyPI. Under **Import data**, choose
+**Recover package downloads**. Select the registry and download the
+four-week daily CSV template, or choose **Provider JSON** for a saved
+npm range or PyPI Stats overall report without mirrors. Use the exact
+package and only daily download counts. Follow the
+[history file formats](history-and-capacity.md#import-daily-files).
+
+Preview a single file up to 96 KiB covering completed UTC dates from
+the past 365 days. The file is sent to your private installation. Never
+include credentials or personal data. An explicit zero is a measurement.
+A blank CSV count leaves a gap. Review missing dates and overlaps before
+saving. One conflicting count blocks the file. If another check fills a
+gap, preview again. Template, preview and save requests share a limit of
+48 per workspace per UTC day.
+
+The import uses the existing package history storage and adds only
+unpublished dates. Later collection can replace those dates. In Trends,
+file counts and live counts remain separate measures. Only completed
+weeks appear, and the most recent npm day can still be provisional.
+For older dates or larger archives use the operator workflow.
+
 ## Count verified Netlify enquiries
 
 Use **Import data → Count verified Netlify enquiries** on a trusted device.

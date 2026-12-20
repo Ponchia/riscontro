@@ -15,7 +15,9 @@ import { summary } from '../src/hosted/week.js';
 import { suggestions } from '../src/hosted/actions.js';
 import { saveCheckin } from '../src/hosted/history.js';
 import { days, defaultRange, addDays } from '../src/time.js';
-import { now } from './helpers.js';
+import { now, publish } from './helpers.js';
+import { entry } from '../src/collectors/context.js';
+import { openInstallation } from '../src/installation.js';
 import { removeAccount, replayRemovals } from '../src/hosted/removal.js';
 import { createHmac } from 'node:crypto';
 import type { Services } from '../src/hosted/settings.js';
@@ -1168,6 +1170,11 @@ test('public projects share only validated downloads and keep dashboards and ses
   assert.equal(mails.length, 3);
   assert.equal(mails[2]!.to, first);
   assert.match(mails[2]!.subject, /Changes/);
+  const timeline = await (await a.request('/account/tools', { action: 'trends' })).json();
+  const native = timeline.rows.find((row: { key: string }) => row.key === 'npm/downloads/');
+  assert.equal(native.points.at(-1).days, 7);
+  assert.equal(native.points.at(-1).value, 310);
+  assert.equal(calls, 1);
   const firstReport = await a.request('/api/v1/portfolio');
   assert.equal(firstReport.status, 200);
   const body = await firstReport.text();
@@ -1537,4 +1544,215 @@ test('the rolling GitHub budget counts comments and reviews before retrying the 
   await run(61);
   assert.match(urls[36]!, /id4/);
   assert.equal(urls.length, 54);
+});
+
+test('hosted npm archives bind exact dates and session, block conflicts and keep archive provenance', async (t) => {
+  const { login } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  for (const u of [a, b])
+    await u.save('setup', {
+      kind: 'project',
+      name: 'Demo',
+      npm: 'sample',
+      github: '',
+      pypi: 'example-lib',
+    });
+  const archive = (u: typeof a, value: unknown) =>
+    u.request('/account/totals', { action: 'package-history', value });
+  const csv = { provider: 'npm', format: 'csv' };
+  const template = await (await archive(a, csv)).json();
+  assert.match(template.template, /source,calendar,date,downloads/);
+  const file = {
+    ...csv,
+    data:
+      'source,calendar,date,downloads\n' +
+      days({ from: '2026-10-05', to: '2026-10-11' })
+        .map((d, i) => 'npm:sample,day:UTC,' + d + ',' + i)
+        .join('\n'),
+  };
+  const preview = await (await archive(a, file)).json();
+  assert.equal(preview.newDays, 7);
+  assert.equal((await archive(b, { ...file, confirm: preview.confirm })).status, 409);
+  assert.equal(
+    (await archive(a, { ...file, data: file.data + '0', confirm: preview.confirm })).status,
+    409,
+  );
+  const json = {
+    provider: 'npm',
+    format: 'json',
+    data: JSON.stringify({
+      package: 'sample',
+      start: '2026-10-05',
+      end: '2026-10-05',
+      downloads: [{ day: '2026-10-05', downloads: 0 }],
+    }),
+  };
+  const single = await (await archive(a, json)).json();
+  assert.equal(
+    (await (await archive(a, { ...json, confirm: single.confirm })).json()).publishedDays,
+    1,
+  );
+  assert.equal((await archive(a, { ...file, confirm: preview.confirm })).status, 409);
+  const conflict = await (
+    await archive(a, { ...file, data: file.data.replace('05,0', '05,8') })
+  ).json();
+  assert.equal(conflict.blocked, true);
+  assert.equal(conflict.confirm, undefined);
+  const retry = await (await archive(a, file)).json();
+  assert.equal(retry.newDays, 6);
+  assert.equal(
+    (await (await archive(a, { ...file, confirm: retry.confirm })).json()).publishedDays,
+    6,
+  );
+  assert.equal((await (await archive(a, file)).json()).newDays, 0);
+  const py = {
+    provider: 'pypi',
+    format: 'json',
+    data: JSON.stringify({
+      package: 'example-lib',
+      type: 'overall_downloads',
+      data: [{ date: '2026-10-06', category: 'without_mirrors', downloads: 7 }],
+    }),
+  };
+  assert.equal(
+    (await archive(a, { ...py, data: py.data.replace('without_mirrors', 'with_mirrors') })).status,
+    400,
+  );
+  assert.equal(
+    (await archive(a, { ...py, data: py.data.replace('example-lib', 'elsewhere') })).status,
+    400,
+  );
+  const verified = await (await archive(a, py)).json();
+  await a.save('tools', { action: 'package-history', value: { ...py, confirm: verified.confirm } });
+  const read = async (u: typeof a) =>
+    (await u.request('/account/tools', { action: 'trends' })).json();
+  const view = await read(a);
+  const track = (key: string) =>
+    view.rows.find((row: { key: string }) => row.key === key).points.at(-1);
+  assert.deepEqual(track('npm/downloads/archive'), { days: 7, value: 21 });
+  assert.deepEqual(track('pypi/downloads/archive'), { days: 1, value: 7 });
+  assert.equal(track('npm/downloads/'), null);
+  assert.doesNotMatch(JSON.stringify(await read(b)), /archive/);
+});
+test('portfolio includes only owned workspaces and refuses comparisons for incomplete or closed periods', async (t) => {
+  const { login, call } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  await a.save('setup', site44);
+  await b.save('setup', { ...site44, host: 'remote.example' });
+  const { window, baseline } = (await a.me()).review;
+  const op = async (action: string, value?: unknown) =>
+    (await a.request('/account/tools', { action, value })).json();
+  const input = {
+    rows: days({ from: baseline.from, to: window.to })
+      .slice(1)
+      .map((d) => ({
+        source: 'forms',
+        metric: 'enquiries',
+        count: d < window.from ? 3 : 0,
+        day: d,
+      })),
+  };
+  const preview = await op('import', input);
+  await op('import', { ...input, confirm: preview.fingerprint });
+  await a.save('tools', { action: 'focus', value: 'forms/enquiries/' });
+  await a.save('tools', {
+    action: 'milestone',
+    value: { label: 'Sent newsletter', date: window.from, remove: false },
+  });
+  assert.equal((await op('trends')).events[0].label, 'Sent newsletter');
+  assert.equal((await op('export')).milestones.length, 1);
+  const card = (await op('portfolio')).cards[0];
+  assert.equal(card.recent, 0);
+  assert.equal(card.prior, null);
+  await a.save('checkin', { from: window.from, visits: 55, outcomes: 1 });
+  await a.save('target', { target: 4 });
+  const below = (await op('portfolio')).cards[0];
+  assert.equal(below.status, 'target');
+  assert.deepEqual(below.shortfall, { metric: 'enquiries', count: 1, target: 4 });
+  await a.save('tools', {
+    action: 'options',
+    value: {
+      notify: false,
+      language: 'it',
+      quiet: 0,
+      reviewWeeks: 4,
+      threshold: 7,
+      closed: [window.from],
+    },
+  });
+  assert.equal((await op('portfolio')).cards[0].status, 'closed');
+  assert.equal((await op('portfolio')).cards[0].recent, null);
+  await a.save('tools', { action: 'share', value: second });
+  const report = await (
+    await b.request('/account/tools', { action: 'portfolio', value: card.id })
+  ).json();
+  assert.equal(report.cards.length, 1);
+  assert.equal(report.cards[0].label, 'remote.example');
+  assert.doesNotMatch(JSON.stringify(report), /newsletter|practice/);
+  await a.save('tools', {
+    action: 'create',
+    value: { kind: 'project', name: 'Tools', npm: 'example', github: '', pypi: '' },
+  });
+  const child = await a.me();
+  const board = await (
+    await call('/account/tools', { action: 'portfolio' }, a.cookie, child.csrf)
+  ).json();
+  assert.equal(board.cards.length, 2);
+  assert.equal(board.cards.find((c: { id: string }) => c.id === card.id).status, 'closed');
+  assert.equal((await a.request('/account/tools', { action: 'trends' })).status, 403);
+  assert.equal(
+    (
+      await b.request('/account/tools', {
+        action: 'milestone',
+        value: { date: window.to, label: 'Private message', remove: false },
+      })
+    ).status,
+    400,
+  );
+});
+test('project trends keep the last observed GitHub snapshot, Sunday coverage and release date', async (t) => {
+  const { root, login } = await fixture(t);
+  const a = await login(first);
+  await a.save('setup', {
+    kind: 'project',
+    name: 'Demo',
+    npm: '',
+    github: 'org/project',
+    pypi: '',
+  });
+  const { config, store } = await openInstallation(join(root, (await a.me()).portal.id), 'collect');
+  try {
+    await publish(
+      store,
+      config,
+      [
+        { ...entry('github.stars', '2026-10-12', 10), kind: 'snapshot' },
+        { ...entry('github.stars', '2026-10-13', 12), kind: 'snapshot' },
+      ],
+      'repository',
+    );
+    await store.addAnnotation({
+      id: 'tag:1',
+      date: '2026-10-12',
+      title: 'Release example',
+      kind: 'release',
+      resourceId: 'repository',
+    });
+  } finally {
+    store.driver.close?.();
+  }
+  const laterDate = later(7 * 1440);
+  const next = await login(first, laterDate);
+  const get = async (action: string) => (await next.request('/account/tools', { action })).json();
+  const view = await get('trends');
+  assert.deepEqual(
+    view.rows.find((row: { metric: string }) => row.metric === 'stars').points.at(-1),
+    { value: 12, days: 2, asOf: '2026-10-13' },
+  );
+  assert.equal(view.events[0].label, 'Release example');
+  const card = (await get('portfolio')).cards[0];
+  assert.equal(card.recent, null);
+  assert.equal(card.releases, 1);
 });

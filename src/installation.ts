@@ -125,7 +125,7 @@ export async function openInstallation(
       JSON.stringify(await store.getConfig()) !== JSON.stringify(config)
     )
       throw new RiscontroError('CONFLICT', 'Installation configuration mismatch.');
-    return { config, store, databaseBytes, sidecarBytes };
+    return { config, store, databaseBytes, sidecarBytes, databasePath: path };
   } catch (error) {
     store.driver.close?.();
     throw error;

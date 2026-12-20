@@ -99,6 +99,7 @@ const allowed = new Set([
   '/workspace.js',
   '/weekly-csv.js',
   '/netlify.js',
+  '/insights.js',
   '/favicon.svg',
 ]);
 export async function asset(path: string) {

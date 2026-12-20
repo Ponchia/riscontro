@@ -142,7 +142,9 @@ export class HostedService {
       if (
         path === '/account/tools' ||
         (path === '/account/totals' &&
-          ['audit', 'import'].includes(String((input as { action?: unknown })?.action)))
+          ['audit', 'import', 'package-history'].includes(
+            String((input as { action?: unknown })?.action),
+          ))
       ) {
         try {
           return Response.json(
@@ -164,6 +166,15 @@ export class HostedService {
             e.message === 'Preview changed.'
           )
             return error(409, 'These readings changed. Preview the file again.');
+          if (
+            e instanceof RiscontroError &&
+            ['SCHEMA', 'CONFIG', 'ROW_LIMIT'].includes(e.code) &&
+            (input as { action?: unknown })?.action === 'package-history'
+          )
+            return error(
+              400,
+              'Check the package name, daily counts, file format and completed dates within the past year.',
+            );
           if (e instanceof RiscontroError && e.code === 'SCHEMA')
             return error(400, 'Check the selection, account permissions and data format.');
           if (e instanceof RiscontroError && e.code === 'CONFLICT')
@@ -284,6 +295,7 @@ export class HostedService {
         '/weekly-csv.js',
         '/workspace.js',
         '/netlify.js',
+        '/insights.js',
         '/hosted.css',
         '/favicon.svg',
       ].includes(path)

@@ -602,6 +602,30 @@ export class Store {
         'Collection lease expired or was replaced; staged data was not published.',
       );
   }
+  /** Daily points for the hosted project view. Read only current partitions.
+   * Keep release assets and overlapping version windows out of totals. */
+  async projectHistory(window: DateRange) {
+    range(window.from, window.to, 364);
+    const rows = await this.driver.all({
+      sql:
+        RAW_OBS_SELECT.replace(
+          'SELECT o.*',
+          'SELECT o.resource_id,o.partition_day AS day,o.metric,o.methodology,o.quality,o.value',
+        ) +
+        " WHERE o.partition_day BETWEEN ? AND ? AND o.from_day=o.partition_day AND o.to_day=o.partition_day AND o.timezone='UTC' AND o.dimensions_json='{}'" +
+        " AND ((o.resource_id='repository' AND o.group_id='repository' AND o.metric IN ('github.stars','github.forks','github.open_issues') AND o.methodology='v1' AND o.window_kind='snapshot')" +
+        " OR (o.group_id='downloads' AND o.window_kind='daily' AND ((o.resource_id='package' AND o.metric='npm.downloads' AND o.methodology IN ('npm-download-counts-v1','archive-npm-v1'))" +
+        " OR (o.resource_id='python' AND o.metric='pypi.downloads' AND o.methodology IN ('pypistats-without-mirrors-v1','archive-pypistats-without-mirrors-v1')))))" +
+        ' ORDER BY o.partition_day LIMIT 1821',
+      params: [window.from, window.to],
+    });
+    invariant(rows.length <= 1820, 'Too many project readings.');
+    const releases = await this.driver.all({
+      sql: "SELECT date,title FROM annotations WHERE resource_id='repository' AND kind='release' AND date BETWEEN ? AND ? ORDER BY date DESC,id LIMIT 105",
+      params: [window.from, window.to],
+    });
+    return { rows, releases };
+  }
   /** Hosted website workspaces have a single pinned Cloudflare site.
    * Never sum page rows, sampled days or competing methodologies. */
   async websiteVisitDays(resourceId: string, from: string, to: string) {
