@@ -1,4 +1,8 @@
 import { projectReport } from '../dist/report.js';
+import { projectBrief } from '../dist/brief.js';
+import { linkedinPosts } from '../dist/collectors/linkedin.js';
+import { discussionEntries } from '../dist/mentions.js';
+import { canReviewLinkedin, discussionChange } from '../dist/discussion-changes.js';
 import { compareRelease, readReleaseReports, releaseWindows } from '../dist/release-review.js';
 import { withDemo } from './example.mjs';
 import { date, number, range } from './figure.mjs';
@@ -71,8 +75,90 @@ function discussionExamples() {
       }
       events.push({ name, action, advice, project: report.project.label, event, windows, metrics });
     }
-    return events;
+    return { events, linkedin: await referralExample(config, store, now) };
   });
+}
+
+// Keep the fixture read-only. Compare two synthetic reviewed records in memory.
+// Only counts and dates are rendered, never a post URL, ID or author.
+async function referralExample(config, store, now) {
+  const project = config.projects.find((p) => p.id === 'bronto-ui');
+  const resource = config.resources.find((r) => r.id === 'ui-repo');
+  const report = await projectReport(
+    config,
+    store,
+    project.id,
+    { from: '2026-05-08', to: '2026-06-04' },
+    now,
+  );
+  const referral = projectBrief(report).socialReferrals?.items.find(
+    (row) => row.network === 'LinkedIn' && row.resourceId === resource.id,
+  );
+  if (!referral || referral.trackedInWindow || referral.metric !== 'github.referral_views')
+    throw Error('Expected a synthetic LinkedIn referral without a tracked post.');
+  function read(day, comments, reactions) {
+    const data = linkedinPosts(
+      [
+        {
+          url: 'https://www.linkedin.com/feed/update/urn:li:activity:12345/',
+          visibility: 'PUBLIC',
+          kind: 'promotion',
+          date: '2026-05-24',
+          comments,
+          reactions,
+        },
+      ],
+      {},
+      now,
+      100,
+    );
+    return discussionEntries({ project, resource }, data, now, false, day)[0];
+  }
+  const checks = { from: '2026-05-26', to: '2026-06-04' };
+  const earlier = read(checks.from, 2, 14),
+    later = read(checks.to, 5, 23);
+  if (earlier.id !== later.id || !canReviewLinkedin(earlier.title, later.title))
+    throw Error('The review must match the original promotion.');
+  const change = discussionChange(earlier.title, later.title);
+  const counter = (name) => change.counters.find((c) => c.name === name);
+  return {
+    referral,
+    checks,
+    published: earlier.date,
+    comments: counter('Comments'),
+    reactions: counter('Reactions'),
+  };
+}
+
+function walkthrough({ referral, checks, published, comments, reactions }) {
+  const change = ({ from, to, delta }) => `${number(from)} → ${number(to)} (+${number(delta)})`;
+  return `<section class="referral-demo" id="linkedin" aria-labelledby="linkedin-heading">
+    <h2 id="linkedin-heading">Which LinkedIn post should I check?</h2>
+    <p>Follow a fictional Bronto UI promotion from the project briefing to a later check of the conversation.</p>
+    <div class="switch" role="group" aria-label="LinkedIn walkthrough" hidden>
+      <button type="button" aria-controls="referral-find" aria-pressed="true">1. Referral</button>
+      <button type="button" aria-controls="referral-post" aria-pressed="false">2. Post</button>
+      <button type="button" aria-controls="referral-check" aria-pressed="false">3. Follow-up</button>
+    </div>
+    <div aria-live="polite">
+      <article id="referral-find">
+        <small>GitHub top ten · ${range(referral.period)} 2026</small>
+        <h3>${number(referral.value)} views from LinkedIn</h3>
+        <p>The project has no LinkedIn posts on file. Check your campaign calendar and public mentions. GitHub lists the referring host, so the exact post is still unknown.</p>
+      </article>
+      <article id="referral-post">
+        <small>Published ${date(published)} · Checked ${date(checks.from)} 2026</small>
+        <h3>${number(comments.from)} comments · ${number(reactions.from)} reactions</h3>
+        <p>You find your own public launch post. Save the original link as a promotion. Keep the publication date on the timeline and record when you checked the counts.</p>
+      </article>
+      <article id="referral-check">
+        <small>Manual checks · ${range(checks)} 2026</small>
+        <h3>Comments ${change(comments)}</h3>
+        <strong>Reactions ${change(reactions)}</strong>
+        <p>Read the replies for questions you can answer. Counts can fall as well as rise. These net changes cannot tell you who visited GitHub.</p>
+      </article>
+    </div>
+  </section>`;
 }
 
 function row(metric, esc) {
@@ -102,7 +188,7 @@ const compactRange = (week) =>
     : range(week);
 
 export async function explorer(esc) {
-  const events = await discussionExamples();
+  const { events, linkedin } = await discussionExamples();
   return `<section class="explorer" aria-label="Synthetic project comparisons">
     <div class="switch" role="group" aria-label="Choose an event" hidden>${events
       .map(
@@ -125,5 +211,5 @@ export async function explorer(esc) {
     </section>`,
       )
       .join('')}</div>
-  </section>`;
+  </section>${walkthrough(linkedin)}`;
 }

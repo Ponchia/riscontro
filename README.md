@@ -115,6 +115,8 @@ Stack Overflow questions with no answers. Compare activity around a post
 and check whether a release happened around the same time.
 Import [reviewed LinkedIn posts](docs/discussions.md#track-linkedin-posts)
 and distinguish promotion from other mentions.
+[Try the LinkedIn walkthrough](https://ponchia.github.io/riscontro/discussions/#linkedin)
+to follow a referral and compare two manual checks without an account.
 Use a [saved watchlist](docs/discussions.md#check-several-projects-together)
 to check multiple projects within a request budget. Weekly and monthly
 reviews highlight tracked posts without including their permalinks.

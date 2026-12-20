@@ -878,6 +878,45 @@ dd {
   }
 }
 
+.referral-demo {
+  scroll-margin-top: 24px;
+}
+.referral-demo .switch {
+  margin-bottom: 12px;
+}
+.referral-demo .switch button {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 3px;
+}
+.referral-demo article {
+  background: white;
+  padding: clamp(16px, 3vw, 30px);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.referral-demo article small {
+  display: block;
+  text-wrap: balance;
+  color: var(--green);
+  font: 600 13px/1.5 var(--mono);
+}
+.referral-demo article h3 {
+  margin: 12px 0 4px;
+  font: 500 clamp(26px, 4vw, 36px)/1.15 var(--serif);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.referral-demo article strong {
+  font-size: 16px;
+  color: var(--green);
+}
+.guide .referral-demo article p:not(.eyebrow, .lede) {
+  margin-bottom: 0;
+  font-size: 16px;
+}
 .explorer {
   margin-top: 30px;
 }
