@@ -1,0 +1,277 @@
+import { join } from 'node:path';
+import type { Accounts, Owner } from './accounts.js';
+import { invariant } from '../errors.js';
+import { object, text } from '../validation.js';
+import { addDays, day, dateInZone } from '../time.js';
+import type { Fetcher } from '../http.js';
+import {
+  archive,
+  createSpace,
+  identity,
+  limit,
+  pair,
+  paired,
+  selectSpace,
+  share,
+  sharedReports,
+  spaces,
+  stopAll,
+} from './membership.js';
+import {
+  availableSources,
+  campaign,
+  campaigns,
+  chooseSource,
+  hideItem,
+  registerProject,
+  acceptAudit,
+} from './sources.js';
+import {
+  batch,
+  feeds,
+  optionsFor,
+  prefs,
+  readSnapshot,
+  signals,
+  sourceWeek,
+  mappings,
+  months,
+  eligibleField,
+} from './signals.js';
+import { beginGoogle, finishGoogle, revokeGoogle, searchGrant } from './oauth.js';
+import { discoveryWeeks } from './google.js';
+import { analytics } from './providers.js';
+import { parseConfig } from '../config.js';
+import { setDiscovery } from './discovery.js';
+import { paymentLink } from './hooks.js';
+import { gaReport } from './providers.js';
+import { importWeeks } from './history.js';
+
+export async function portal(root: string, users: Accounts, owner: Owner, now: Date) {
+  const id = owner.id,
+    db = users.db;
+  await registerProject(join(root, id), users, owner);
+  const settings = prefs(users, id);
+  const viewers = db
+    .prepare('SELECT viewer FROM shares WHERE workspace=?')
+    .all(id)
+    .map((v) => users.address(String(v.viewer)));
+  return {
+    id,
+    settings,
+    feeds,
+    viewers,
+    spaces: spaces(users, owner),
+    max: limit(users, owner),
+    paid: users.paid(id),
+    billing: !!users.services.billing,
+    google: !!users.services.google && !!owner.host,
+    personalGoogle: !!db.prepare('SELECT 1 FROM authorizations WHERE workspace=?').get(id),
+    slack: !!users.invites.get(owner.email)?.tools?.slack,
+    reports: availableSources(users, owner, now).filter((r) => r.source !== 'digest'),
+    campaigns: campaigns(users, owner),
+    signals: signals(users, owner, now),
+    mappings: mappings(users, id),
+    pair: await paired(root, users, owner, readSnapshot<string>(users, id, 'pair') ?? '', now),
+    usage: db
+      .prepare('SELECT kind,count FROM quotas WHERE id=? AND day=? ORDER BY kind LIMIT 16')
+      .all(id, dateInZone(now)),
+  };
+}
+
+export async function command(
+  root: string,
+  users: Accounts,
+  owner: Owner,
+  origin: string,
+  session: string,
+  now: Date,
+  input: unknown,
+  fetcher?: Fetcher,
+) {
+  const data = object(input);
+  const id = owner.id,
+    db = users.db;
+  const action = text(data.action);
+  const value = data.value;
+  if (action === 'shared') return { reports: await sharedReports(root, users, owner, now) };
+  if (action === 'identity') return identity(users, owner, value, now);
+  invariant(owner.kind, 'Set up a workspace.');
+  switch (action) {
+    case 'months':
+      return {
+        rows: months(users, id, now),
+        edits: db
+          .prepare(
+            'SELECT source,metric,day,tag,prior,revision FROM edits WHERE workspace=? ORDER BY revision DESC LIMIT 50',
+          )
+          .all(id),
+      };
+    case 'unmap':
+      db.prepare('DELETE FROM mappings WHERE workspace=? AND field=?').run(id, text(value));
+      break;
+    case 'map': {
+      const v = object(value),
+        starts = day(text(v.starts)),
+        source = text(v.source),
+        metric = text(v.metric),
+        tag = text(v.tag);
+      const field = eligibleField(owner, source, metric);
+      invariant(
+        owner.kind === 'website' &&
+          field &&
+          new Date(starts + 'T00:00Z').getUTCDay() === 1 &&
+          starts >= addDays(dateInZone(now), -364) &&
+          starts <= dateInZone(now) &&
+          db
+            .prepare('SELECT 1 FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=?')
+            .get(id, source, metric, tag),
+        'Choose a valid source and Monday.',
+      );
+      db.prepare('INSERT OR REPLACE INTO mappings VALUES(?,?,?,?,?,?)').run(
+        id,
+        field,
+        source,
+        metric,
+        tag,
+        starts,
+      );
+      db.prepare(
+        "INSERT INTO jobs(workspace,source,enabled,due) VALUES(?,'fill',1,0) ON CONFLICT(workspace,source) DO UPDATE SET enabled=1,due=0",
+      ).run(id);
+      break;
+    }
+    case 'create':
+      await createSpace(root, users, owner, value);
+      break;
+    case 'switch':
+      selectSpace(users, owner, text(value));
+      break;
+    case 'pair':
+      pair(users, owner, text(value));
+      break;
+    case 'share':
+    case 'unshare':
+      share(users, owner, text(value), action === 'unshare');
+      break;
+    case 'stop':
+      stopAll(users, id);
+      break;
+    case 'allow':
+      db.prepare('UPDATE links SET stop=0 WHERE workspace=?').run(id);
+      break;
+    case 'export':
+      return archive(root, users, owner, now);
+    case 'billing':
+      return { url: await paymentLink(users, owner, origin, now, fetcher) };
+    case 'options':
+      optionsFor(users, id, value);
+      break;
+    case 'connect':
+      chooseSource(users, owner, value, now);
+      break;
+    case 'hide':
+      hideItem(users, owner, value, now);
+      break;
+    case 'campaign':
+      campaign(users, owner, value);
+      break;
+    case 'audit':
+      acceptAudit(users, owner, value, now);
+      break;
+    case 'import':
+      return batch(users, owner, value, now);
+    case 'google':
+      invariant(!prefs(users, id).stop, 'Resume connections first.');
+      return { url: beginGoogle(users, owner, origin, session, now) };
+    case 'search-preview': {
+      const grant = searchGrant(users, owner);
+      invariant(
+        grant && users.spend(id, 'preview', +now, 4) && !prefs(users, id).stop,
+        'Search unavailable.',
+      );
+      return { weeks: await discoveryWeeks(grant, now, fetcher) };
+    }
+    case 'history': {
+      const request = object(value),
+        from = day(text(request.from)),
+        to = day(text(request.to)),
+        today = dateInZone(now);
+      const source = text(request.source);
+      const grant = users.invites
+        .get(owner.email)
+        ?.tools?.analytics?.find((g) => parseConfig(g.config).resources[0]?.provider === source);
+      invariant(
+        grant &&
+          owner.host &&
+          from <= to &&
+          to < today &&
+          from >= addDays(today, -365) &&
+          to <= addDays(from, source === 'matomo' ? 1 : 27) &&
+          users.spend(id, 'history', +now, 16) &&
+          !prefs(users, id).stop,
+        'Check dates and provider.',
+      );
+      const rows = await analytics(grant, owner.host, { from, to }, now, fetcher);
+      if (!rows.length) return { empty: true };
+      return batch(users, owner, { rows, confirm: request.confirm }, now);
+    }
+    case 'consent': {
+      const v = object(value);
+      await finishGoogle(users, owner, origin, session, now, text(v.code), text(v.state), fetcher);
+      setDiscovery(users, owner, { source: 'search', enabled: false });
+      break;
+    }
+    case 'revoke': {
+      setDiscovery(users, owner, { source: 'search', enabled: false });
+      await revokeGoogle(users, owner, fetcher);
+      break;
+    }
+    case 'ga-history': {
+      const request = object(value),
+        from = day(text(request.from)),
+        to = day(text(request.to)),
+        today = dateInZone(now);
+      const ga = users.invites.get(owner.email)?.tools?.ga4;
+      invariant(
+        ga &&
+          owner.host &&
+          from <= to &&
+          to < today &&
+          from >= addDays(today, -365) &&
+          to <= addDays(from, 27) &&
+          users.spend(id, 'gaHistory', +now, 30) &&
+          !prefs(users, id).stop,
+        'Choose up to 28 complete days.',
+      );
+      const { rows } = await gaReport(ga, { from, to }, fetcher);
+      if (!rows.length) return { empty: true };
+      return batch(users, owner, { rows, confirm: request.confirm }, now);
+    }
+    case 'week': {
+      const v = object(value),
+        from = day(text(v.from)),
+        source = text(v.source),
+        metric = text(v.metric),
+        tag = v.tag ? text(v.tag) : '';
+      const field = eligibleField(owner, source, metric);
+      invariant(field, 'Choose a comparable weekly measure.');
+      const outcome = field === 'outcomes',
+        visits = field === 'visits';
+      const count = sourceWeek(users, id, from, source, metric, tag);
+      invariant(count !== null, 'This measure needs seven complete dates.');
+      return importWeeks(
+        join(root, id),
+        owner,
+        {
+          weeks: [{ from, outcomes: outcome ? count : null, visits: visits ? count : null }],
+          confirm: v.confirm,
+        },
+        now,
+      );
+    }
+    default:
+      invariant(false, 'Unknown action.');
+  }
+  return { saved: true };
+}

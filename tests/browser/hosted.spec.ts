@@ -139,6 +139,40 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(page.getByText('Preferences saved.')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
+    await button('Import data').click();
+    await page.getByLabel('Daily or GA4 CSV').setInputFiles({
+      name: 'ga.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('Date,Sessions,Key events\n' + dates[0]!.replaceAll('-', '') + ',12,2'),
+    });
+    await button('Preview daily totals').click();
+    await expect(page.locator('#activePanel')).toContainText('2 changes');
+    await button('Save reviewed totals').click();
+    await expect(page.getByText(/Totals saved/)).toBeVisible();
+    await button('Weekly review').click();
+    await expect(page.locator('#activePanel')).toContainText('Google Analytics 4');
+    await expect(page.locator('#activePanel')).toContainText('1/7');
+    await button('Campaigns').click();
+    await page.getByLabel('Campaign ID', { exact: true }).fill('workshop');
+    await page.getByLabel('Source', { exact: true }).fill('linkedin');
+    await page.getByLabel('Medium', { exact: true }).fill('social');
+    await button('Build link').click();
+    await expect(page.locator('#activePanel')).toContainText(
+      'utm_campaign=workshop&utm_source=linkedin&utm_medium=social',
+    );
+    await button('Preferences').click();
+    await page.getByLabel('Weekly website summary language').selectOption('it');
+    await button('Save report options').click();
+    await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
+    await button('Spazi di lavoro').click();
+    await page.getByText('Add a website or project', { exact: true }).click();
+    await page.getByLabel('New hostname').fill('second.example');
+    await button('Add workspace').click();
+    await expect(page.getByRole('heading', { name: 'second.example' })).toBeVisible();
+    await button('Workspaces').click();
+    await button('Open practice.example').click();
+    await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
+    await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Sign out').click();
     await login(connected);

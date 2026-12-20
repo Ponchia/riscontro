@@ -5,7 +5,9 @@ Lifecycle: current
 This optional Node service lets an invited owner start from a browser. It
 runs separately from the local CLI, shared hostname pilot, Worker and public
 website. Use a current source build. No DNS, mail service or accounts are
-created by installing Riscontro.
+created by installing Riscontro. See [hosted connections and workspace
+controls](hosted-sources.md) for daily imports, multiple workspaces,
+guest reports, account removal and optional registration and billing.
 
 ## For a website owner
 
@@ -14,8 +16,8 @@ created by installing Riscontro.
    creates your account. A new sign-in replaces the previous session.
 2. Choose **Business website**, enter the hostname and pick one outcome.
    For a practice, try **Bookings**. Choose calls, enquiries, orders or
-   signups if those make more sense. This pilot gives each account one
-   workspace and a fixed goal so earlier weeks stay comparable.
+   signups if those make more sense. Each website has a fixed goal so
+   earlier weeks stay comparable. Add another site or project in **Workspaces**.
 3. You can start with a weekly check-in. If the operator has connected
    Cloudflare for this exact site, you can choose automatic collection
    during setup. You never need to paste an analytics key into a form.
@@ -83,6 +85,10 @@ email includes the first suggested check or the tracked result. It leaves
 page paths and referring hosts out.
 
 ## Connect Search Console
+
+For personal Google consent, open **Connections** and follow the
+[Google setup](hosted-sources.md#search-console). The operator can also
+offer a preconfigured grant.
 
 If your operator has enabled this option, open **Manage automatic search
 counts** under **Growth actions**. Check your website address and choose
@@ -184,7 +190,7 @@ read-only reporting tools. **My workspace** returns to the settings page.
 
 Review and alert email start off. Enable them under **Stay up to date**.
 The first weekly email covers the most recently completed week. Manual
-workspaces receive weekly reviews only. Connected sources can also send
+workspaces can also opt into daily checks in **Preferences**. Connected sources can also send
 up to three [growth alerts](growth.md) in one message, with at least six
 hours between alert messages. Email goes only to the sign-in address.
 Weekly emails can contain private totals. Alert emails include metric
@@ -237,7 +243,8 @@ Each enabled site reserves one daily check before contacting Google,
 with at most two HTTP attempts including the token exchange, an eight
 second timeout per attempt and a 128 KiB response limit. Longer provider
 waits take precedence. Only weekly totals enter the check-in history.
-No query text or page details are requested. The pilot uses synthetic
+This totals job requests no query text or page details. The separate
+**Search pages** option requests page data. The pilot uses synthetic
 tests. Validate your own grant and data handling before inviting clients.
 There is no scheduled Google Business Profile integration. Its
 [API policies](https://developers.google.com/my-business/content/policies)
@@ -262,7 +269,8 @@ access and future work. It retains the account and history.
   files. An account registry holds email, session digests, preferences,
   schedule and delivery markers. Verified sessions select the directory.
   The reporting API stays read-only. Hosted mode excludes MCP access.
-- Up to 16 due workspaces enter each non-overlapping pass. Public projects
+- Up to 16 due workspaces enter the main queue per pass. The separate
+  connections queue serves up to four additional jobs per pass. Public projects
   share the [public collection budget](shared-collection.md) and validated
   public responses within a pass. The daily limits are 24 requests per
   public owner and 2,000 overall, with 600 for GitHub, 1,000 for npm and
@@ -278,7 +286,7 @@ access and future work. It retains the account and history.
   preserve previous history and defer reviews. The initial week may be
   incomplete. Dashboard health tools have no collector credentials.
 - Owners cannot provide arbitrary source URLs, SQL, database paths,
-  credentials or email destinations. The service process itself can read
+  credentials or unverified sign-in addresses. The service process itself can read
   all selected data. Use a separate deployment if process-level separation
   is required.
 
@@ -295,7 +303,7 @@ mail and provider access disabled until they have been reviewed.
 Use the dashboard export for connected project data and the website CSV
 for recent check-ins. Neither is a replacement for the account registry.
 Keep incomplete setup directories for operator inspection. Reusing an
-existing directory during provisioning is refused. The pilot has no
-public signup, team sharing, billing, self-service deletion, address
-changes or automatic switching between manual and connected sites.
+existing directory during provisioning is refused. Preserve the current
+[deletion ledger](hosted-sources.md#account-removal-and-restore)
+independently of every backup and reapply it during recovery.
 Plan retention, owner removal and backup expiry before admitting real users.

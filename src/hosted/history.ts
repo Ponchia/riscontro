@@ -157,6 +157,10 @@ const landing = z.strictObject({
     'QR code',
     'Instagram',
     'Community',
+    'Italian edition',
+    'English edition',
+    'German edition',
+    'French edition',
   ]),
   path: z.string().check(z.maxLength(160), z.regex(/^\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*\/?$/)),
 });

@@ -15,6 +15,12 @@ import { suggestions } from '../src/hosted/actions.js';
 import { saveCheckin } from '../src/hosted/history.js';
 import { days, defaultRange, addDays } from '../src/time.js';
 import { now } from './helpers.js';
+import { removeAccount, replayRemovals } from '../src/hosted/removal.js';
+import { createHmac } from 'node:crypto';
+import type { Services } from '../src/hosted/settings.js';
+import type { Fetcher } from '../src/http.js';
+import { channels, gaReport, responseQueue, packageStats } from '../src/hosted/providers.js';
+import { pageFindings, perspective } from '../src/hosted/signals.js';
 
 const origin = 'https://workspace.example',
   first = 'first@example.org',
@@ -26,7 +32,12 @@ const grant = {
   token: 'synthetic-fixture',
 };
 const later = (minutes: number) => new Date(now.getTime() + minutes * 60000);
-async function fixture(t: TestContext, cloudflare?: Grant) {
+async function fixture(
+  t: TestContext,
+  cloudflare?: Grant,
+  services: Services = {},
+  fetcher?: Fetcher,
+) {
   const root = await mkdtemp(join(tmpdir(), 'hosted-test-'));
   const db = await accounts(root);
   t.after(async () => {
@@ -38,7 +49,8 @@ async function fixture(t: TestContext, cloudflare?: Grant) {
   const users = new Accounts(db, invites, async (to, subject, text) => {
     mails.push({ to, subject, text });
   });
-  const app = new HostedService(root, users, origin);
+  Object.assign(users.services, services);
+  const app = new HostedService(root, users, origin, fetcher);
   const call = (path: string, data?: unknown, cookie = '', csrf = '', at = now, from = origin) =>
     app.respond(
       new Request(origin + path, {
@@ -68,8 +80,645 @@ async function fixture(t: TestContext, cloudflare?: Grant) {
     const me = async () => (await request('/account/me')).json();
     return { request, save, me, cookie, code, csrf: profile.csrf };
   };
-  return { root, users, invites, call, login, mails };
+  return { root, users, invites, call, login, mails, app };
 }
+const site44 = { kind: 'website', host: grant.host, goal: 'enquiries', automatic: false };
+test('workspace principals can switch and pair a project, guests see only a revocable summary, stale tabs cannot write', async (t) => {
+  const { login, call } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  await a.save('setup', site44);
+  const original = (await a.me()).portal.id;
+  const op = (action: string, value: unknown) => a.save('tools', { action, value });
+  await op('share', second);
+  const shared = async () => (await b.request('/account/tools', { action: 'shared' })).json();
+  const view = await shared();
+  assert.equal(view.reports[0].name, grant.host);
+  assert.equal(view.reports[0].lines.length, 3);
+  assert.doesNotMatch(JSON.stringify(view), /workspaceId|csrf|@example|cookie/i);
+  assert.ok(
+    (await b.request('/account/tools', { action: 'switch', value: original })).status >= 400,
+  );
+  await op('unshare', second);
+  assert.deepEqual((await shared()).reports, []);
+  await op('create', {
+    kind: 'project',
+    name: 'Sample',
+    github: 'org/project',
+    npm: 'sample',
+    pypi: '',
+  });
+  const other = await a.me();
+  assert.equal(other.kind, 'project');
+  assert.notEqual(other.portal.id, original);
+  assert.equal(other.email, first);
+  assert.equal(
+    (await a.request('/account/tools', { action: 'switch', value: original })).status,
+    403,
+  );
+  assert.equal(
+    (await call('/account/tools', { action: 'pair', value: original }, a.cookie, other.csrf))
+      .status,
+    200,
+  );
+  assert.equal((await a.me()).portal.pair.label, grant.host);
+  assert.equal(
+    (await call('/account/tools', { action: 'switch', value: original }, a.cookie, other.csrf))
+      .status,
+    200,
+  );
+  assert.equal((await a.me()).portal.spaces.length, 2);
+});
+test('reviewed daily readings retain zeros, reject stale previews and only promote a complete week', async (t) => {
+  const { login } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  for (const u of [a, b]) await u.save('setup', site44);
+  const window = (await a.me()).review.window;
+  const rows = days(window).map((day, i) => ({
+    source: 'forms',
+    metric: 'enquiries',
+    day,
+    count: i,
+  }));
+  const tool = (action: string, value: unknown) => a.request('/account/tools', { action, value });
+  const preview = await (await tool('import', { rows })).json();
+  assert.equal(preview.changes.length, 7);
+  assert.equal((await a.me()).portal.signals.length, 0);
+  assert.equal(
+    (
+      await b.request('/account/tools', {
+        action: 'import',
+        value: { rows, confirm: preview.fingerprint },
+      })
+    ).status,
+    409,
+  );
+  assert.equal((await tool('import', { rows, confirm: preview.fingerprint })).status, 200);
+  assert.equal((await tool('import', { rows, confirm: preview.fingerprint })).status, 409);
+  assert.equal((await a.me()).portal.signals[0].recent, 21);
+  const input = { source: 'forms', metric: 'enquiries', from: window.from };
+  const ready = await (await tool('week', input)).json();
+  assert.equal((await tool('week', { ...input, confirm: ready.fingerprint })).status, 200);
+  assert.equal((await a.me()).review.weeks[0].outcomes, 21);
+  assert.equal((await tool('import', { rows: [{ ...rows[0], name: 'private' }] })).status, 400);
+  const closed = {
+    language: 'it',
+    reviewWeeks: 8,
+    threshold: 5,
+    quiet: 9,
+    notify: true,
+    closed: [window.from],
+  };
+  await a.save('tools', { action: 'options', value: closed });
+  assert.equal((await a.me()).review.choices.length, 0);
+  const report = await (await tool('export', {})).json();
+  assert.equal(report.entries.length, 7);
+  assert.doesNotMatch(JSON.stringify(report), /refreshToken|ingestKey|csrf/);
+  const weeks = Array.from({ length: 16 }, (_, i) => ({
+    from: addDays(window.from, -7 * i),
+    outcomes: i % 3 === 0 ? 1 : 0,
+    visits: 2,
+  }));
+  assert.equal(perspective(weeks, { ...closed, closed: [], stop: false }).status, 'quiet');
+});
+test('signed totals, booking moves and sponsorship deliveries deduplicate and never persist raw customer fields', async (t) => {
+  const { app, login, invites } = await fixture(t);
+  const key = 'x'.repeat(40);
+  invites.set(first, { tools: { ingestKey: key, calKey: key, sponsorKey: key } });
+  const a = await login(first);
+  await a.save('setup', site44);
+  const id = (await a.me()).portal.id,
+    stamp = String(+now / 1000);
+  const send = (path: string, data: unknown, headers: Record<string, string>) =>
+    app.respond(
+      new Request(origin + '/hooks/' + path, {
+        method: 'POST',
+        body: JSON.stringify(data),
+        headers,
+      }),
+      now,
+    );
+  const mac = (s: string) => createHmac('sha256', key).update(s).digest('hex');
+  const row = { rows: [{ source: 'forms', metric: 'phone_taps', day: '2026-10-10', count: 0 }] };
+  const headers = {
+    'x-riscontro-workspace': id,
+    'x-riscontro-time': stamp,
+    'x-riscontro-signature': mac(stamp + '.' + id + '.' + JSON.stringify(row)),
+  };
+  assert.equal((await send('totals', row, headers)).status, 200);
+  assert.equal((await send('totals', { rows: [] }, headers)).status, 403);
+  for (const event of ['BOOKING_CREATED', 'BOOKING_RESCHEDULED', 'BOOKING_CANCELLED']) {
+    const item = {
+      triggerEvent: event,
+      createdAt: now.toISOString(),
+      payload: { uid: 'example', startTime: '2026-10-17T14:00:00Z', customer: 'sensitive fixture' },
+    };
+    for (let i = 0; i < 2; i++)
+      assert.equal(
+        (await send('cal/' + id, item, { 'x-cal-signature-256': mac(JSON.stringify(item)) }))
+          .status,
+        204,
+      );
+  }
+  const sponsor = { action: 'created', sponsorship: { node_id: 'fixture-user-id' } };
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (
+        await send('sponsors/' + id, sponsor, {
+          'x-github-event': 'sponsorship',
+          'x-hub-signature-256': 'sha256=' + mac(JSON.stringify(sponsor)),
+        })
+      ).status,
+      204,
+    );
+  const results = await (await a.request('/account/tools', { action: 'export' })).json();
+  assert.equal(results.entries.length, 8);
+  assert.equal(results.entries.filter((r: { day: string }) => r.day === '2026-10-17').length, 3);
+  assert.equal(results.entries.filter((r: { count: number }) => r.count === 1).length, 7);
+  assert.doesNotMatch(JSON.stringify(results), /sensitive fixture|fixture-user-id/);
+  await a.save('tools', { action: 'stop' });
+  assert.equal((await send('totals', row, headers)).status, 403);
+});
+test('Google consent binds a session, single-use state, scope and exact property before enabling a protected grant', async (t) => {
+  let property = 'https://wrong.example/',
+    revoked = false;
+  const fetcher: Fetcher = async (input) => {
+    const u = String(input);
+    if (u.endsWith('/token'))
+      return Response.json({
+        scope: 'https://www.googleapis.com/auth/webmasters.readonly',
+        access_token: 'synthetic-access',
+        refresh_token: 'synthetic-refresh',
+      });
+    if (u.endsWith('/revoke')) {
+      revoked = true;
+      return new Response('');
+    }
+    return Response.json({ siteEntry: [{ siteUrl: property, permissionLevel: 'siteOwner' }] });
+  };
+  const { login, users } = await fixture(
+    t,
+    undefined,
+    { google: { clientId: 'example', clientSecret: 'fixture', vaultKey: 'f'.repeat(40) } },
+    fetcher,
+  );
+  const a = await login(first);
+  await a.save('setup', site44);
+  const start = async () =>
+    new URL((await (await a.request('/account/tools', { action: 'google' })).json()).url)
+      .searchParams;
+  const finish = (state: string | null) =>
+    a.request('/account/tools', { action: 'consent', value: { state, code: 'synthetic' } });
+  const params = await start();
+  assert.equal(params.get('code_challenge_method'), 'S256');
+  assert.equal((await finish('wrong')).status, 400);
+  assert.equal((await finish(params.get('state'))).status, 400);
+  property = 'https://' + grant.host + '/';
+  assert.equal((await finish(params.get('state'))).status, 400);
+  const state = (await start()).get('state');
+  assert.equal((await finish(state)).status, 200);
+  assert.equal((await finish(state)).status, 400);
+  assert.equal((await a.me()).discovery[0].enabled, false);
+  await a.save('discovery', { source: 'search', enabled: true });
+  assert.doesNotMatch(
+    JSON.stringify([await a.me(), users.db.prepare('SELECT * FROM authorizations').all()]),
+    /synthetic-refresh|synthetic-access/,
+  );
+  await a.save('tools', { action: 'revoke' });
+  assert.equal(revoked, true);
+  assert.equal((await a.me()).portal.personalGoogle, false);
+});
+test('signups are bounded, address changes need both mailboxes and a deletion request revokes all access', async (t) => {
+  const { login, users, call, mails } = await fixture(t, undefined, { signupLimit: 1 });
+  const a = await login('new@example.org');
+  await a.save('setup', site44);
+  await users.request('extra@example.org', +now);
+  assert.equal(mails.length, 1);
+  const action = { action: 'address', email: 'next@example.org' };
+  await a.save('tools', { action: 'identity', value: action });
+  const [code, proof] = mails.slice(-2).map((m) => m.text.split('\n')[2]!);
+  assert.equal(
+    (await a.request('/account/tools', { action: 'identity', value: { ...action, code } })).status,
+    400,
+  );
+  await a.save('tools', { action: 'identity', value: { ...action, code, proof } });
+  assert.equal((await a.me()).signedIn, false);
+  const b = await login(action.email, later(1));
+  assert.equal((await b.me()).host, grant.host);
+  await b.save('tools', { action: 'identity', value: { action: 'delete' } });
+  const confirm = mails.at(-1)!.text.split('\n')[2];
+  await b.save('tools', { action: 'identity', value: { action: 'delete', code: confirm } });
+  assert.equal((await b.me()).signedIn, false);
+  const before = mails.length;
+  await call('/account/code', { email: action.email }, '', '', later(4));
+  assert.equal(mails.length, before);
+});
+
+test('provider reports keep scopes and coverage distinct and discard unrelated fields', async () => {
+  const job = async (id: string, data: unknown) =>
+    channels(
+      id,
+      {
+        stripe: 'synthetic',
+        linkedin: { token: 'test', version: '202609', organization: '12' },
+        mailchimp: { campaign: 'autumn', region: 'us1', key: 'test' },
+        youtube: { key: 'test', term: 'project' },
+      },
+      now,
+      async (_url, init) => {
+        assert.equal(init?.redirect, 'manual');
+        return Response.json(data);
+      },
+    );
+  const entry = {
+    reporting_category: 'charge',
+    created: +now / 1000 - 86400,
+    currency: 'chf',
+    amount: 100,
+    fee: 2,
+  };
+  const paid = await job('stripe', {
+    data: [
+      entry,
+      { ...entry, currency: 'eur' },
+      { ...entry, reporting_category: 'refund', amount: -20 },
+    ],
+    has_more: false,
+  });
+  assert.equal(paid.rows?.length, 5);
+  assert.equal(paid.rows?.find((x) => x.metric === 'refunds')?.count, 20);
+  await assert.rejects(job('stripe', { data: [entry], has_more: true }));
+  assert.equal(
+    (
+      await job('mailchimp', {
+        id: 'autumn',
+        send_time: now.toISOString(),
+        clicks: { clicks_total: 3 },
+        emails_sent: 40,
+        unsubscribed: 0,
+      })
+    ).rows?.[1]?.count,
+    3,
+  );
+  assert.equal(
+    (
+      await job('youtube', {
+        items: [{ id: { videoId: 'abcd1234567' }, snippet: { title: 'Example' } }],
+      })
+    ).snapshot.items.length,
+    1,
+  );
+  const mention = {
+    action: 'SHARE_MENTION',
+    organizationalEntity: 'urn:li:organization:12',
+    generatedActivity: 'urn:li:share:912',
+    sourcePost: 'urn:li:activity:12345',
+  };
+  assert.equal((await job('linkedin', { elements: [mention, mention] })).snapshot.items.length, 1);
+  const deps = await packageStats('example', 'NPM', '1.2.3', now, async () =>
+    Response.json({ directDependentCount: 6, indirectDependentCount: 4 }),
+  );
+  assert.deepEqual(
+    deps.items.map((i) => i.detail),
+    ['6', '4'],
+  );
+  const q = await responseQueue('org/test', now, async (url) => {
+    if (String(url).includes('comments'))
+      return Response.json([
+        { user: { type: 'Bot' }, author_association: 'MEMBER' },
+        { user: { type: 'User', login: 'opener' }, author_association: 'OWNER' },
+      ]);
+    if (String(url).includes('/reviews'))
+      return Response.json([
+        {
+          user: { type: 'User', login: 'maintainer' },
+          author_association: 'MEMBER',
+          submitted_at: '2026-10-12T12:00Z',
+        },
+      ]);
+    return Response.json(
+      [1, 2].map((n) => ({
+        number: n,
+        comments: 2,
+        user: { type: 'User', login: 'opener' },
+        created_at: '2026-10-10T12:00Z',
+        ...(n === 2 ? { pull_request: {} } : {}),
+      })),
+    );
+  });
+  assert.equal(q.items[0]?.days, 4);
+  assert.match(q.items[1]!.detail, /48 h/);
+  const window = { from: '2026-10-01', to: '2026-10-03' };
+  const { rows } = await gaReport({ property: '1', ...google }, window, async (url) =>
+    String(url).endsWith('/token')
+      ? Response.json({ access_token: 'example' })
+      : Response.json({
+          rowCount: 1,
+          metadata: {},
+          rows: [
+            {
+              dimensionValues: [{ value: '20261002' }],
+              metricValues: [{ value: '40' }, { value: '2' }],
+            },
+          ],
+          metricHeaders: [{ name: 'sessions' }, { name: 'keyEvents' }],
+          dimensionHeaders: [{ name: 'date' }],
+        }),
+  );
+  assert.equal(rows[1]!.count, 2);
+  const empty = await gaReport({ property: '1', ...google }, window, async (url) =>
+    String(url).endsWith('/token')
+      ? Response.json({ access_token: 'example' })
+      : Response.json({
+          metadata: { timeZone: 'Europe/Zurich' },
+          metricHeaders: [{ name: 'sessions' }, { name: 'keyEvents' }],
+          dimensionHeaders: [{ name: 'date' }],
+        }),
+  );
+  assert.deepEqual(empty, { rows: [], timeZone: 'Europe/Zurich' });
+  const dates = days({ from: '2026-09-28', to: '2026-10-11' });
+  const pages = pageFindings(
+    dates.flatMap((date, i) =>
+      ['/a', '/b'].flatMap((path) =>
+        i === 0 && path === '/b' ? [] : [{ path, date, clicks: i < 7 ? 5 : 1, impressions: 100 }],
+      ),
+    ),
+    '2026-10-05',
+  );
+  assert.deepEqual(
+    pages.map((p) => p.loss),
+    [28, 0],
+  );
+});
+test('subscription delivery verifies the signature and checks current plan state on retries', async (t) => {
+  const key = 's'.repeat(40);
+  let active = true,
+    id = '';
+  const { login, app } = await fixture(
+    t,
+    undefined,
+    { billing: { apiKey: 'fixture', price: 'price_abc', webhookSecret: key } },
+    async (input) => {
+      if (String(input).endsWith('sessions'))
+        return Response.json({ url: 'https://checkout.stripe.com/example' });
+      return Response.json({
+        customer: 'cus_1',
+        id: 'sub_test',
+        metadata: { workspace: id },
+        status: active ? 'active' : 'past_due',
+        items: { data: [{ price: { id: 'price_abc' } }] },
+      });
+    },
+  );
+  const a = await login(first);
+  await a.save('setup', site44);
+  id = (await a.me()).portal.id;
+  assert.equal((await a.me()).portal.max, 2);
+  await a.save('tools', { action: 'billing' });
+  const body = JSON.stringify({
+    type: 'customer.subscription.updated',
+    data: { object: { id: 'sub_test', customer: 'cus_1', metadata: { workspace: id } } },
+  });
+  const stamp = String(+now / 1000);
+  const mac = createHmac('sha256', key)
+    .update(stamp + '.' + body)
+    .digest('hex');
+  const hook = (sig: string) =>
+    app.respond(
+      new Request(origin + '/hooks/billing', {
+        method: 'POST',
+        headers: { 'stripe-signature': 't=' + stamp + ',v1=' + sig },
+        body,
+      }),
+      now,
+    );
+  assert.equal((await hook('wrong')).status, 403);
+  assert.equal((await hook(mac)).status, 204);
+  assert.equal((await a.me()).portal.max, 10);
+  active = false;
+  assert.equal((await hook(mac)).status, 204);
+  assert.equal((await a.me()).portal.max, 2);
+});
+test('daily mapping fills blanks only, automatic page advice follows the same URL after two weeks', async (t) => {
+  const { users, invites, root, login } = await fixture(t);
+  invites.set(first, { search: google });
+  const a = await login(first);
+  await a.save('setup', site44);
+  const tool = (action: string, value: unknown) => a.request('/account/tools', { action, value });
+  const { window, baseline } = (await a.me()).review;
+  const rows = days(window).map((d) => ({
+    source: 'forms',
+    metric: 'enquiries',
+    count: 2,
+    day: d,
+  }));
+  const save = async () => {
+    const plan = await (await tool('import', { rows })).json();
+    assert.equal((await tool('import', { rows, confirm: plan.fingerprint })).status, 200);
+  };
+  await save();
+  await a.save('tools', {
+    action: 'map',
+    value: { source: 'forms', metric: 'enquiries', tag: '', starts: window.from },
+  });
+  await a.save('discovery', { source: 'search', enabled: true });
+  await a.save('tools', { action: 'connect', value: { source: 'pages', enabled: true } });
+  let clicked = 0;
+  const jobs = new HostedJobs(root, users, origin, async (input, init) => {
+    if (String(input).endsWith('/token')) return Response.json({ access_token: 'example' });
+    const q = JSON.parse(String(init?.body));
+    if (q.aggregationType === 'byProperty')
+      return Response.json({ responseAggregationType: 'byProperty', rows: [] });
+    clicked++;
+    return Response.json({
+      responseAggregationType: 'byPage',
+      rows: days({ from: q.startDate, to: q.endDate }).map((d) => ({
+        keys: [d, 'https://' + grant.host + '/service'],
+        clicks: d < window.from ? 10 : d <= window.to ? 4 : 7,
+        impressions: 100,
+      })),
+    });
+  });
+  await jobs.tick(now);
+  assert.equal(clicked, 1);
+  const firstReport = (await a.me()).review;
+  assert.equal(firstReport.weeks[0].outcomes, 14);
+  assert.equal(firstReport.choices[0].path, '/service');
+  assert.equal(firstReport.choices[0].before, 28);
+  await a.save('action', { track: firstReport.choices[0].key });
+  rows[0]!.count = 3;
+  await save();
+  const monthly = await (await tool('months', {})).json();
+  assert.equal(monthly.edits[0].prior, 2);
+  await jobs.tick(later(1441));
+  assert.equal((await a.me()).review.weeks[0].outcomes, 14);
+  const follow = later(14 * 1440);
+  await jobs.tick(follow);
+  const b = await login(first, follow);
+  const review = (await b.me()).review;
+  assert.equal(review.check.value, 49);
+  assert.equal(review.check.review, addDays(baseline.from, 21));
+  assert.doesNotMatch(review.lines.join(' '), /service/);
+});
+test('LinkedIn verifies challenges and signed batches, isolates Page IDs and ignores redelivery', async (t) => {
+  const { users, invites, app, login } = await fixture(t);
+  const key = 'synthetic';
+  invites.set(first, { tools: { linkedin: { clientSecret: key, organization: '12' } } });
+  const a = await login(first);
+  await a.save('setup', site44);
+  const id = (await a.me()).portal.id;
+  const connect = (enabled: boolean) =>
+    a.save('tools', { action: 'connect', value: { source: 'linkedin', enabled } });
+  await connect(true);
+  const url = origin + '/hooks/linkedin/' + id;
+  const challengeCode = '12345678-0000-4000-8000-0123456789ab';
+  const mac = (s: string) => createHmac('sha256', key).update(s).digest('hex');
+  const challenge = await app.respond(new Request(url + '?challengeCode=' + challengeCode), now);
+  assert.deepEqual(await challenge.json(), {
+    challengeCode,
+    challengeResponse: mac(challengeCode),
+  });
+  const row = {
+    notificationId: 108,
+    action: 'SHARE_MENTION',
+    organizationalEntity: 'urn:li:organization:12',
+    generatedActivity: 'urn:li:share:123',
+    sourcePost: 'urn:li:activity:567',
+    lastModifiedAt: +now,
+    decoratedSourcePost: { text: 'discard-this' },
+  };
+  const body = JSON.stringify({
+    type: 'ORGANIZATION_SOCIAL_ACTION_NOTIFICATIONS',
+    notifications: [
+      row,
+      {
+        ...row,
+        notificationId: 109,
+        organizationalEntity: 'urn:li:organization:13',
+        sourcePost: 'urn:li:activity:777',
+      },
+    ],
+  });
+  const send = (sig = mac('hmacsha256=' + body)) =>
+    app.respond(
+      new Request(url, { method: 'POST', headers: { 'x-li-signature': sig }, body }),
+      now,
+    );
+  assert.equal((await send(mac(body))).status, 403);
+  for (let i = 0; i < 2; i++) assert.equal((await send()).status, 204);
+  const report = users.db
+    .prepare("SELECT data FROM snapshots WHERE source='report:linkedin' AND workspace=?")
+    .get(id);
+  assert.match(String(report?.data), /activity:567/);
+  assert.doesNotMatch(String(report?.data), /discard-this|777/);
+  assert.equal(
+    users.db.prepare('SELECT count(*) n FROM deliveries WHERE workspace=?').get(id)?.n,
+    1,
+  );
+  await connect(false);
+  assert.equal((await send()).status, 404);
+});
+test('reviewed video links survive changing results, reject arbitrary links and expire', async (t) => {
+  const { users, root, login, invites } = await fixture(t);
+  invites.set(first, { tools: { youtube: { term: 'fictional project', key: 'test' } } });
+  const a = await login(first);
+  await a.save('setup', site44);
+  const source = 'youtube';
+  await a.save('tools', { action: 'connect', value: { source, enabled: true } });
+  let items = [{ id: { videoId: 'abcd1234567' }, snippet: { title: 'Example' } }];
+  const jobs = new HostedJobs(root, users, origin, async () => Response.json({ items }));
+  await jobs.tick(now);
+  const url = 'https://www.youtube.com/watch?v=abcd1234567';
+  assert.equal(
+    (
+      await a.request('/account/tools', {
+        action: 'hide',
+        value: { source, url: 'https://example.org/', keep: true },
+      })
+    ).status,
+    400,
+  );
+  await a.save('tools', { action: 'hide', value: { source, url, keep: true } });
+  items = [];
+  const read = async (minutes: number) => {
+    const asOf = later(minutes);
+    await jobs.tick(asOf);
+    const session = await login(first, asOf);
+    return (await session.me()).portal.reports.find((r: { source: string }) => r.source === source)
+      .report.items;
+  };
+  assert.equal((await read(1441))[0].url, url);
+  assert.deepEqual(await read(8 * 1440), []);
+});
+test('site audit origin, alert suppression, recovery and redacted Slack delivery', async (t) => {
+  const { users, root, login, invites, mails } = await fixture(t);
+  invites.set(first, { tools: { slack: 'https://hooks.slack.com/services/TEST/TEST/TEST' } });
+  const a = await login(first);
+  await a.save('setup', site44);
+  const report = {
+    origin: 'https://' + grant.host,
+    checkedAt: now.toISOString(),
+    findings: [
+      {
+        code: 'page_http',
+        severity: 'error',
+        url: 'https://' + grant.host + '/workshop?discard=1',
+      },
+    ],
+  };
+  assert.equal(
+    (
+      await a.request('/account/tools', {
+        action: 'audit',
+        value: { ...report, origin: 'https://other.example' },
+      })
+    ).status,
+    400,
+  );
+  await a.save('tools', { action: 'audit', value: report });
+  await a.save('tools', {
+    action: 'options',
+    value: { notify: true, language: 'it', quiet: 0, reviewWeeks: 4, threshold: 7, closed: [] },
+  });
+  await a.save('preferences', { weekly: true, alerts: false, paused: false });
+  const sent: string[] = [];
+  const jobs = new HostedJobs(root, users, origin, async (input, init) => {
+    assert.equal(new URL(String(input)).hostname, 'hooks.slack.com');
+    sent.push(String(init?.body));
+    return new Response('ok');
+  });
+  await jobs.tick(now);
+  await jobs.tick(later(1441));
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent[0]!, /workshop|discard/);
+  const review = mails.find((m) => m.subject === 'La tua settimana con Riscontro')!;
+  assert.match(review.text, /errori nel campione · 1/);
+  assert.match(review.text, /Apri il tuo spazio/);
+  assert.doesNotMatch(review.text, /workshop|discard|Open your workspace/);
+  await a.save('tools', { action: 'audit', value: { ...report, findings: [] } });
+  await jobs.tick(later(2881));
+  assert.match(sent[1]!, /recovered/);
+});
+test('confirmed removal purges only the requested account and a separate removal ledger blocks old backups', async (t) => {
+  const { users, root, login, mails } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  for (const u of [a, b]) await u.save('setup', site44);
+  const id = (await a.me()).portal.id;
+  await a.save('checkin', { from: (await a.me()).review.window.from, visits: 2, outcomes: 0 });
+  await assert.rejects(removeAccount(root, id, true));
+  await a.save('tools', { action: 'identity', value: { action: 'delete' } });
+  const code = mails.at(-1)!.text.split('\n')[2]!;
+  await a.save('tools', { action: 'identity', value: { action: 'delete', code } });
+  assert.deepEqual(await removeAccount(root, id), { workspaces: [id], applied: false });
+  assert.deepEqual(await removeAccount(root, id, true), { workspaces: [id], applied: true });
+  assert.equal((await b.me()).signedIn, true);
+  await assert.rejects(readFile(join(root, id, 'checkins.db')));
+  users.db.prepare('INSERT INTO owners(email,id) VALUES(?,?)').run(first, id);
+  await replayRemovals(root, users.db);
+  assert.equal(users.active(id), false);
+});
 test('only invited owners can redeem one short-lived sign-in code, rotate and revoke a session', async (t) => {
   const { call, login, mails, users, invites } = await fixture(t);
   assert.equal(

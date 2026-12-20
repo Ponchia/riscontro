@@ -10,6 +10,8 @@ import { accounts, Accounts, mailbox, type Mail } from './hosted/accounts.js';
 import { HostedJobs } from './hosted/jobs.js';
 import { HostedService } from './hosted/service.js';
 import { readInvitations } from './hosted/setup.js';
+import { readServices } from './hosted/settings.js';
+import { replayRemovals } from './hosted/removal.js';
 
 const mailer = '/usr/sbin/sendmail';
 export function localMail(from: string, executable = mailer): Mail {
@@ -65,14 +67,21 @@ export async function startHosted(
   const invitations = readInvitations(await privateJson(file, 4 * 1024 * 1024));
   if (!send) await access(mailer, constants.X_OK);
   const deliver = send ?? localMail(from);
+  const services = await readServices(folder);
   const db = await accounts(folder);
-  const users = new Accounts(db, invitations, deliver);
+  try {
+    await replayRemovals(folder, db);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  const users = new Accounts(db, invitations, deliver, services);
   const service = new HostedService(folder, users, origin);
   const jobs = new HostedJobs(folder, users, origin);
   try {
     const server = await listenForReports('127.0.0.1', port, (authority) =>
       authority === location.host
-        ? { base: origin, respond: (req) => service.respond(req) }
+        ? { base: origin, hostedHooks: true, respond: (req) => service.respond(req) }
         : undefined,
     );
     let task: Promise<void> | undefined;

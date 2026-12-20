@@ -436,6 +436,128 @@ details[open] summary {
 #sourceRows .tracked:last-child {
   padding-bottom: 0;
 }
+#workspaceTools,
+#sharedArea {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 16px;
+}
+.work-nav button {
+  background: white;
+  border: 1px solid var(--line);
+  color: var(--green);
+  font-size: 14px;
+  padding: 8px 12px;
+  min-height: 42px;
+}
+.work-nav button[aria-expanded='true'],
+.work-nav button:hover {
+  background: #163e34;
+  color: white;
+}
+.work-panel {
+  border-color: #b9d1c5;
+}
+.work-panel .collection-row {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.work-panel a {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+.work-panel p {
+  max-width: 70ch;
+  margin: 5px 0 10px;
+}
+.work-panel h3 {
+  margin: 18px 0 6px;
+}
+.work-panel summary {
+  font-size: 16px;
+  padding: 12px 0;
+}
+.work-panel input,
+.work-panel select,
+.work-panel button {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.work-panel .link {
+  padding: 5px 0;
+  text-align: left;
+  margin-right: 14px;
+}
+.work-panel .metric-row {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #eef4ee;
+  margin: 8px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  align-items: center;
+  gap: 4px;
+}
+.metric-row small {
+  color: #4d6258;
+}
+.work-panel .info {
+  padding: 14px;
+  background: #f8f2e5;
+  border-radius: 10px;
+  margin: 10px 0;
+}
+.work-panel .split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 16px;
+}
+.work-panel .split label {
+  margin: 6px 0;
+}
+.work-panel .danger {
+  color: #8f2d1f;
+  background: white;
+  border-color: #a34a34;
+}
+.work-brief {
+  border-left: 4px solid var(--green);
+  padding: 4px 14px;
+  margin-bottom: 18px;
+}
+.work-brief p {
+  margin: 2px 0;
+  font-size: 15px;
+}
+.work-brief strong {
+  color: var(--green);
+}
+.work-panel .preview-list {
+  max-height: 270px;
+  overflow: auto;
+}
+.work-panel .hint {
+  color: #475f55;
+}
+.work-panel form {
+  margin: 8px 0 12px;
+}
+.work-panel .tools-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: #285d42;
+}
+.work-panel code {
+  white-space: normal;
+  word-break: break-word;
+}
 #discoveryFields {
   padding: 10px 0;
 }

@@ -5,14 +5,16 @@ Lifecycle: proposal
 Implemented source adapters and reporting behavior are listed in the README.
 The following are **not** represented as shipped features:
 
-- Multi-tenant hosting, billing, user accounts and public signup.
+- A managed production service. The [hosted pilot](hosted-sources.md)
+  includes opt-in registration, accounts and subscription plumbing.
+  Capacity under real provider and mail load still needs validation.
 - A contributor CRM, individual attribution, visitor SDK or session replay.
-- Hosted customer accounts and third-party OAuth consent. The
+- Provider-wide OAuth setup beyond Search Console. The
   [official MCP listing](https://registry.modelcontextprotocol.io/?q=riscontro)
   launches a local demo. See [agent review](agent-review.md).
 - An arbitrary SQL warehouse, unbounded raw payload retention or plugins with
   arbitrary network/code execution.
-- An automatic migration between cloud providers or credential consent flow.
+- An automatic migration between cloud providers or a universal credential flow.
 - Automated marketing recommendations or a universal adoption score.
 - High-cardinality resumable provider page queues. Current jobs fail closed at
   bounded limits and operators can collect narrower windows.

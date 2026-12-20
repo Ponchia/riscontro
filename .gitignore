@@ -42,4 +42,7 @@ collector.env
 digests/
 pilot.routes.json
 pilot.collection.json
+invitations.json
+services.json
+.removed/
 *.db-journal

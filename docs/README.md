@@ -10,6 +10,7 @@ Lifecycle: current
 | [Public discussions](discussions.md)                                | Track social mentions, developer articles and unanswered questions        |
 | [Impact and monitoring](growth.md)                                  | Campaigns, peers, engagement history, alerts and weekly reports           |
 | [Hosted workspace pilot](hosted.md)                                 | Website growth, public projects, email and browser onboarding             |
+| [Hosted connections and workspace controls](hosted-sources.md)      | Imports, provider access, account management and usage limits             |
 | [Agent review](agent-review.md)                                     | Codex/Claude plugin, local and private hosted MCP setup                   |
 | [MCP protocol](mcp-protocol.md)                                     | Read tool schemas, bounded evidence and private transports                |
 | [Independent pilot evaluation](pilot-evaluation.md)                 | Proposed customer-value checks, baseline and paid experiments             |

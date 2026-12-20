@@ -5,6 +5,7 @@ import { fillDiscovery } from './history.js';
 import type { Fetcher } from '../http.js';
 import { RiscontroError } from '../errors.js';
 import { retryNotBefore } from '../retry-after.js';
+import { searchGrant } from './oauth.js';
 
 const selection = z.strictObject({ source: z.literal('search'), enabled: z.boolean() });
 const interval = 24 * 3600000;
@@ -18,7 +19,7 @@ interface Connection {
 }
 
 function connection(users: Accounts, owner: Owner) {
-  const access = users.invites.get(owner.email)?.search;
+  const access = searchGrant(users, owner);
   const row = users.db
     .prepare('SELECT * FROM search_sync WHERE owner=?')
     .get(owner.id) as unknown as Connection | undefined;
@@ -46,6 +47,12 @@ export function setDiscovery(users: Accounts, owner: Owner, input: unknown) {
   const parsed = selection.safeParse(input);
   if (!parsed.success) return false;
   const { enabled } = parsed.data;
+  if (!enabled) {
+    users.db
+      .prepare("UPDATE jobs SET enabled=0 WHERE workspace=? AND source='pages'")
+      .run(owner.id);
+    users.db.prepare('DELETE FROM consent WHERE workspace=?').run(owner.id);
+  }
   const { row, grant } = connection(users, owner);
   if (enabled ? !grant : !row) return false;
   // Toggling a source must never reset a spent request budget.
@@ -74,7 +81,9 @@ export async function collectDiscovery(
       .prepare(
         'SELECT 1 FROM search_sync s JOIN owners o ON s.owner=o.id WHERE s.owner=? AND s.enabled=1 AND o.paused=0',
       )
-      .get(owner.id) && users.invites.get(owner.email)?.search === grant;
+      .get(owner.id) &&
+    users.active(owner.id) &&
+    searchGrant(users, owner)?.refreshToken === grant.refreshToken;
   if (!allowed()) return;
   // Reserve before network access. The hosted round holds the cross-process job lock.
   users.db

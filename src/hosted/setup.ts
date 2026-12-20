@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { parseConfig, type Config } from '../config.js';
 import { prepareInstallation } from '../installation.js';
 import { invariant } from '../errors.js';
+import { toolsSchema } from './settings.js';
 import {
   type Grant,
   type Owner,
@@ -28,6 +29,7 @@ const invitations = z
   .array(
     z.strictObject({
       email: z.string().check(z.refine(mailbox)),
+      tools: z.optional(toolsSchema),
       search: z.optional(z.strictObject(access)),
       cloudflare: z.optional(
         z.strictObject({
@@ -39,7 +41,7 @@ const invitations = z
       ),
     }),
   )
-  .check(z.minLength(1), z.maxLength(1000));
+  .check(z.maxLength(1000));
 export function readInvitations(input: unknown): Invitations {
   const rows = invitations.safeParse(input);
   invariant(rows.success, 'Check the private invitation list.');

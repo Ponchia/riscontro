@@ -1,0 +1,197 @@
+# Hosted connections and workspace controls
+
+Lifecycle: current
+
+Use the [hosted pilot](hosted.md#operator-setup) from a source build.
+All optional integrations start off. This guide describes a single Node
+installation with SQLite. The public website runs none of these jobs.
+
+## Start with one question
+
+A practice wants to know whether a new booking button helped. In
+**Import data**, download the daily template. Replace the example with
+counts for the practice, including days when the count really was zero.
+
+```csv
+date,source,metric,count,tag
+2026-10-05,cal,bookings,2,
+2026-10-06,cal,bookings,0,
+2026-10-06,forms,phone_taps,5,
+```
+
+Preview the corrections before saving. A second identical import changes
+nothing. **Weekly review** shows coverage and lets you inspect monthly
+totals and the last 50 corrections. Five taps do not establish five calls.
+A dash means no reading. Keep names, message content, appointment details,
+customer identifiers and private URLs out of uploads and campaign names.
+
+- Accept up to 730 daily readings per file, 128 KiB before conversion,
+  today and the previous 365 dates, 64 imported or synchronized series
+  per workspace. Use the template or a GA4 export reduced to
+  `Date,Sessions,Key events`. Use whole counts without thousands separators.
+  Each GA4 date produces two readings. Split larger files by date.
+- With all seven dates present, review a value for a weekly check-in or
+  choose a starting Monday to fill blanks automatically. GA4 sessions or
+  Matomo visits can supply manual traffic. Use matching form counts,
+  booking creations or a configured Plausible goal for outcomes. Choose
+  a goal with the same meaning. Stopping a mapping preserves earlier weeks.
+  Correct an already saved check-in separately.
+- Under **Preferences**, choose four or eight weeks per comparison and
+  enter closure Mondays. A missing or closed week blocks the comparison.
+  Fewer than five outcomes in either period gets a low-volume warning.
+  Website summaries and navigation support English, Italian, German and
+  French. Detailed controls, provider labels and source alerts use English.
+- In **Campaigns**, generate a unique link on your site. Use a public path
+  and a distinct lowercase ID for each placement, up to 24. Import
+  `campaign,sessions` or `campaign,goals` using that ID as the tag.
+  GA4 can also check one ID per day in rotation. Untagged pageviews do
+  not become campaign clicks.
+- A maintainer can add a website and project under **Workspaces**. Use
+  **Compare** to bring the other workspace into the same weekly review.
+  Compare release dates with observed totals. The reports stay separate.
+  One release and a traffic spike in the same week cannot prove causality.
+
+## Search Console
+
+For self-service consent, put a private `services.json` beside
+`invitations.json` with mode 0600. Set `google.clientId`, `google.clientSecret`
+and a separate randomly generated `google.vaultKey` of at least 32 characters.
+Use an OAuth web client with the exact HTTPS callback path
+`/account/google-return`. Exclude callback query strings from proxy logs.
+Protect the vault key separately from database backups. Changing it
+requires reconnection. Complete any Google consent and access review
+for your deployment before offering this option.
+
+In **Connections**, authorize read-only Search Console access, preview
+the matching HTTPS URL-prefix property and then start daily totals.
+Authorization alone saves no search totals. The one-use state expires
+after ten minutes. The refresh token is encrypted and bound to the workspace
+and hostname. **Revoke Google access** asks Google to revoke the grant.
+Stopping connections locally only forgets it. Existing operator grants
+remain under operator control.
+
+**Search pages** adds a separate [page report](https://developers.google.com/webmaster-tools/v1/searchanalytics/query)
+over two complete Pacific weeks. It rejects responses above 2,500 rows
+and ignores URLs with query strings. The review can suggest up to three
+pages losing at least five clicks with complete dates, then follow a
+selected page through the change. Missing rows remain unknown. Google
+can omit pages. Never add these clicks to property totals.
+
+## Other connections
+
+Place operator grants in the original owner's invitation under `tools`.
+Additional workspaces do not inherit them. Validate ownership and scope
+before configuring a credential. Never put credentials into the browser.
+Restart after changing private files. A scheduled provider needs an
+explicit **Connect** in the matching workspace.
+
+| Source                                                                                                                                                           | Setup and interpretation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [GA4](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)                                                                            | Set `ga4.property` to the numeric property ID and provide `clientId`, `clientSecret` and `refreshToken` under `ga4` with analytics read access. Preview up to 28 completed days per request. Daily sync revisits 21 dates and a rotating campaign over 28 dates. Keep the property calendar. Sampled, thresholded, truncated or fractional results are refused.                                                                                                                                                                                                                                      |
+| Plausible, Umami, Matomo, Bing                                                                                                                                   | Use up to four entries in `analytics`, each with one full Riscontro `config` containing one matching connection and resource, plus `token`. Use a matching project website for Umami, exact site ID for Plausible, unprefixed site traffic for Matomo and exact HTTPS prefix for Bing. An optional `goal` selects a [Plausible Cloud goal](https://plausible.io/docs/stats-api). Follow the [self-hosted setup](self-hosted-provider-adapters.md) for private endpoints. Preview up to 28 days, two for Matomo. Daily checks use 21 dates, one for Matomo. Provider retention can narrow the result. |
+| GitHub response queue                                                                                                                                            | Connect a project with a public repository. Inspect up to four external threads among its ten oldest open issues and PRs. Examine up to 30 comments and 30 reviews per thread. Ignore bots and the opener's own replies. `githubRoles` defaults to OWNER, MEMBER and COLLABORATOR. Response times cover observed replies only.                                                                                                                                                                                                                                                                       |
+| [Package dependents](https://docs.deps.dev/api/v3alpha/#getdependents)                                                                                           | Select an exact version. Check weekly for npm, or PyPI if there is no npm package. Direct and indirect counts may overlap. Missing versions stay unknown.                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| [LinkedIn](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-social-action-notifications?view=li-lms-2026-09) | Use an approved organization grant and one of the [Page notification modes](#linkedin-page-notifications). Review up to 20 links. No personal-feed search.                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| [YouTube](https://developers.google.com/youtube/data/reference/rest/v3/search/list)                                                                              | Set `youtube.key` and `youtube.term`. Review up to ten recent video matches. Save or dismiss candidates for seven days. The same controls apply to LinkedIn. Disconnect to remove the source's candidates and decisions. Check provider terms and quota before enabling.                                                                                                                                                                                                                                                                                                                             |
+| [Mailchimp](https://mailchimp.com/developer/marketing/api/reports/get)                                                                                           | Set `mailchimp.key`, `region` such as `us1` and `campaign` under `mailchimp`. Refresh sent, click and unsubscribe totals for that campaign by send date. These are lifetime campaign counts.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| [Stripe payments](https://docs.stripe.com/api/balance_transactions/list)                                                                                         | Set `tools.stripe` to a restricted read key for balance transactions. Check charges, refunds and associated fees in currency minor units over 14 completed UTC days. Refuse truncated reports above 100 rows. Keep currencies and refund dates separate. This grant cannot configure subscription billing.                                                                                                                                                                                                                                                                                           |
+| Website health                                                                                                                                                   | Run the [bounded site audit](site-audit.md) separately, then import the JSON file for the exact HTTPS origin. Accept up to 50 findings from the last 30 days. The server stores codes, severities and public paths. A timeout does not verify a repair. No server-side crawl starts from this form.                                                                                                                                                                                                                                                                                                  |
+
+## LinkedIn Page notifications
+
+For ongoing collection, set `tools.linkedin` with `organization` as a
+numeric string and `clientSecret` for the LinkedIn app. Enable the
+connection before registering the HTTPS callback at `/hooks/linkedin/UUID`.
+Use a dedicated app and a Page administrator with the required permissions.
+The operator manages subscriptions, authorization and renewals outside
+Riscontro. The endpoint answers the single-app
+[validation challenge](https://learn.microsoft.com/en-us/linkedin/shared/api-guide/webhook-validation)
+and verifies each signed batch. It accepts up to ten notifications per
+batch and 250 distinct mentions per UTC day. Only mentions of the exact
+organization with an activity link are shown. Post text and subscriber
+details are discarded. Disconnect to stop accepting events.
+
+For an initial import or recovery, use `organization`, `token` and a supported
+YYYYMM `version` in place of the webhook configuration. Connect to request
+one check, then use **Recover missed mentions** as needed. Limit setup
+and recovery to four requests per day. There is no recurring polling.
+
+## Signed deliveries
+
+Get the workspace ID in **Preferences** under **Plan and account data**.
+Choose separate random keys of 32–256 non-whitespace characters per
+workspace and endpoint. Send HTTPS POSTs without cookies. Never log bodies.
+
+- Set `tools.ingestKey` for `/hooks/totals`. The body is a UTF-8 JSON object
+  such as `{"rows":[{"day":"2026-10-05","source":"forms","metric":"enquiries","count":3}]}`.
+  Use `x-riscontro-workspace` for the workspace UUID, `x-riscontro-time`
+  for Unix seconds and `x-riscontro-signature` for lowercase hexadecimal
+  HMAC-SHA256 of `seconds + "." + uuid + "." + rawBody`. Use an 8 KiB
+  maximum and five-minute tolerance. Deliver an absolute daily total.
+  Use a later timestamp for corrections.
+- Set `tools.calKey` for [Cal.com](https://cal.com/docs/api-reference/v2/webhooks/create-a-webhook) at
+  `/hooks/cal/UUID`. Created, cancelled and rescheduled bookings have
+  separate counts. Appointment-day rows regroup those events by planned
+  date when available. They do not measure attendance or remaining slots.
+- Set `tools.sponsorKey` for [GitHub sponsorship](https://docs.github.com/en/webhooks/webhook-events-and-payloads#sponsorship)
+  deliveries at `/hooks/sponsors/UUID`. Starts and cancellations use
+  delivery date. Earlier commitments and current recurring income are unknown.
+- The latter two endpoints verify provider signatures on up to 64 KiB.
+  Only aggregates and keyed deduplication references persist. The
+  `events` tag is reserved. A day without a delivery has unknown coverage.
+
+## Delivery and subscription limits
+
+Optional daily notices compare waiting threads, source failures, health
+errors and complete-week outcome declines of at least three and 30%.
+Choose a UTC hour and waiting threshold in **Preferences**. Unchanged
+counts are suppressed. Recovery can send another notice. Delivery uses
+email or an operator-configured `tools.slack` incoming webhook. Up to four
+additional jobs run per pass with four GitHub queue checks per UTC hour
+across the installation. Connections can lag under load.
+
+The default service accepts invitations and up to three workspaces per
+account. Optional `services.json` settings are independent.
+
+- `signupLimit` from 1 to 1,000 opens email registration with that cap.
+  Removing the setting disables access for accounts admitted only by
+  registration. Apply proxy rate limits and monitor mail usage.
+- `billing` requires `apiKey`, `webhookSecret` and a recurring Stripe
+  `price` ID. Configure Checkout, the customer portal and
+  [subscription events](https://docs.stripe.com/billing/subscriptions/overview) for
+  `customer.subscription.created`, `updated` and `deleted` at
+  `/hooks/billing`. Test with Stripe test mode first. A verified delivery
+  triggers a current subscription lookup. Only active or trialing
+  subscriptions for the configured price receive higher limits.
+- With billing enabled the standard limit is two workspaces and paid
+  accounts get ten. Daily signed totals limits are 96 and 480 per workspace.
+  Combined booking and sponsorship event limits are 250 and 2,000.
+  Downgrading preserves existing workspaces and history. New workspace
+  creation waits until the account is below its limit.
+  These limits are implementation bounds, not a capacity or pricing promise.
+
+## Account removal and restore
+
+A workspace can share its name, week and first three summary lines with
+up to five existing accounts. Revoke in **Workspaces**. Access is checked
+again on the next request. Changing the sign-in address requires codes
+at both addresses. The original invitation still identifies operator grants.
+
+Export each workspace separately. Revoke provider access and cancel any
+subscription before requesting removal. Email confirmation blocks sign-in
+and stops jobs for all workspaces. The operator then removes invitation
+grants, stops the service and inspects the exact deletion request.
+
+```sh
+node dist/hosted/removal.js "$ROOT"
+node dist/hosted/removal.js "$ROOT" "$REQUEST_ID"
+```
+
+Only after verifying the preview, append `--apply` to the second command
+to purge the selected account. Keep the current `.removed` directory
+independent of older backups. Before starting a restore, place the
+current ledger into the restored directory and keep outbound traffic
+disabled. Startup blocks restored accounts in the ledger. Repeat the
+offline purge before reconnecting. Set and enforce a backup expiry policy
+separately. External mail, provider accounts and backups are outside this
+command's reach.
