@@ -22,6 +22,9 @@
   file when a published day differs. Stage large publications in smaller
   memory allocations.
 
+- Reuse a project index when several reports read the same captured
+  discussion timeline. Preserve the order of ordinary notes and releases.
+
 - Preview and fill gaps from daily Plausible, Umami and Matomo aggregate
   files. Generate a private `history-template` and review matching and
   differing dates before import.
