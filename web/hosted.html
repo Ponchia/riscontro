@@ -109,12 +109,31 @@
               <p id="outcomesChange"></p>
             </section>
             <section class="card advice">
-              <p class="tag">One thing to try</p>
+              <p class="tag" id="adviceLabel">One thing to try</p>
               <p id="suggestion"></p>
             </section>
           </div>
           <p class="hint" id="basis"></p>
           <p id="followup" hidden></p>
+          <section class="card" id="growth" aria-labelledby="growthTitle">
+            <div class="growthHeading">
+              <h2 id="growthTitle" tabindex="-1">Growth actions</h2>
+              <button type="button" class="link" id="editDiscovery">
+                Add search or listing counts
+              </button>
+            </div>
+            <div id="discoveryStats"></div>
+            <div id="steps"></div>
+            <p class="hint" id="growthNote"></p>
+            <details id="savedChanges" hidden>
+              <summary>Past results</summary>
+              <p class="hint">
+                The last 12 completed reviews retain the numbers you saw at the time. Later edits do
+                not change them.
+              </p>
+              <div id="actionHistory"></div>
+            </details>
+          </section>
           <section class="card trend">
             <div>
               <h2>Four-week review</h2>
@@ -149,6 +168,10 @@
           <details class="card" id="imports">
             <summary>Import past weeks</summary>
             <p id="importHint"></p>
+            <p>
+              For search, use a dates CSV with Date, Clicks and Impressions. CTR and Position are
+              ignored. Use listing_clicks for website clicks from a local business listing.
+            </p>
             <p>
               Use a CSV of up to 64 KiB with weekly totals or one row per day. Use Monday dates for
               weekly rows. Daily totals require seven days per measure. Keep personal information
@@ -201,6 +224,37 @@
                     max="1000000000"
                     inputmode="numeric"
                 /></label>
+                <details id="discoveryFields">
+                  <summary>Search and local discovery</summary>
+                  <p class="hint">
+                    Use the same search report and business listing each week. Leave unknowns blank.
+                    Clicks and visits are separate measures.
+                  </p>
+                  <label
+                    >Search impressions<input
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      inputmode="numeric"
+                      name="impressions"
+                  /></label>
+                  <label
+                    >Search clicks<input
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      inputmode="numeric"
+                      name="clicks"
+                  /></label>
+                  <label
+                    >Website clicks from listing<input
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      inputmode="numeric"
+                      name="listing_clicks"
+                  /></label>
+                </details>
                 <label
                   >What changed that week?
                   <select name="action" id="action"></select

@@ -8,7 +8,8 @@ import { RiscontroError } from '../errors.js';
 import { type Accounts, type Owner } from './accounts.js';
 import { checkGrant, provision } from './setup.js';
 import { summary } from './week.js';
-import { saveCheckin, importWeeks, saveTarget } from './history.js';
+import { saveCheckin, importWeeks, saveTarget, transaction } from './history.js';
+import { changeChoice, finishReview } from './actions.js';
 
 const prefs = z.strictObject({ weekly: z.boolean(), alerts: z.boolean(), paused: z.boolean() });
 const csrf = (session: string) =>
@@ -122,7 +123,48 @@ export class HostedService {
         await saveCheckin(join(this.root, owner.id), owner, input, now);
       else if (path === '/account/target')
         await saveTarget(join(this.root, owner.id), owner, input);
-      else if (path === '/account/weeks') {
+      else if (path === '/account/action' && owner.kind === 'website') {
+        const command = z
+          .union([
+            z.strictObject({ track: z.string().check(z.regex(/^[a-f0-9]{64}$/)) }),
+            z.strictObject({ clear: z.string().check(z.maxLength(64)) }),
+            z.strictObject({
+              finish: z.string().check(z.maxLength(64)),
+              expected: z.int().check(z.gte(0)),
+            }),
+          ])
+          .safeParse(input);
+        if (!command.success) return error(400, 'Choose an action from this week’s review.');
+        const dir = join(this.root, owner.id);
+        const choice = command.data;
+        try {
+          if ('clear' in choice) await transaction(dir, true, (db) => changeChoice(db!, choice));
+          else {
+            const review = await summary(dir, owner, this.users.invites.get(owner.email), now);
+            if ('finish' in choice) {
+              const { check } = review;
+              if (
+                !check ||
+                check.status !== 'ready' ||
+                check.id !== choice.finish ||
+                check.value !== choice.expected
+              )
+                return error(409, 'This result changed. Reload your review before saving.');
+              await transaction(dir, true, (db) => finishReview(db!, check, check.value));
+              return Response.json({ saved: true });
+            }
+            const track = review.choices.find((c) => c.key === choice.track);
+            if (!track) return error(409, 'This suggestion changed. Reload your review.');
+            await transaction(dir, true, (db) =>
+              changeChoice(db!, { track, baseline: review.window.from, now }),
+            );
+          }
+        } catch (e) {
+          if (e instanceof RiscontroError && e.code === 'CONFLICT')
+            return error(409, 'Your tracked change has been updated. Reload the page.');
+          throw e;
+        }
+      } else if (path === '/account/weeks') {
         try {
           return Response.json(await importWeeks(join(this.root, owner.id), owner, input, now));
         } catch (e) {

@@ -10,6 +10,9 @@ import { accounts, Accounts, type Grant } from '../src/hosted/accounts.js';
 import { readInvitations } from '../src/hosted/setup.js';
 import { HostedJobs } from '../src/hosted/jobs.js';
 import { HostedService } from '../src/hosted/service.js';
+import { summary } from '../src/hosted/week.js';
+import { suggestions } from '../src/hosted/actions.js';
+import { saveCheckin } from '../src/hosted/history.js';
 import { days, defaultRange, addDays } from '../src/time.js';
 import { now } from './helpers.js';
 
@@ -50,16 +53,16 @@ async function fixture(t: TestContext, cloudflare?: Grant) {
       }),
       at,
     );
-  const login = async (email: string) => {
-    await call('/account/code', { email });
+  const login = async (email: string, at = now) => {
+    await call('/account/code', { email }, '', '', at);
     const code = mails.at(-1)!.text.split('\n')[2]!;
-    const res = await call('/account/verify', { email, code });
+    const res = await call('/account/verify', { email, code }, '', '', at);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('set-cookie')!, /HttpOnly; Secure; SameSite=Strict/);
     const cookie = res.headers.get('set-cookie')!.split(';')[0]!;
-    const profile = await (await call('/account/me', undefined, cookie)).json();
-    const request = (path: string, data?: unknown, at = now) =>
-      call(path, data, cookie, profile.csrf, at);
+    const profile = await (await call('/account/me', undefined, cookie, '', at)).json();
+    const request = (path: string, data?: unknown, when = at) =>
+      call(path, data, cookie, profile.csrf, when);
     const save = async (path: string, data: unknown) =>
       assert.equal((await request('/account/' + path, data)).status, 200);
     const me = async () => (await request('/account/me')).json();
@@ -216,6 +219,91 @@ test('a preview fills only missing fields, rejects stale or foreign confirmation
     assert.equal((await a.request('/account/weeks', { weeks: rows })).status, 400);
   }
 });
+test('discovery inputs respect saved values and tracking compares only the next full week', async (t) => {
+  const { root, users, login } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  const site = { kind: 'website', host: grant.host, goal: 'calls', automatic: false };
+  await a.save('setup', site);
+  await b.save('setup', site);
+  const { window, baseline } = (await a.me()).review;
+  const week = { from: window.from, visits: 55, outcomes: 7 };
+  await a.save('checkin', week);
+  const weeks = [
+    { from: baseline.from, visits: null, outcomes: null, discovery: [200, 30, 18] },
+    { from: window.from, visits: null, outcomes: null, discovery: [210, 10, 7] },
+  ];
+  const batch = async (rows: unknown[]) =>
+    (await a.request('/account/weeks', { weeks: rows })).json();
+  const preview = await batch(weeks);
+  assert.equal(preview.changes[1].status, 'fill');
+  await a.save('weeks', { weeks, confirm: preview.fingerprint });
+  const conflict = await batch([{ ...week, discovery: [210, 9, null] }]);
+  assert.equal(conflict.changes[0].status, 'conflict');
+  const start = (await a.me()).review;
+  assert.equal(start.weeks[0].visits, 55);
+  assert.deepEqual(
+    start.choices.map((s: { measure: string }) => s.measure),
+    ['clicks', 'listing'],
+  );
+  assert.match(start.choices[0].detail, /15.0% to 4.8%/);
+  assert.equal((await a.request('/account/checkin', { ...week, expected: week })).status, 409);
+  const track = { track: start.choices[1].key };
+  assert.equal((await b.request('/account/action', track)).status, 409);
+  await a.save('action', track);
+  assert.equal((await a.request('/account/action', track)).status, 409);
+  assert.equal((await b.me()).review.check, undefined);
+  const owner = users.owner(a.cookie.split('=')[1]!, +now)!;
+  const dir = join(root, owner.id);
+  const read = async (n: number) => (await summary(dir, owner, undefined, later(n * 1440))).check!;
+  assert.equal((await read(7)).status, 'waiting');
+  const due = await read(14);
+  assert.equal(due.status, 'missing');
+  assert.equal(due.review, addDays(window.from, 14));
+  await saveCheckin(
+    dir,
+    owner,
+    { from: due.review, visits: null, outcomes: null, discovery: [null, null, 0] },
+    later(14 * 1440),
+  );
+  const result = await read(21);
+  assert.equal(result.status, 'ready');
+  assert.match(result.report, /went from 7 to 0/);
+  assert.equal((await read(400)).status, 'expired');
+  const next = await login(first, later(21 * 1440));
+  assert.equal(
+    (await next.request('/account/action', { finish: due.id, expected: 3 })).status,
+    409,
+  );
+  await next.save('action', { finish: due.id, expected: 0 });
+  const closed = (await next.me()).review;
+  assert.equal(closed.check, undefined);
+  assert.equal(closed.results[0].before, 7);
+  assert.equal(closed.results[0].after, 0);
+  assert.equal((await next.request('/account/action', { clear: due.id })).status, 409);
+  const weekAfter = closed.weeks.find((w: { from: string }) => w.from === due.review);
+  await next.save('checkin', { ...weekAfter, expected: weekAfter, discovery: [null, null, 9] });
+  assert.equal((await next.me()).review.results[0].after, 0);
+  assert.equal((await b.me()).review.results.length, 0);
+});
+test('visibility checks use absolute and relative thresholds and never invent a baseline', () => {
+  const item = (n: number | null) => ({
+    visits: null,
+    outcomes: null,
+    from: '2026-10-05',
+    discovery: [n, null, null] as [number | null, null, null],
+  });
+  const hints = (a: number | null, b: number | null) =>
+    suggestions([item(a), item(b)], 'bookings', null);
+  assert.equal(hints(150, 200)[0]?.measure, 'impressions');
+  for (const pair of [
+    [151, 200],
+    [0, 49],
+    [null, 100],
+    [100, null],
+  ] as const)
+    assert.equal(hints(pair[0], pair[1]).length, 0);
+});
 test('public projects share only validated downloads and keep dashboards and sessions separate', async (t) => {
   const { root, users, login, mails } = await fixture(t);
   const a = await login(first),
@@ -333,6 +421,58 @@ test('a pinned website imports daily Cloudflare data for its owner only and refu
   assert.equal((await a.me()).paused, true);
 });
 
+test('page declines require complete unsampled weeks and page names stay out of email', async (t) => {
+  // Publication uses the wall clock to record completion. Advance it with the scheduler.
+  t.mock.timers.enable({ apis: ['Date'], now: now.getTime() });
+  const { login, root, users, mails } = await fixture(t, grant);
+  const a = await login(first);
+  await a.save('setup', { kind: 'website', host: grant.host, goal: 'bookings', automatic: true });
+  await a.save('preferences', { weekly: true, alerts: false, paused: false });
+  const { window, baseline } = (await a.me()).review;
+  let at = now;
+  const jobs = new HostedJobs(root, users, origin, async (_input, init) => {
+    const q = JSON.parse(String(init?.body)).query;
+    const pages = q.includes('requestPath');
+    const data = days(defaultRange(at, 21)).flatMap((date) => {
+      const row = (path: string, count: number, sample = 1) => ({
+        dimensions: {
+          date,
+          requestPath: path,
+          requestHost: grant.host,
+          refererHost: 'referral.example',
+        },
+        avg: { sampleInterval: sample },
+        count,
+        sum: { visits: 5 },
+      });
+      if (!pages) return [row('/', 150)];
+      const before = date < window.from;
+      return [
+        row('/hours', before ? 20 : date > window.to ? 15 : 10),
+        row('/sampled', before ? 50 : 5, date === baseline.from ? 2 : 1),
+        ...(date === window.from ? [] : [row('/gap', before ? 60 : 5)]),
+      ];
+    });
+    return Response.json({
+      data: { viewer: { accounts: [{ rumPageloadEventsAdaptiveGroups: data }] } },
+    });
+  });
+  await jobs.tick(at);
+  const change = (await a.me()).review.choices[0];
+  assert.equal(change.path, '/hours');
+  assert.equal(change.before, 70);
+  assert.match(change.detail, /140 to 70/);
+  assert.doesNotMatch(mails.at(-1)!.text, /\/hours|referral\.example/);
+  await a.save('action', { track: change.key });
+  at = later(14 * 1440);
+  t.mock.timers.setTime(at.getTime());
+  await jobs.tick(at);
+  const owner = users.owner(a.cookie.split('=')[1]!, +now)!;
+  const laterReport = await summary(join(root, owner.id), owner, grant, at);
+  assert.equal(laterReport.check?.value, 105);
+  assert.match(laterReport.lines.join(' '), /went from 70 to 105/);
+  assert.doesNotMatch(laterReport.lines.join(' '), /\/hours/);
+});
 test('hosted listener pins the HTTPS authority and hands sign-in mail to a local queue without exposing it', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'hosted-mail-'));
   t.after(() => rm(root, { recursive: true, force: true }));

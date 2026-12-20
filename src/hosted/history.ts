@@ -6,6 +6,7 @@ import { budgetDatabase } from '../collection-budget.js';
 import { invariant, RiscontroError } from '../errors.js';
 import { addDays, dateInZone } from '../time.js';
 import type { Owner } from './accounts.js';
+import { readChange, readResults } from './actions.js';
 
 export function lastWeek(now: Date) {
   const monday = addDays(dateInZone(now), -((now.getUTCDay() + 6) % 7));
@@ -20,12 +21,17 @@ export const actions = [
   'New opening hours',
   'Added directions',
   'Simpler booking form',
+  'Updated search title',
+  'Repaired page links',
 ] as const;
+// Fixed order keeps a full 52-week import below the listener's 8 KiB limit.
+const discovery = z.tuple([count, count, count]);
 const checkin = z.strictObject({
   from: z.string(),
   visits: count,
   outcomes: count,
   action: z.optional(z.nullable(z.enum(actions))),
+  discovery: z.optional(discovery),
 });
 export type Checkin = z.infer<typeof checkin>;
 const edit = z.strictObject({ ...checkin.shape, expected: z.optional(checkin) });
@@ -49,12 +55,12 @@ function validate(owner: Owner, row: Checkin, latest: string) {
   );
   invariant(owner.source === 'manual' || visits === null, 'Automatic visits cannot be edited.');
   invariant(
-    outcomes !== null || visits !== null || action,
+    outcomes !== null || visits !== null || action || row.discovery?.some((v) => v !== null),
     'Enter at least one number or a change.',
   );
 }
 
-async function transaction<T>(
+export async function transaction<T>(
   dir: string,
   write: boolean,
   run: (db: DatabaseSync | undefined) => T,
@@ -81,6 +87,12 @@ function storeRow(db: DatabaseSync, row: Checkin) {
     row.outcomes,
     row.action ?? null,
   );
+  if (row.discovery) {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS discovery(monday TEXT PRIMARY KEY,impressions INTEGER,clicks INTEGER,listing INTEGER) STRICT',
+    );
+    db.prepare('INSERT OR REPLACE INTO discovery VALUES(?,?,?,?)').run(row.from, ...row.discovery);
+  }
 }
 function stored(db: DatabaseSync | undefined, latest: string) {
   // An interrupted first write can leave an empty file without a schema.
@@ -92,7 +104,17 @@ function stored(db: DatabaseSync | undefined, latest: string) {
     )
     .all(addDays(latest, -7 * (historyLength - 1)), latest, historyLength) ??
     []) as unknown as Checkin[];
-  return new Map(rows.map((row) => [row.from, row]));
+  const result = new Map(rows.map((row) => [row.from, row]));
+  if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='discovery'").get()) {
+    const readings = db
+      .prepare('SELECT * FROM discovery WHERE monday BETWEEN ? AND ? LIMIT ?')
+      .all(addDays(latest, -7 * (historyLength - 1)), latest, historyLength);
+    for (const r of readings) {
+      const row = result.get(String(r.monday));
+      if (row) row.discovery = discovery.parse([r.impressions, r.clicks, r.listing]);
+    }
+  }
+  return result;
 }
 
 export async function saveCheckin(dir: string, owner: Owner, input: unknown, now: Date) {
@@ -105,12 +127,13 @@ export async function saveCheckin(dir: string, owner: Owner, input: unknown, now
     const row = stored(db, latest).get(from);
     if (
       (expected && expected.from !== from) ||
+      [0, 1, 2].some((i) => (expected?.discovery?.[i] ?? null) !== (row?.discovery?.[i] ?? null)) ||
       (['visits', 'outcomes', 'action'] as const).some(
         (k) => (expected?.[k] ?? null) !== (row?.[k] ?? null),
       )
     )
       throw new RiscontroError('CONFLICT', 'Week changed.');
-    storeRow(db!, parsed.data);
+    storeRow(db!, { ...parsed.data, discovery: parsed.data.discovery ?? row?.discovery });
   });
 }
 
@@ -134,11 +157,16 @@ export async function history(dir: string, latest: string) {
       .get()
       ? db.prepare('SELECT target FROM weekly_target WHERE id=1').get()?.target
       : null;
-    const weeks = Array.from({ length: historyLength }, (_, i) => {
+    const weeks: Checkin[] = Array.from({ length: historyLength }, (_, i) => {
       const from = addDays(latest, -7 * i);
       return rows.get(from) ?? { from, visits: null, outcomes: null, action: null };
     });
-    return { weeks, target: typeof target === 'number' ? target : null };
+    return {
+      weeks,
+      target: typeof target === 'number' ? target : null,
+      active: readChange(db),
+      results: readResults(db),
+    };
   });
 }
 
@@ -156,16 +184,29 @@ export async function importWeeks(dir: string, owner: Owner, input: unknown, now
     const changes = weeks.map((incoming) => {
       const prior = saved.get(incoming.from);
       const fields = ['visits', 'outcomes', 'action'] as const;
-      const conflict = fields.some(
-        (k) => incoming[k] != null && prior?.[k] != null && incoming[k] !== prior[k],
-      );
-      const adds = fields.some((k) => incoming[k] != null && prior?.[k] == null);
+      const conflict =
+        [0, 1, 2].some(
+          (i) =>
+            incoming.discovery?.[i] != null &&
+            prior?.discovery?.[i] != null &&
+            incoming.discovery[i] !== prior.discovery[i],
+        ) ||
+        fields.some((k) => incoming[k] != null && prior?.[k] != null && incoming[k] !== prior[k]);
+      const adds =
+        [0, 1, 2].some((i) => incoming.discovery?.[i] != null && prior?.discovery?.[i] == null) ||
+        fields.some((k) => incoming[k] != null && prior?.[k] == null);
       const status = conflict ? 'conflict' : !adds ? 'unchanged' : prior ? 'fill' : 'add';
-      const merged = {
+      const merged: Checkin = {
         from: incoming.from,
         visits: prior?.visits ?? incoming.visits,
         outcomes: prior?.outcomes ?? incoming.outcomes,
         action: prior?.action ?? incoming.action ?? null,
+        discovery:
+          incoming.discovery || prior?.discovery
+            ? discovery.parse(
+                [0, 1, 2].map((i) => prior?.discovery?.[i] ?? incoming.discovery?.[i] ?? null),
+              )
+            : undefined,
       };
       return { incoming, prior, status, merged };
     });

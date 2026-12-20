@@ -16,7 +16,16 @@ import {
   type Annotation,
   type Observation,
 } from '../model.js';
-import { days, range, type DateRange, day, dateInZone, previous } from '../time.js';
+import {
+  addDays,
+  days,
+  daysBetween,
+  range,
+  type DateRange,
+  day,
+  dateInZone,
+  previous,
+} from '../time.js';
 import { validateCollected } from '../validation.js';
 import { RETRY_HOLD_INSTANT, type RetryGuidance } from '../retry-after.js';
 import { isRegularRun, sourceZone, type Dataset } from '../due-schedule.js';
@@ -611,6 +620,45 @@ export class Store {
       counts.set(date, Number(row.visits));
     }
     return counts;
+  }
+  /** One result per path with every daily bucket present and unsampled.
+   * A follow-up can read just its selected path, even after it leaves the top pages. */
+  async websitePages(resourceId: string, hostname: string, window: DateRange, path?: string) {
+    range(window.from, window.to, 14);
+    const size = daysBetween(window.from, window.to);
+    const rows = await this.driver.all({
+      sql:
+        'SELECT * FROM (' +
+        RAW_OBS_SELECT.replace(
+          'SELECT o.*',
+          "SELECT json_extract(o.dimensions_json,'$.path') AS path, SUM(CASE WHEN o.partition_day<? THEN o.value ELSE 0 END) AS earlier, SUM(CASE WHEN o.partition_day>=? THEN o.value ELSE 0 END) AS latest",
+        ) +
+        " WHERE o.resource_id=? AND o.group_id='pages' AND o.metric='cloudflare.pageviews' AND o.partition_day BETWEEN ? AND ? AND json_extract(o.dimensions_json,'$.hostname')=?" +
+        (path === undefined ? '' : " AND json_extract(o.dimensions_json,'$.path')=?") +
+        " GROUP BY json_extract(o.dimensions_json,'$.path') HAVING COUNT(*)=? AND COUNT(DISTINCT o.partition_day)=? AND MIN(o.quality='observed' AND o.methodology='cf-rum-pageload-count-v1' AND o.from_day=o.partition_day AND o.to_day=o.partition_day AND r.completeness IS 'complete')=1)" +
+        (size === 14 ? ' WHERE earlier-latest>=10 AND latest*4<=earlier*3' : '') +
+        ' ORDER BY earlier-latest DESC,path LIMIT 1',
+      params: [
+        addDays(window.to, -6),
+        addDays(window.to, -6),
+        resourceId,
+        window.from,
+        window.to,
+        hostname,
+        ...(path === undefined ? [] : [path]),
+        size,
+        size,
+      ],
+    });
+    const row = rows[0];
+    if (
+      !row ||
+      typeof row.path !== 'string' ||
+      !Number.isSafeInteger(row.earlier) ||
+      !Number.isSafeInteger(row.latest)
+    )
+      return;
+    return { path: row.path, earlier: Number(row.earlier), latest: Number(row.latest) };
   }
   async observations(
     resourceId: string,

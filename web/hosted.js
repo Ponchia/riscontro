@@ -116,15 +116,25 @@ for (const kind of ['website', 'project'])
     await request('setup', { kind, ...data });
     await load();
   });
+const discoveryFields = ['impressions', 'clicks', 'listing_clicks'];
+const discoveryLabels = ['Search impressions', 'Search clicks', 'Listing clicks'];
 function selectWeek() {
   const w = model.review.weeks.find((item) => item.from === $('weeks').value);
   const manual = model.source === 'manual';
   field('checkin', 'visits').value = manual ? (w.visits ?? '') : '';
   field('checkin', 'outcomes').value = w.outcomes ?? '';
   field('checkin', 'action').value = w.action ?? '';
+  discoveryFields.forEach((key, i) => {
+    field('checkin', key).value = w.discovery?.[i] ?? '';
+  });
   text(
     'saveWeek',
-    w.action || w.outcomes !== null || (manual && w.visits !== null) ? 'Update week' : 'Save week',
+    w.action ||
+      w.discovery?.some((v) => v != null) ||
+      w.outcomes !== null ||
+      (manual && w.visits !== null)
+      ? 'Update week'
+      : 'Save week',
   );
 }
 $('weeks').onchange = selectWeek;
@@ -136,6 +146,7 @@ listen('checkin', async (data) => {
     from: data.from,
     visits: read(data.visits),
     outcomes: read(data.outcomes),
+    discovery: discoveryFields.map((k) => read(data[k])),
     action: data.action || null,
   });
   await load('Week saved. Your comparison is up to date.');
@@ -153,6 +164,153 @@ function item(tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
   return node;
+}
+function openDiscovery(from) {
+  $('weeks').value = from;
+  selectWeek();
+  $('discoveryFields').open = true;
+  field('checkin', 'impressions').focus();
+}
+function actionButton(label, payload, message) {
+  const button = item('button', label);
+  button.type = 'button';
+  button.onclick = () =>
+    run(async () => {
+      button.disabled = true;
+      try {
+        await request('action', payload);
+        await load(message);
+        $('growthTitle').focus();
+      } finally {
+        button.disabled = false;
+      }
+    });
+  return button;
+}
+function renderActions(r) {
+  const [current, prior] = r.weeks;
+  const { choices, check } = r;
+  const first = choices[0];
+  text('adviceLabel', check ? 'Change in review' : 'One thing to try');
+  text(
+    'suggestion',
+    check
+      ? check.report
+      : first && first.measure !== 'outcomes'
+        ? first.title + '. ' + first.detail
+        : r.suggestion,
+  );
+  $('editDiscovery').onclick = () => openDiscovery(current.from);
+  const stats = $('discoveryStats');
+  stats.replaceChildren();
+  discoveryLabels.forEach((name, i) => {
+    const latest = current.discovery?.[i],
+      before = prior.discovery?.[i];
+    if (latest == null && before == null) return;
+    const stat = item('div', '');
+    stat.append(
+      item('span', name),
+      item('strong', fmt(latest)),
+      item('small', before == null ? 'No prior reading' : 'Previously ' + fmt(before)),
+    );
+    stats.append(stat);
+  });
+  const steps = $('steps');
+  steps.replaceChildren();
+  show('savedChanges', r.results.length > 0);
+  $('actionHistory').replaceChildren();
+  for (const entry of r.results) {
+    const row = item('article', '');
+    row.className = 'tracked';
+    row.append(item('h3', entry.title));
+    if (entry.path) row.append(item('code', entry.path));
+    row.append(
+      item('p', 'Change recorded ' + date(entry.started)),
+      item('strong', entry.label + ' · ' + fmt(entry.before) + ' → ' + fmt(entry.after)),
+      item('p', 'Weeks starting ' + date(entry.baseline) + ' and ' + date(entry.review)),
+    );
+    $('actionHistory').append(row);
+  }
+  if (check) {
+    const section = item('article', '');
+    section.className = 'tracked';
+    section.append(item('p', 'Recorded ' + date(check.started)), item('h3', check.title));
+    if (check.path) section.append(item('code', check.path));
+    section.append(
+      item('p', check.instruction),
+      item(
+        'strong',
+        check.label +
+          ' · ' +
+          fmt(check.before) +
+          (check.status === 'ready' ? ' → ' + fmt(check.value) : ' before the change'),
+      ),
+      item('p', 'Baseline week starting ' + date(check.baseline)),
+      item('p', 'Review week · ' + date(check.window.from) + ' – ' + date(check.window.to)),
+    );
+    if (check.status === 'missing' && check.measure !== 'page') {
+      const add = item('button', 'Add missing total');
+      add.type = 'button';
+      add.onclick = () => {
+        if (check.measure !== 'outcomes') return openDiscovery(check.review);
+        $('weeks').value = check.review;
+        selectWeek();
+        field('checkin', 'outcomes').focus();
+      };
+      section.append(add);
+    }
+    if (check.status === 'ready')
+      section.append(
+        actionButton(
+          'Save result',
+          { finish: check.id, expected: check.value },
+          'Result saved under Past results.',
+        ),
+      );
+    const close = actionButton(
+      'Stop tracking',
+      { clear: check.id },
+      'Tracking closed. Your weekly totals are unchanged.',
+    );
+    close.className = 'link';
+    section.append(close);
+    steps.append(section);
+    text(
+      'growthNote',
+      'The week of the change is excluded. Other changes may have affected the result. Stopping removes the reminder and keeps your weekly totals.',
+    );
+    return;
+  }
+  if (!choices.length) {
+    text(
+      'growthNote',
+      stats.childElementCount
+        ? 'No change crossed a suggestion threshold. Check that both weeks have readings from the same source.'
+        : 'Enter two weeks of search or local listing totals to compare discovery. You can also import daily search rows below.',
+    );
+    return;
+  }
+  choices.forEach((step, i) => {
+    const section = item('details', '');
+    section.open = i === 0;
+    const heading = item('summary', step.title);
+    section.append(heading);
+    if (step.path) section.append(item('code', step.path));
+    section.append(
+      item('p', step.detail),
+      item('p', step.instruction),
+      actionButton(
+        'I made this change',
+        { track: step.key },
+        'Change recorded. We’ll compare the next full week.',
+      ),
+    );
+    steps.append(section);
+  });
+  text(
+    'growthNote',
+    'These are suggestions to investigate. After making one change yourself, record it to compare the next full week. Riscontro never edits your website or listing.',
+  );
 }
 function business(r, manual) {
   const [current, prior] = r.weeks;
@@ -172,7 +330,7 @@ function business(r, manual) {
             : fmt(Math.abs(a - b)) + (a > b ? ' more' : ' fewer') + ' than the previous week';
     text(key + 'Change', change);
   }
-  text('suggestion', r.suggestion);
+  renderActions(r);
   show('followup', !!r.followup);
   text('followup', r.followup ?? '');
   $('action').replaceChildren(
@@ -197,7 +355,9 @@ function business(r, manual) {
   text(
     'importHint',
     'Only checked totals, dates and selected changes leave this tab. The file stays on this device. ' +
-      (manual ? '' : 'Cloudflare supplies visits automatically. Import outcomes and changes only.'),
+      (manual
+        ? ''
+        : 'Cloudflare supplies visits automatically. Imported visit counts are ignored.'),
   );
   resetPreview();
   $('breakdowns').replaceChildren();
@@ -255,8 +415,14 @@ function downloadRows(data, filename) {
 $('exportWeeks').onclick = () =>
   downloadRows(
     [
-      ['week_start', 'visits', model.goal, 'change'],
-      ...visibleWeeks().map((w) => [w.from, w.visits, w.outcomes, w.action]),
+      ['week_start', 'visits', model.goal, 'change', ...discoveryFields],
+      ...visibleWeeks().map((w) => [
+        w.from,
+        w.visits,
+        w.outcomes,
+        w.action,
+        ...(w.discovery ?? [null, null, null]),
+      ]),
     ],
     'riscontro-weeks.csv',
   );
@@ -266,6 +432,7 @@ function template(daily) {
     ...(model.source === 'manual' ? ['visits'] : []),
     model.goal,
     ...(daily ? [] : ['change']),
+    ...discoveryFields,
   ];
   const rows = [header];
   for (const w of model.review.weeks) {
@@ -402,6 +569,9 @@ listen('upload', async () => {
       w.visits === null ? null : fmt(w.visits) + ' visits',
       w.outcomes === null ? null : fmt(w.outcomes) + ' ' + model.goal,
       w.action,
+      ...(w.discovery ?? []).map((v, i) =>
+        v === null ? null : fmt(v) + ' ' + discoveryLabels[i].toLowerCase(),
+      ),
     ]
       .filter(Boolean)
       .join(' · ');

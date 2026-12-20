@@ -82,6 +82,21 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('Bookings', { exact: true }).fill('8');
     await button('Update week').click();
     await expect(page.getByText(/Week saved/)).toBeVisible();
+    await button('Add search or listing counts').click();
+    await page.getByLabel('Search impressions', { exact: true }).fill('240');
+    await page.getByLabel('Search clicks', { exact: true }).fill('0');
+    await page.getByLabel('Website clicks from listing').fill('12');
+    await button('Update week').click();
+    await expect(page.locator('#steps summary').first()).toHaveText(
+      'Review how your pages appear in search',
+    );
+    await page.locator('#steps button').first().click();
+    await expect(page.locator('#steps')).toContainText('Search clicks · 0 before the change');
+    await page.reload();
+    await expect(page.locator('#suggestion')).toContainText('first full week');
+    await button('Stop tracking').click();
+    await expect(page.locator('#steps summary').first()).toBeVisible();
+    await expect(page.locator('#discoveryStats')).toContainText('Listing clicks');
     await page.getByLabel('Email my weekly review').check();
     await button('Save preferences').click();
     await expect(page.getByText('Preferences saved.')).toBeVisible();
