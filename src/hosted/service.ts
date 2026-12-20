@@ -7,7 +7,8 @@ import { openInstallation } from '../installation.js';
 import { RiscontroError } from '../errors.js';
 import { type Accounts, type Owner } from './accounts.js';
 import { checkGrant, provision } from './setup.js';
-import { saveCheckin, summary } from './week.js';
+import { summary } from './week.js';
+import { saveCheckin, importWeeks, saveTarget } from './history.js';
 
 const prefs = z.strictObject({ weekly: z.boolean(), alerts: z.boolean(), paused: z.boolean() });
 const csrf = (session: string) =>
@@ -49,6 +50,14 @@ export class HostedService {
     try {
       return secure(await this.route(request, now));
     } catch (e) {
+      if (
+        e instanceof RiscontroError &&
+        e.code === 'CONFLICT' &&
+        new URL(request.url).pathname === '/account/checkin'
+      )
+        return secure(
+          error(409, 'This week has changed. Reload the page before editing it again.'),
+        );
       if (e instanceof RiscontroError && ['CONFIG', 'SCHEMA'].includes(e.code))
         return secure(
           error(400, 'Check the source, address and weekly totals. No changes were accepted.'),
@@ -111,7 +120,17 @@ export class HostedService {
       if (path === '/account/setup') await provision(this.root, this.users, owner, input);
       else if (path === '/account/checkin')
         await saveCheckin(join(this.root, owner.id), owner, input, now);
-      else if (path === '/account/preferences' && owner.kind) {
+      else if (path === '/account/target')
+        await saveTarget(join(this.root, owner.id), owner, input);
+      else if (path === '/account/weeks') {
+        try {
+          return Response.json(await importWeeks(join(this.root, owner.id), owner, input, now));
+        } catch (e) {
+          if (e instanceof RiscontroError && e.code === 'CONFLICT')
+            return error(409, 'Your weeks have changed. Preview the file again before importing.');
+          throw e;
+        }
+      } else if (path === '/account/preferences' && owner.kind) {
         const p = prefs.safeParse(input);
         if (!p.success || (owner.source === 'manual' && p.data.alerts))
           return error(400, 'Choose your email preferences.');
@@ -125,7 +144,8 @@ export class HostedService {
     }
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
-    if (['/hosted.js', '/hosted.css', '/favicon.svg'].includes(path)) return asset(path);
+    if (['/hosted.js', '/weekly-csv.js', '/hosted.css', '/favicon.svg'].includes(path))
+      return asset(path);
     if (path === '/login' || path === '/account') return asset('/hosted.html');
     if (path === '/account/me') {
       if (!owner) return Response.json({ signedIn: false });

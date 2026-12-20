@@ -41,6 +41,7 @@ try {
     'dist/hosted.js',
     'web/hosted.html',
     'web/hosted.js',
+    'web/weekly-csv.js',
     'web/hosted.css',
     'dist/index.js',
     'dist/index.d.ts',

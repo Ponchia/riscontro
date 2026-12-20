@@ -1,3 +1,5 @@
+import { readWeeks } from './weekly-csv.js';
+
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => {
   $(id).hidden = !visible;
@@ -7,6 +9,7 @@ const text = (id, value) => {
 };
 const field = (form, name) => $(form).elements.namedItem(name);
 const fmt = (n) => (n == null ? '—' : n.toLocaleString());
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 0 });
 const date = (value) =>
   new Date(value + 'T12:00Z').toLocaleDateString('en-GB', {
     timeZone: 'UTC',
@@ -127,7 +130,9 @@ function selectWeek() {
 $('weeks').onchange = selectWeek;
 listen('checkin', async (data) => {
   const read = (value) => (value ? Number(value) : null);
+  const week = model.review.weeks.find((w) => w.from === data.from);
   await request('checkin', {
+    expected: { ...week, visits: model.source === 'manual' ? week.visits : null },
     from: data.from,
     visits: read(data.visits),
     outcomes: read(data.outcomes),
@@ -184,28 +189,17 @@ function business(r, manual) {
       '.',
   );
   show('visitLabel', manual);
-  $('history').replaceChildren();
   $('weeks').replaceChildren();
-  function amount(w, key) {
-    const cell = item('td', fmt(w[key]));
-    if (w[key] !== null) {
-      const bar = document.createElement('progress');
-      bar.setAttribute('aria-hidden', 'true');
-      bar.max = Math.max(1, ...r.weeks.map((week) => week[key] ?? 0));
-      bar.value = w[key];
-      cell.append(bar);
-    }
-    return cell;
-  }
-  for (const w of r.weeks) {
-    $('weeks').add(new Option(date(w.from), w.from));
-    const row = document.createElement('tr');
-    const label = item('td', date(w.from));
-    if (w.action) label.append(item('small', w.action));
-    row.append(label, amount(w, 'visits'), amount(w, 'outcomes'));
-    $('history').append(row);
-  }
+  for (const w of r.weeks) $('weeks').add(new Option(date(w.from), w.from));
+  renderHistory();
   selectWeek();
+  renderTrend(r, goal);
+  text(
+    'importHint',
+    'Only checked totals, dates and selected changes leave this tab. The file stays on this device. ' +
+      (manual ? '' : 'Cloudflare supplies visits automatically. Import outcomes and changes only.'),
+  );
+  resetPreview();
   $('breakdowns').replaceChildren();
   for (const [title, entries] of [
     ['Pages people viewed', r.pages],
@@ -224,20 +218,219 @@ function business(r, manual) {
     $('breakdowns').append(section);
   }
 }
-$('exportWeeks').onclick = () => {
-  const data = [
-    ['week_start', 'visits', model.goal, 'change'],
-    ...model.review.weeks.map((w) => [w.from, w.visits, w.outcomes, w.action]),
-  ];
+const visibleWeeks = () => model.review.weeks.slice(0, Number($('historyLength').value));
+$('historyLength').onchange = renderHistory;
+function renderHistory() {
+  const weeks = visibleWeeks();
+  $('history').replaceChildren();
+  function amount(w, key) {
+    const cell = item('td', fmt(w[key]));
+    if (w[key] !== null) {
+      const bar = document.createElement('progress');
+      bar.setAttribute('aria-hidden', 'true');
+      bar.max = Math.max(1, ...weeks.map((week) => week[key] ?? 0));
+      bar.value = w[key];
+      cell.append(bar);
+    }
+    return cell;
+  }
+  for (const w of weeks) {
+    const row = document.createElement('tr');
+    const label = item('td', date(w.from));
+    if (w.action) label.append(item('small', w.action));
+    row.append(label, amount(w, 'visits'), amount(w, 'outcomes'));
+    $('history').append(row);
+  }
+}
+function downloadRows(data, filename) {
   const url = URL.createObjectURL(
     new Blob([data.map((row) => row.join(',')).join('\r\n')], { type: 'text/csv' }),
   );
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'riscontro-weeks.csv';
+  link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('exportWeeks').onclick = () =>
+  downloadRows(
+    [
+      ['week_start', 'visits', model.goal, 'change'],
+      ...visibleWeeks().map((w) => [w.from, w.visits, w.outcomes, w.action]),
+    ],
+    'riscontro-weeks.csv',
+  );
+function template(daily) {
+  const header = [
+    daily ? 'date' : 'week_start',
+    ...(model.source === 'manual' ? ['visits'] : []),
+    model.goal,
+    ...(daily ? [] : ['change']),
+  ];
+  const rows = [header];
+  for (const w of model.review.weeks) {
+    for (let i = 0; i < (daily ? 7 : 1); i++) {
+      const day = new Date(Date.parse(w.from + 'T00:00Z') + i * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      rows.push([day, ...Array(header.length - 1).fill('')]);
+    }
+  }
+  downloadRows(rows, daily ? 'daily-template.csv' : 'weekly-template.csv');
+}
+$('template').onclick = () => template(false);
+$('daily').onclick = () => template(true);
+function renderTrend(r, goal) {
+  const { trend: t, weeks } = r;
+  text(
+    'trendDates',
+    date(weeks[3].from) + ' – ' + date(r.window.to) + ' compared with the previous four weeks.',
+  );
+  $('trendRows').replaceChildren();
+  for (const [name, key] of [
+    ['Visits', 'visits'],
+    [goal, 'outcomes'],
+  ]) {
+    const metric = t[key];
+    const line = item('div', '');
+    line.className = 'metric';
+    const note =
+      metric.change === null
+        ? 'A comparison needs eight complete weeks.'
+        : metric.change === 0
+          ? 'Same total in both periods'
+          : (metric.change > 0 ? 'Up ' : 'Down ') +
+            fmt(Math.abs(metric.change)) +
+            ' from ' +
+            fmt(metric.previous);
+    line.append(item('strong', name), item('b', fmt(metric.recent)), item('span', note));
+    const bars = item('div', '');
+    bars.className = 'bars';
+    const recent = weeks.slice(0, 8).reverse();
+    const max = Math.max(
+      1,
+      ...recent.map((w) => w[key] ?? 0),
+      key === 'outcomes' ? (t.target ?? 0) : 0,
+    );
+    for (const w of recent) {
+      const label = date(w.from) + ' · ' + (w[key] === null ? 'No reading' : fmt(w[key]));
+      const bar = item('button', w[key] >= 1000 ? compact.format(w[key]) : fmt(w[key]));
+      bar.type = 'button';
+      bar.title = label;
+      bar.setAttribute('aria-label', name + ' · ' + label + ' · Edit week');
+      bar.onclick = () => {
+        $('weeks').value = w.from;
+        selectWeek();
+        $('weeks').focus();
+      };
+      if (w[key] !== null) {
+        const meter = document.createElement('progress');
+        meter.max = max;
+        meter.value = w[key];
+        meter.setAttribute('aria-hidden', 'true');
+        bar.append(meter);
+      }
+      bars.append(bar);
+    }
+    line.append(bars);
+    $('trendRows').append(line);
+  }
+  text('targetLabel', goal + ' per week');
+  field('targetForm', 'target').value = t.target ?? '';
+  show('removeTarget', t.target !== null);
+  let hits = '';
+  if (t.target !== null && t.recorded) {
+    hits = ' You met this target in ' + t.hit + ' of the last 4 weeks.';
+    if (t.recorded < 4)
+      hits =
+        ' Last four weeks · ' +
+        t.recorded +
+        ' recorded, ' +
+        t.hit +
+        ' on target, ' +
+        (4 - t.recorded) +
+        ' missing.';
+  }
+  text(
+    'targetSummary',
+    t.target === null ? 'Choose a number you would like to reach each week.' : t.pace + hits,
+  );
+}
+async function setTarget(target) {
+  await request('target', { target });
+  await load(target === null ? 'Target removed.' : 'Weekly target saved.');
+}
+listen('targetForm', (data) => setTarget(Number(data.target)));
+$('removeTarget').onclick = () => run(() => setTarget(null));
+let pending;
+function resetPreview() {
+  pending = undefined;
+  show('preview', false);
+  $('previewRows').replaceChildren();
+}
+$('csv').onchange = resetPreview;
+$('cancelWeeks').onclick = () => {
+  $('upload').reset();
+  resetPreview();
 };
+listen('upload', async () => {
+  resetPreview();
+  const file = $('csv').files[0];
+  if (file.size > 65536) throw Error('Choose a CSV of at most 64 KiB.');
+  const { weeks, notes } = readWeeks(await file.text(), model);
+  const preview = await request('weeks', { weeks });
+  if (file !== $('csv').files[0]) return;
+  pending = { weeks, confirm: preview.fingerprint };
+  const conflicts = preview.changes.filter((c) => c.status === 'conflict').length;
+  text('previewTitle', preview.count + (preview.count === 1 ? ' week ready' : ' weeks ready'));
+  text(
+    'importNotes',
+    [
+      'Saved numbers will be kept. A conflicting week is skipped in full.',
+      ...(conflicts ? ['Conflicting weeks · ' + conflicts + '.'] : []),
+      ...notes,
+    ].join(' '),
+  );
+  const descriptions = {
+    add: 'New week',
+    fill: 'Fill blanks',
+    unchanged: 'Already saved',
+    conflict: 'Conflict · skipped',
+  };
+  const values = (w) =>
+    [
+      w.visits === null ? null : fmt(w.visits) + ' visits',
+      w.outcomes === null ? null : fmt(w.outcomes) + ' ' + model.goal,
+      w.action,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  for (const { incoming, prior, merged, status } of preview.changes) {
+    const line = item('div', '');
+    line.className = 'previewRow ' + status;
+    line.append(item('strong', date(incoming.from) + ' · ' + descriptions[status]));
+    if (status === 'conflict') {
+      line.append(
+        item('span', 'Saved · ' + values(prior)),
+        item('span', 'File · ' + values(incoming)),
+      );
+    } else line.append(item('span', values(merged)));
+    $('previewRows').append(line);
+  }
+  show('applyWeeks', preview.count > 0);
+  show('preview', true);
+  $('previewTitle').focus();
+});
+$('applyWeeks').onclick = () =>
+  run(async () => {
+    if (!pending) return;
+    const data = pending;
+    resetPreview();
+    const { count } = await request('weeks', data);
+    $('upload').reset();
+    await load(count + (count === 1 ? ' week imported.' : ' weeks imported.'));
+    $('status').scrollIntoView({ block: 'nearest' });
+  });
 async function load(message = '') {
   model = await request('me');
   const {

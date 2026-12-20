@@ -11,7 +11,8 @@
 
 Running a small business website? The [hosted pilot](docs/hosted.md)
 compares weekly visits with bookings, calls, orders, enquiries or signups.
-Record one change and review the following week. Invited owners can start
+Bring in up to 52 weeks of CSV history, set a target and see how results
+changed over the last four weeks. Invited owners can start
 in a browser. This pilot requires the current source build.
 
 Review a release across GitHub, npm and your website from a local CLI,

@@ -10,7 +10,7 @@ import { accounts, Accounts, type Grant } from '../src/hosted/accounts.js';
 import { readInvitations } from '../src/hosted/setup.js';
 import { HostedJobs } from '../src/hosted/jobs.js';
 import { HostedService } from '../src/hosted/service.js';
-import { days, defaultRange } from '../src/time.js';
+import { days, defaultRange, addDays } from '../src/time.js';
 import { now } from './helpers.js';
 
 const origin = 'https://workspace.example',
@@ -141,6 +141,81 @@ test('business check-ins preserve unknowns and zero, reject foreign writes and r
   );
   assert.equal(mails.length, 3);
 });
+test('a preview fills only missing fields, rejects stale or foreign confirmations and preserves target history across reloads', async (t) => {
+  const { login, root, users, mails } = await fixture(t);
+  const a = await login(first),
+    b = await login(second);
+  const site = { kind: 'website', host: 'practice.example', goal: 'bookings', automatic: false };
+  await a.save('setup', site);
+  await b.save('setup', site);
+  const initial = (await a.me()).review;
+  assert.equal(initial.weeks.length, 52);
+  const week = (i: number) => ({
+    from: addDays(initial.window.from, -7 * i),
+    visits: 100 - i,
+    outcomes: 8 - i,
+  });
+  const weeks = Array.from({ length: 8 }, (_, i) => week(i));
+  const preview = async () => (await a.request('/account/weeks', { weeks })).json();
+  const plan = await preview();
+  assert.equal(plan.count, 8);
+  assert.equal((await a.me()).review.weeks[0].visits, null);
+  assert.equal(
+    (await b.request('/account/weeks', { weeks, confirm: plan.fingerprint })).status,
+    409,
+  );
+  assert.equal((await b.me()).review.weeks[0].outcomes, null);
+  await a.save('checkin', { ...week(0), outcomes: 0 });
+  await a.save('checkin', { ...week(1), outcomes: null, action: 'Shared a page' });
+  await a.save('checkin', week(2));
+  assert.equal(
+    (await a.request('/account/weeks', { weeks, confirm: plan.fingerprint })).status,
+    409,
+  );
+  assert.equal((await a.me()).review.weeks[3].outcomes, null);
+  const ready = await preview();
+  assert.deepEqual(
+    ready.changes.slice(0, 4).map((c: { status: string }) => c.status),
+    ['conflict', 'fill', 'unchanged', 'add'],
+  );
+  assert.equal(ready.count, 6);
+  const save = { weeks, confirm: ready.fingerprint };
+  await a.save('weeks', save);
+  assert.equal((await a.request('/account/weeks', save)).status, 409);
+  assert.equal((await preview()).count, 0);
+  assert.equal(
+    (await a.request('/account/checkin', { ...week(3), expected: initial.weeks[3] })).status,
+    409,
+  );
+  await a.save('target', { target: 6 });
+  const after = (await a.me()).review;
+  assert.equal(after.weeks[0].outcomes, 0);
+  assert.equal(after.weeks[1].action, 'Shared a page');
+  assert.equal(after.trend.hit, 2);
+  assert.deepEqual(after.trend.outcomes, { recent: 18, previous: 10, change: 8 });
+  assert.equal((await b.me()).review.trend.target, null);
+  await a.save('preferences', { weekly: true, alerts: false, paused: false });
+  await new HostedJobs(root, users, origin).tick(now);
+  assert.match(mails.at(-1)!.text, /18 bookings compared with 10/);
+  assert.match(mails.at(-1)!.text, /6 below target/);
+  await a.save('checkin', { ...week(3), outcomes: null, expected: after.weeks[3] });
+  const gap = (await a.me()).review.trend;
+  assert.equal(gap.outcomes.change, null);
+  assert.equal(gap.visits.change, 16);
+  assert.equal(gap.recorded, 3);
+  await a.save('target', { target: null });
+  assert.equal((await a.me()).review.trend.target, null);
+  const oldest = { ...week(51), outcomes: 0 };
+  await a.save('checkin', oldest);
+  assert.equal((await a.me()).review.weeks[51].outcomes, 0);
+  for (const rows of [
+    [week(0), week(0)],
+    [{ ...oldest, from: addDays(oldest.from, -7) }],
+    [{ ...week(0), outcomes: -1 }],
+  ]) {
+    assert.equal((await a.request('/account/weeks', { weeks: rows })).status, 400);
+  }
+});
 test('public projects share only validated downloads and keep dashboards and sessions separate', async (t) => {
   const { root, users, login, mails } = await fixture(t);
   const a = await login(first),
@@ -222,6 +297,14 @@ test('a pinned website imports daily Cloudflare data for its owner only and refu
   assert.equal(me.review.weeks[0].visits, 70);
   assert.equal(me.review.weeks[1].visits, 70);
   assert.equal(me.review.weeks[2].visits, null);
+  assert.equal(
+    (
+      await a.request('/account/weeks', {
+        weeks: [{ from: me.review.window.from, visits: 5, outcomes: null }],
+      })
+    ).status,
+    400,
+  );
   assert.equal(me.review.pages[0].name, '/visit');
   assert.equal(me.review.referrers[0].value, 175);
   await a.save('checkin', {

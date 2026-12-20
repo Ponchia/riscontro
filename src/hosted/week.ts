@@ -1,83 +1,11 @@
-import { join } from 'node:path';
-import * as z from 'zod/mini';
-import { budgetDatabase } from '../collection-budget.js';
+import { actions, history, lastWeek, progress, type Checkin } from './history.js';
 import { openInstallation } from '../installation.js';
-import { invariant } from '../errors.js';
 import { projectReport, type ProjectReport } from '../report.js';
 import { growthAlerts } from '../growth-alerts.js';
-import { addDays, dateInZone, previous, reportRange, days } from '../time.js';
+import { addDays, previous, reportRange, days } from '../time.js';
 import type { Owner, Grant } from './accounts.js';
 import { checkGrant } from './setup.js';
 
-export function lastWeek(now: Date) {
-  const monday = addDays(dateInZone(now), -((now.getUTCDay() + 6) % 7));
-  return { from: addDays(monday, -7), to: addDays(monday, -1) };
-}
-const count = z.nullable(z.int().check(z.gte(0), z.lte(1_000_000_000)));
-const actions = [
-  'Clearer contact button',
-  'Updated listing',
-  'Shared a page',
-  'New opening hours',
-  'Added directions',
-  'Simpler booking form',
-] as const;
-const checkin = z.strictObject({
-  from: z.string(),
-  visits: count,
-  outcomes: count,
-  action: z.optional(z.nullable(z.enum(actions))),
-});
-type Checkin = z.infer<typeof checkin>;
-
-export async function saveCheckin(dir: string, owner: Owner, input: unknown, now: Date) {
-  const parsed = checkin.safeParse(input);
-  invariant(parsed.success && owner.kind === 'website', 'Use whole weekly counts.');
-  const { from, visits, outcomes, action } = parsed.data;
-  const latest = lastWeek(now);
-  invariant(
-    from <= latest.from &&
-      from >= addDays(latest.from, -7 * 11) &&
-      new Date(from + 'T00:00:00Z').getUTCDay() === 1 &&
-      addDays(from, 0) === from,
-    'Select a completed week.',
-  );
-  invariant(owner.source === 'manual' || visits === null, 'Automatic visits cannot be edited.');
-  invariant(
-    outcomes !== null || visits !== null || action,
-    'Enter at least one number or a change.',
-  );
-  const db = (await budgetDatabase(join(dir, 'checkins.db'), true))!;
-  try {
-    db.exec(
-      'CREATE TABLE IF NOT EXISTS weeks(monday TEXT PRIMARY KEY,visits INTEGER,outcomes INTEGER,action TEXT) STRICT',
-    );
-    db.prepare('INSERT OR REPLACE INTO weeks VALUES(?,?,?,?)').run(
-      from,
-      visits,
-      outcomes,
-      action ?? null,
-    );
-  } finally {
-    db.close();
-  }
-}
-async function checkins(dir: string, latest: string): Promise<Checkin[]> {
-  const db = await budgetDatabase(join(dir, 'checkins.db'), false);
-  try {
-    const rows = (db
-      ?.prepare(
-        'SELECT monday AS "from",visits,outcomes,action FROM weeks WHERE monday<=? ORDER BY monday DESC LIMIT 12',
-      )
-      .all(latest) ?? []) as unknown as Checkin[];
-    return Array.from({ length: 12 }, (_, i) => {
-      const from = addDays(latest, -7 * i);
-      return rows.find((r) => r.from === from) ?? { from, visits: null, outcomes: null };
-    });
-  } finally {
-    db?.close();
-  }
-}
 function leaders(report: ProjectReport, field: 'path' | 'referrer') {
   const values = new Map<string, number>();
   if (report.warnings.some((w) => w.includes('display capped'))) return [];
@@ -150,7 +78,8 @@ function advice(goal: string, current: Checkin, prior: Checkin, topPage?: string
 
 export async function summary(dir: string, owner: Owner, grant: Grant | undefined, now: Date) {
   const window = lastWeek(now);
-  const weeks = owner.kind === 'website' ? await checkins(dir, window.from) : [];
+  const { weeks, target } =
+    owner.kind === 'website' ? await history(dir, window.from) : { weeks: [], target: null };
   const current = weeks[0],
     prior = weeks[1];
   let pages: ReturnType<typeof leaders> = [],
@@ -166,7 +95,7 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
       const recent = await projectReport(config, store, id, reportRange({ days: 14 }, now), now);
       alerts = growthAlerts(recent);
       if (current && prior) {
-        // Fetch only the 84 daily totals, never three months of URL breakdowns.
+        // Fetch only daily totals, never a year of URL breakdowns.
         const totals = await store.websiteVisitDays('site', weeks.at(-1)!.from, window.to);
         for (const week of weeks) {
           const dates = days({ from: week.from, to: addDays(week.from, 6) });
@@ -214,10 +143,13 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
     }
     followup = 'The previous week you recorded “' + prior.action + '”. ' + comparison;
   }
-  if (current)
+  const trend = current ? progress(weeks, target, owner.goal!) : undefined;
+  if (current && trend)
     lines = [
       'Visits · ' + (current.visits ?? 'unknown'),
       owner.goal + ' · ' + (current.outcomes ?? 'unknown'),
+      ...(trend.pace ? [trend.pace] : []),
+      ...(trend.line ? [trend.line] : []),
       ...(followup ? [followup] : []),
       // The email leaves out page paths and referral details.
       advice(owner.goal!, current, prior!),
@@ -226,6 +158,7 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
     window,
     baseline: previous(window),
     weeks,
+    trend,
     pages,
     referrers,
     alerts,
