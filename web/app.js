@@ -416,6 +416,36 @@ function sourceChecks(report, missing, hasObservations) {
   return panel;
 }
 
+function discussionShortcut(project, summary) {
+  const button = el(
+    'button',
+    {
+      class: 'discussion-shortcut',
+      type: 'button',
+      'aria-label': 'Open discussions for ' + project.label,
+    },
+    [
+      el('span', {}, [
+        el('strong', { text: 'Public discussions · ' + summary.tracked }),
+        el('small', { text: 'Latest ' + summary.latest + ' UTC · Partial coverage' }),
+        ...(summary.releaseInPeriod ? [el('small', { text: 'Release in the same period' })] : []),
+      ]),
+      el('span', { text: '→', 'aria-hidden': 'true' }),
+    ],
+  );
+  button.addEventListener('click', async () => {
+    await selectProject(project.id);
+    if (state.view !== 'portfolio' || state.project !== project.id) return;
+    const panel = content.querySelector('.discussion-panel');
+    if (panel) {
+      panel.tabIndex = -1;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'start' });
+    }
+  });
+  return button;
+}
+
 function renderPortfolio(data) {
   const all = data.reports.flatMap((x) => x.cards),
     sources = new Set(all.filter((x) => x.points.length).map((x) => x.resourceId));
@@ -450,6 +480,7 @@ function renderPortfolio(data) {
       ]),
       el('p', { class: 'project-description', text: report.project.description }),
     );
+    if (report.discussions) node.append(discussionShortcut(report.project, report.discussions));
     const { missing, providers, coverage } = portfolioCoverage(report);
     const cards = sortedCards(report.cards.filter((card) => card.points.length)).slice(0, 4),
       list = el('div', { class: 'project-metrics' });
@@ -1674,11 +1705,13 @@ function renderOwnerReview(data) {
             String(project.counts.change) +
             ' changes · ' +
             String(project.counts.qualify) +
-            ' limits',
+            ' limits' +
+            (project.discussions ? ' · Discussions ' + project.discussions.tracked : ''),
         }),
       ]),
     );
     const body = el('div', { class: 'owner-review-body' });
+    if (project.discussions) body.append(discussionShortcut(project.project, project.discussions));
     if (!project.focus.length)
       body.append(
         el('p', {
@@ -2039,8 +2072,9 @@ function selectProject(id, view = 'portfolio') {
   state.project = id;
   state.focusResource = null;
   state.focusGroup = null;
-  void load({ push: true });
+  const loaded = load({ push: true });
   window.scrollTo({ top: 0, behavior: 'instant' });
+  return loaded;
 }
 document
   .querySelectorAll('[data-view]')

@@ -32,13 +32,7 @@ function belongs(project: Project, resource: string, date: string) {
       (!b.effectiveTo || b.effectiveTo >= date),
   );
 }
-async function discover(
-  config: Config,
-  project: Project,
-  options: Options,
-  now: Date,
-  fetcher?: Fetcher,
-) {
+export function prepareSearch(config: Config, project: Project, options: Options) {
   const resource = config.resources.find((r) => r.id === options.resource);
   if (!resource || !project.resources.some((b) => b.resource === resource.id))
     throw new PulseError('CONFIG', 'Choose a resource mapped to this project.');
@@ -51,6 +45,19 @@ async function discover(
   const search = discussionSearch(resource, options);
   if (options.fetch && (!resource.enabled || config.demo))
     throw new PulseError('CONFIG', 'Live search requires an enabled resource outside the demo.');
+  return { project, resource, search };
+}
+
+type Plan = ReturnType<typeof prepareSearch>;
+
+export async function readDiscussionPage(
+  config: Config,
+  search: Plan['search'],
+  now: Date,
+  fetcher?: Fetcher,
+  input?: string,
+  reserve?: () => void,
+) {
   const http = new HttpClient(
     fetcher,
     config.settings.requestTimeoutMs,
@@ -58,11 +65,19 @@ async function discover(
     bytes,
     1,
     false,
+    reserve,
   );
-  const data = options.fetch
-    ? await http.json(search.url)
-    : await privateJson(options.input, bytes);
+  const data = input === undefined ? await http.json(search.url) : await privateJson(input, bytes);
   const result = discussionPosts(data, search, now, config.settings.maxRows);
+  return { ...result, requests: http.requests };
+}
+
+export function discussionEntries(
+  { project, resource, search }: Plan,
+  result: ReturnType<typeof discussionPosts>,
+  now: Date,
+  live: boolean,
+) {
   const posts: Annotation[] = [];
   for (const post of result.posts) {
     if (!belongs(project, resource.id, post.date)) continue;
@@ -71,7 +86,7 @@ async function discover(
       post.label,
       search.target,
       ...post.counts,
-      options.fetch ? 'Checked ' + dateInZone(now) : 'Saved file',
+      live ? 'Checked ' + dateInZone(now) : 'Saved file',
     ].join(' · ');
     invariant(title.length <= 160, 'Discussion summary exceeds its storage limit.');
     posts.push({
@@ -83,7 +98,35 @@ async function discover(
       url: post.url,
     });
   }
-  return { scanned: result.scanned, requests: http.requests, posts };
+  return posts;
+}
+
+async function checkDiscussionConfig(store: Store, expected: Config) {
+  const raw = await store.getSetting('config');
+  const canonical = JSON.stringify(expected);
+  if (raw !== canonical && JSON.stringify(await store.getConfig()) !== canonical)
+    throw new PulseError(
+      'CONFLICT',
+      'Configuration differs from the installation. Preview the search again.',
+    );
+}
+
+export async function discussionConfig(path: string, expected?: Config) {
+  const read = new SqliteDriver(path, { readOnly: true });
+  try {
+    const store = new Store(read);
+    if ((await store.getSetting('schema_version')) !== '1')
+      throw new PulseError('CONFIG', 'Use a registered SQLite installation.');
+    if (expected) {
+      await checkDiscussionConfig(store, expected);
+      return expected;
+    }
+    const registered = await store.getConfig();
+    if (!registered) throw new PulseError('CONFIG', 'Use a registered SQLite installation.');
+    return registered;
+  } finally {
+    read.close();
+  }
 }
 
 /** Uses the existing private timeline. The project prefix prevents a
@@ -129,33 +172,36 @@ export async function mentions(
     throw new PulseError('CONFIG', 'Choose a discussion ID from this project.');
   // Require an existing installation even when applying. Do not initialize
   // or migrate a database in order to discover a public post.
-  const read = new SqliteDriver(path, { readOnly: true });
-  let config: Config;
-  try {
-    const store = new Store(read);
-    const registered = await store.getConfig();
-    if (!registered || (await store.getSetting('schema_version')) !== '1')
-      throw new PulseError('CONFIG', 'Use a registered SQLite installation.');
-    if (expected && JSON.stringify(registered) !== JSON.stringify(expected))
-      throw new PulseError('CONFLICT', 'Configuration differs from the installation.');
-    config = registered;
-  } finally {
-    read.close();
-  }
+  const config = await discussionConfig(path, expected);
   const project = config.projects.find((p) => p.id === projectId);
   if (!project) throw new PulseError('NOT_FOUND', 'Project was not found.');
-  const discovery = searching
-    ? await discover(config, project, options, now, fetcher)
-    : { posts: [], requests: 0, scanned: 0 };
+  let discovery: { posts: Annotation[]; requests: number; scanned: number } | undefined;
+  if (searching) {
+    const plan = prepareSearch(config, project, options);
+    const page = await readDiscussionPage(config, plan.search, now, fetcher, options.input);
+    discovery = {
+      posts: discussionEntries(plan, page, now, !!options.fetch),
+      scanned: page.scanned,
+      requests: page.requests,
+    };
+  }
+  return discussionTimeline(path, config, project, options, discovery);
+}
+
+export async function discussionTimeline(
+  path: string,
+  config: Config,
+  project: Project,
+  options: Options,
+  discovery?: { posts: Annotation[]; requests: number; scanned: number },
+) {
+  const projectId = project.id;
+  const prefix = 'mention:' + projectId + ':';
   const driver = new SqliteDriver(path, { readOnly: !options.apply });
   const db = driver.database;
   try {
     db.exec(options.apply ? 'BEGIN IMMEDIATE' : 'BEGIN');
-    if (JSON.stringify(await new Store(driver).getConfig()) !== JSON.stringify(config))
-      throw new PulseError(
-        'CONFLICT',
-        'Configuration changed during discovery. Preview the search again.',
-      );
+    await checkDiscussionConfig(new Store(driver), config);
     const rows = db
       .prepare(
         "SELECT id,resource_id,date,title,url FROM annotations WHERE kind='note' AND id GLOB ? ORDER BY date DESC,id LIMIT ?",
@@ -175,12 +221,12 @@ export async function mentions(
     );
     if (previous.size > maximum)
       throw new PulseError('ROW_LIMIT', 'This project exceeds the discussion limit.');
-    const mode = options.apply ? 'apply' : searching || options.forget ? 'preview' : 'list';
+    const mode = options.apply ? 'apply' : discovery || options.forget ? 'preview' : 'list';
     const base = {
       projectId,
       mode,
-      requests: discovery.requests,
-      scanned: discovery.scanned,
+      requests: discovery?.requests ?? 0,
+      scanned: discovery?.scanned ?? 0,
       guidance,
     };
     if (options.forget) {
@@ -191,7 +237,7 @@ export async function mentions(
       db.exec('COMMIT');
       return { ...base, posts: [{ ...old, action: 'remove' }] };
     }
-    if (!searching) {
+    if (!discovery) {
       const posts = [...previous.values()]
         .filter((p) => belongs(project, p.resourceId, p.date))
         .map((p) => ({ ...p, action: 'tracked' }));

@@ -170,8 +170,19 @@ test('discussion comparison shows overlapping releases, withheld evidence and sa
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 760 });
-  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
+  const shortcut = page.getByRole('button', { name: 'Open discussions for Bronto UI' });
+  await expect(shortcut).toContainText('Public discussions · 1');
+  await expect(shortcut).toContainText('Release in the same period');
+  await shortcut.press('Enter');
   const panel = page.getByRole('region', { name: 'Public discussions' });
+  await expect(panel).toBeFocused();
+  await page.goBack();
+  await page.getByRole('button', { name: 'Owner review', exact: true }).click();
+  const owner = page.locator('.owner-review-project').filter({ hasText: 'Bronto UI' });
+  if (!(await owner.evaluate((element) => element.hasAttribute('open'))))
+    await owner.locator('summary').first().click();
+  await shortcut.click();
+  await expect(panel).toBeFocused();
   await expect(panel).toContainText('#brontoui');
   await expect(panel.getByRole('link', { name: /Open original/ })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Compare activity' }).click();

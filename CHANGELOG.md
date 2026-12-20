@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Check a saved discussion watchlist within a fixed request limit. Share
+  identical public searches inside one installation. Find active discussions
+  from project cards, the owner review and weekly or monthly digests.
+
 - Preview and track Bluesky mentions, hashtags and public project links
   alongside Hacker News stories with `mentions`. Compare activity around a
   post in the private dashboard and check for nearby releases.

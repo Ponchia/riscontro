@@ -79,6 +79,7 @@ export interface ProjectReport {
     quality: Quality;
   }[];
   annotations: Awaited<ReturnType<Store['annotations']>>;
+  discussions?: { tracked: number; activeDates: number; latest: string; releaseInPeriod: boolean };
   inspections: Awaited<ReturnType<Store['inspections']>>;
   warnings: string[];
   evidence: EvidenceAssessment;
@@ -540,7 +541,11 @@ export async function projectReport(
     breakdowns,
     inspections: [...inspections.values()],
     annotations: (
-      await store.annotations([...new Set(project.resources.map((x) => x.resource))], window)
+      await store.annotations(
+        [...new Set(project.resources.map((x) => x.resource))],
+        window,
+        project.id,
+      )
     ).filter(
       (a) =>
         !a.id.startsWith('mention:') ||
@@ -554,6 +559,16 @@ export async function projectReport(
     ),
     warnings: [...new Set(warnings)],
   };
+  const discussionDates = report.annotations
+    .filter((a) => a.kind === 'note' && a.id.startsWith('mention:' + project.id + ':'))
+    .map((a) => a.date);
+  if (discussionDates.length)
+    report.discussions = {
+      tracked: discussionDates.length,
+      activeDates: new Set(discussionDates).size,
+      latest: discussionDates.reduce((a, b) => (a > b ? a : b)),
+      releaseInPeriod: report.annotations.some((a) => a.kind === 'release'),
+    };
   const completed: ProjectReport = {
     ...report,
     resources: projectGraph(config, project.id),

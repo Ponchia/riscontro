@@ -1,0 +1,119 @@
+// One synthetic installation shares a repository across 100 project views.
+// Each view has its own copy of each relevant discussion in its timeline.
+import { watchMentions } from '../dist/mentions-watch.js';
+import { parseConfig } from '../dist/config.js';
+import { SqliteDriver } from '../dist/storage/sqlite.js';
+import { Store } from '../dist/storage/store.js';
+import { readOwnerReview, markdownReview } from '../dist/review.js';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { statSync, mkdtempSync, rmSync } from 'node:fs';
+import assert from 'node:assert/strict';
+const now = new Date('2026-03-15T12:00:00Z');
+const config = parseConfig({
+  version: 1,
+  resources: [
+    { id: 'repo', provider: 'github', repository: 'example/lib', groups: ['repository'] },
+  ],
+  projects: Array.from({ length: 100 }, (_, i) => ({
+    id: 'project' + i,
+    label: 'Project ' + i,
+    resources: [{ resource: 'repo', allowShared: true }],
+  })),
+});
+const root = mkdtempSync(join(tmpdir(), 'riscontro-discussions-'));
+try {
+  const db = join(root, 'watch.db');
+  const store = new Store(new SqliteDriver(db));
+  await store.migrate();
+  await store.register(config, now);
+  store.driver.close();
+  const policy = {
+    maxRequests: 1,
+    searches: config.projects.map((p) => ({
+      project: p.id,
+      resource: 'repo',
+      source: 'hacker-news',
+    })),
+  };
+  let calls = 0;
+  const fetcher = async (url) => {
+    assert.equal(new URL(url).hostname, 'hn.algolia.com');
+    calls++;
+    return Response.json({
+      hits: Array.from({ length: 50 }, (_, i) => ({
+        objectID: String(i + 1),
+        _tags: ['story'],
+        url: 'https://github.com/example/lib',
+        created_at: '2026-03-03T02:00:00Z',
+        num_comments: i,
+      })),
+    });
+  };
+  const cpu = () => {
+    const { user, system } = process.cpuUsage();
+    return (user + system) / 1000;
+  };
+  const measure = async (fn) => {
+    const a = cpu();
+    await fn();
+    return Math.round(cpu() - a);
+  };
+  async function watch(published) {
+    const result = await watchMentions(
+      db,
+      policy,
+      { fetch: true, apply: true },
+      now,
+      config,
+      fetcher,
+    );
+    assert.equal(result.requests, 1);
+    assert.equal(result.outcomes.length, 100);
+    for (const o of result.outcomes) {
+      assert.equal(o.status, 'applied');
+      assert.equal(o.published, published);
+    }
+  }
+  const initial = await measure(() => watch(50)),
+    replay = await measure(() => watch(0));
+  assert.equal(calls, 2);
+  const reader = new Store(new SqliteDriver(db, { readOnly: true }));
+  const reviews = await measure(async () => {
+    for (let i = 0; i < 3; i++) {
+      const data = await readOwnerReview(
+        config,
+        reader,
+        { from: '2026-03-01', to: '2026-03-07' },
+        now,
+      );
+      assert.equal(data.projects.length, 100);
+      assert.ok(
+        data.projects.every((p) => p.discussions.tracked === 50 && p.discussions.activeDates === 1),
+      );
+      assert.doesNotMatch(
+        markdownReview(data, true),
+        /news\.ycombinator|mention:|https:|example\/lib/,
+      );
+    }
+  });
+  reader.driver.close();
+  console.log(
+    JSON.stringify(
+      {
+        projects: 100,
+        postsPerProject: 50,
+        requestsAcrossTwoPasses: calls,
+        initialCpuMs: initial,
+        replayCpuMs: replay,
+        threeReviewsCpuMs: reviews,
+        bytes: statSync(db).size,
+        peakKiB: process.resourceUsage().maxRSS,
+      },
+      null,
+      2,
+    ),
+  );
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

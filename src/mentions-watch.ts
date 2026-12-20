@@ -1,0 +1,167 @@
+import * as z from 'zod/mini';
+import type { Config } from './config.js';
+import { PulseError, safeError } from './errors.js';
+import type { Fetcher } from './http.js';
+import type { Annotation } from './model.js';
+import {
+  discussionConfig,
+  discussionEntries,
+  discussionTimeline,
+  prepareSearch,
+  readDiscussionPage,
+} from './mentions.js';
+
+const selector = z.strictObject({
+  project: z.string(),
+  resource: z.string(),
+  source: z.enum(['bluesky', 'hacker-news']),
+  tag: z.optional(z.string()),
+  account: z.optional(z.string()),
+});
+const policy = z.strictObject({
+  maxRequests: z.int().check(z.gte(1), z.lte(20)),
+  searches: z.array(selector).check(z.minLength(1), z.maxLength(100)),
+});
+
+type Page = Awaited<ReturnType<typeof readDiscussionPage>>;
+type Outcome = {
+  index: number;
+  status: 'preview' | 'applied' | 'failed';
+  code?: string;
+  failedSearch?: number;
+  matches?: number;
+  adds?: number;
+  refreshes?: number;
+  unchanged?: number;
+  published?: number;
+};
+function plan(config: Config, input: unknown) {
+  const parsed = policy.safeParse(input);
+  if (!parsed.success)
+    throw new PulseError('CONFIG', 'Use 1–100 project searches and a maxRequests limit of 1–20.');
+  const { searches, maxRequests } = parsed.data;
+  const queries = new Map<string, ReturnType<typeof prepareSearch>['search']>();
+  const projects = new Map<string, (ReturnType<typeof prepareSearch> & { index: number })[]>();
+  for (const [index, entry] of searches.entries()) {
+    const project = config.projects.find((p) => p.id === entry.project);
+    if (!project) throw new PulseError('CONFIG', 'Unknown project at search index ' + index + '.');
+    const item = prepareSearch(config, project, { ...entry, fetch: true });
+    const group = projects.get(project.id) ?? [];
+    if (group.some((p) => p.search.url === item.search.url))
+      throw new PulseError('CONFIG', 'Repeated project search at index ' + index + '.');
+    group.push({ ...item, index });
+    projects.set(project.id, group);
+    queries.set(item.search.url, item.search);
+  }
+  if (queries.size > maxRequests)
+    throw new PulseError(
+      'ROW_LIMIT',
+      'Planned searches exceed maxRequests. Split the list or narrow its scope.',
+    );
+  return { queries, projects, maxRequests };
+}
+
+/** One SQLite installation. Validate the entire manifest before network
+ * access. Share only parsed public matches within this invocation and keep
+ * each project atomic if a second provider is unavailable. */
+export async function watchMentions(
+  path: string,
+  input: unknown,
+  options: { fetch?: boolean; apply?: boolean },
+  now: Date,
+  expected?: Config,
+  fetcher?: Fetcher,
+) {
+  if (options.apply && !options.fetch)
+    throw new PulseError('CONFIG', 'Applying a watchlist requires explicit --fetch.');
+  const config = await discussionConfig(path, expected);
+  const { queries, projects, maxRequests } = plan(config, input);
+  const outcomes: Outcome[] = [];
+  const base = {
+    mode: !options.fetch ? 'plan' : options.apply ? 'apply' : 'preview',
+    projects: projects.size,
+    maxRequests,
+    plannedRequests: queries.size,
+  };
+  if (!options.fetch)
+    return {
+      ...base,
+      requests: 0,
+      outcomes: [...projects.values()].map((group) => ({
+        index: group[0]!.index,
+        status: 'planned' as const,
+      })),
+    };
+  const pages = new Map<string, Page>();
+  const failures = new Map<string, string>();
+  const paused = new Set<string>();
+  let requests = 0;
+  const reserve = () => {
+    if (requests >= maxRequests)
+      throw new PulseError('ROW_LIMIT', 'Watchlist request limit reached.');
+    requests++;
+  };
+  for (const [url, search] of queries) {
+    if (paused.has(search.source)) {
+      failures.set(url, 'RATE_LIMIT');
+      continue;
+    }
+    try {
+      // The exact installation catalog admitted by the plan must still
+      // authorize the target. No read transaction spans a provider request.
+      await discussionConfig(path, config);
+      pages.set(url, await readDiscussionPage(config, search, now, fetcher, undefined, reserve));
+    } catch (error) {
+      const { code } = safeError(error);
+      if (code === 'RATE_LIMIT') paused.add(search.source);
+      failures.set(url, code);
+    }
+  }
+  for (const group of projects.values()) {
+    const index = group[0]!.index;
+    const failed = group.find((entry) => failures.has(entry.search.url));
+    if (failed) {
+      outcomes.push({
+        index,
+        status: 'failed',
+        failedSearch: failed.index,
+        code: failures.get(failed.search.url),
+      });
+      continue;
+    }
+    const project = group[0]!.project;
+    const unique = new Map<string, Annotation>();
+    let scanned = 0;
+    try {
+      for (const entry of group) {
+        const page = pages.get(entry.search.url)!;
+        scanned += page.scanned;
+        for (const post of discussionEntries(entry, page, now, true)) {
+          const previous = unique.get(post.id);
+          if (previous && previous.date !== post.date)
+            throw new PulseError('CONFLICT', 'A post has conflicting dates across searches.');
+          if (!previous) unique.set(post.id, post);
+        }
+      }
+      const result = await discussionTimeline(path, config, project, options, {
+        scanned,
+        requests: 0,
+        posts: [...unique.values()],
+      });
+      const adds = result.posts.filter((p) => p.action === 'add').length;
+      const refreshes = result.posts.filter((p) => p.action === 'refresh').length;
+      outcomes.push({
+        index,
+        status: options.apply ? 'applied' : 'preview',
+        matches: unique.size,
+        adds,
+        refreshes,
+        unchanged: unique.size - adds - refreshes,
+        published: options.apply ? adds + refreshes : 0,
+      });
+    } catch (error) {
+      outcomes.push({ index, status: 'failed', code: safeError(error).code });
+    }
+  }
+  return { ...base, requests, outcomes };
+}
