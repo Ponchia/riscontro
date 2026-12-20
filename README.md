@@ -30,6 +30,10 @@ a release or site change, download a year of weekly readings, or
 [recover package downloads](docs/hosted-sources.md#recover-package-downloads)
 from npm and PyPI files.
 
+If a total is missing, [fill the gaps](docs/hosted-sources.md#fill-missing-dates)
+directly in Trends or Acquisition. Enter verified counts on a phone or
+download a template containing only the missing dates.
+
 [Compare how people find you](docs/hosted-sources.md#compare-how-people-find-you)
 through campaigns, GA4 channels and local business profiles. A weekly
 suggestion points to one change worth investigating. Import Google

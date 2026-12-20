@@ -7,12 +7,12 @@ import type { Accounts, Owner } from './accounts.js';
 import { checkGrant } from './setup.js';
 import { history, lastWeek } from './history.js';
 import { spaces } from './membership.js';
-import { prefs, readSnapshot, snapshot } from './signals.js';
+import { prefs, readSnapshot, snapshot, repairable } from './signals.js';
 import { availableSources } from './sources.js';
 import { discoveryStatus } from './discovery.js';
 
 type Mode = 'total' | 'snapshot' | 'checkin';
-type Point = { value: number; days: number; provisional?: boolean; asOf?: string };
+type Point = { mask?: number; value: number; days: number; provisional?: boolean; asOf?: string };
 type Series = {
   key: string;
   source: string;
@@ -20,6 +20,7 @@ type Series = {
   tag: string;
   mode: Mode;
   points: (Point | null)[];
+  repairable?: boolean;
 };
 type Marker = { date: string; label: string; kind: 'release' | 'change' | 'milestone' };
 export const milestones = [
@@ -73,7 +74,8 @@ function dailyWeeks(
   const daily = users.db
     .prepare(
       `SELECT source,metric,tag,CAST((julianday(day)-julianday(?))/7 AS INTEGER) AS bucket,
- SUM(count) AS value,COUNT(*) AS n FROM daily WHERE workspace=? AND day BETWEEN ? AND ?
+ SUM(count) AS value,COUNT(*) AS n,
+ SUM(1 << ((CAST(strftime('%w',day) AS INTEGER)+6)%7)) AS mask FROM daily WHERE workspace=? AND day BETWEEN ? AND ?
 ${acquisitionOnly ? "AND source IN ('campaign','profile','channel')" : ''}
  GROUP BY source,metric,tag,bucket ORDER BY source,metric,tag,bucket LIMIT ?`,
     )
@@ -87,10 +89,24 @@ ${acquisitionOnly ? "AND source IN ('campaign','profile','channel')" : ''}
     const key = [source, metric, tag].join('/');
     let row = groups.get(key);
     if (!row) {
-      row = { source, metric, tag, key, mode: 'total', points: Array(length).fill(null) };
+      row = {
+        source,
+        metric,
+        tag,
+        key,
+        mode: 'total',
+        points: Array(length).fill(null),
+        ...(repairable(source, metric, tag) ? { repairable: true } : {}),
+      };
       groups.set(key, row);
     }
-    row.points[Number(d.bucket)] = { value: Number(d.value), days: Number(d.n) };
+    // One daily record per date. Bit 0 is Monday and bit 6 Sunday.
+    // Send the coverage mask only for partial, repairable weeks.
+    row.points[Number(d.bucket)] = {
+      value: Number(d.value),
+      days: Number(d.n),
+      ...(row.repairable && d.n !== 7 ? { mask: Number(d.mask) } : {}),
+    };
   }
   return groups.values();
 }

@@ -93,7 +93,7 @@ export function weeklyCsv(row, samples) {
     );
   return output.join('\r\n') + '\r\n';
 }
-export function tools({ api, save, button, field, form, download, model, open }) {
+export function tools({ api, save, button, field, form, download, model, open, repair }) {
   const portal = model.portal;
   function board(root, data) {
     root.append(
@@ -342,6 +342,7 @@ export function tools({ api, save, button, field, form, download, model, open })
         );
         tiles.append(delta);
         body.append(tiles);
+        repair(body, { row, prior, recent }, label(row.key));
         if (row.mode === 'snapshot')
           notes.add(
             'Each week shows its last snapshot. Only Sunday readings at both period ends are compared. A change in the count is a net change.',
@@ -486,7 +487,9 @@ export function tools({ api, save, button, field, form, download, model, open })
     area.append(
       item('summary', 'Recover package downloads'),
       hint(
-        'Use a saved npm range, a PyPI Stats report without mirrors, or the daily CSV template. Include only completed UTC dates from the past year. Blank counts stay unknown.',
+        'Use a saved npm range, a PyPI Stats report without mirrors, or the daily CSV template. Include only completed UTC dates from ' +
+          portal.earliestDaily +
+          ' onward. Blank counts stay unknown.',
       ),
     );
     const preview = item('div');

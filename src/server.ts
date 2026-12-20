@@ -88,6 +88,7 @@ const hostedFiles = new Set([
   '/netlify.js',
   '/insights.js',
   '/acquisition.js',
+  '/repair.js',
   '/favicon.svg',
 ]);
 export function isHostedAsset(path: string) {

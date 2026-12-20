@@ -3,7 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Accounts, Owner } from './accounts.js';
 import { invariant } from '../errors.js';
 import { day, addDays, dateInZone, days } from '../time.js';
-import { lastWeek, type Checkin } from './history.js';
+import { dailyStart, firstReviewDay, lastWeek, type Checkin } from './history.js';
 
 export const feeds: Record<string, string[]> = {
   netlify: ['enquiries'],
@@ -22,6 +22,17 @@ export const feeds: Record<string, string[]> = {
   profile: ['website_clicks', 'call_clicks', 'direction_requests'],
   health: ['broken', 'noindex', 'language_links'],
 };
+// Webhook counters and lifetime campaign snapshots are not daily totals
+// that an owner can reconstruct with the missing-date editor.
+export function repairable(source: string, metric: string, tag: string) {
+  return (
+    tag !== 'events' &&
+    source !== 'mailchimp' &&
+    source !== 'health' &&
+    Object.hasOwn(feeds, source) &&
+    feeds[source]!.includes(metric)
+  );
+}
 const record = z.strictObject({
   source: z.string(),
   metric: z.string(),
@@ -54,20 +65,30 @@ export function batch(
   owner: Owner,
   input: unknown,
   now: Date,
-  mode: 'file' | 'delivery' | 'sync' = 'file',
+  mode: 'file' | 'delivery' | 'sync' | 'repair' = 'file',
   revision = +now,
 ) {
   const parsed = upload.safeParse(input);
   invariant(parsed.success, 'Use a small daily totals file.');
   const { rows, confirm } = parsed.data;
   const end = dateInZone(now),
-    start = addDays(end, -365);
+    start = dailyStart(now);
   const db = users.db;
   // A scheduled import in another process must not change the preview
   // between the overlap check and the write.
-  const writing = mode !== 'file' || confirm !== undefined;
+  const reviewed = mode === 'file' || mode === 'repair';
+  const writing = !reviewed || confirm !== undefined;
   if (writing) db.exec('BEGIN IMMEDIATE');
   try {
+    const gap =
+      mode === 'repair'
+        ? {
+            first: firstReviewDay(now),
+            last: lastWeek(now).to,
+            closed: new Set(prefs(users, owner.id).closed),
+            key: [rows[0]!.source, rows[0]!.metric, rows[0]!.tag ?? ''].join('/'),
+          }
+        : undefined;
     const keys = new Set<string>();
     const recorded = new Set(
       db
@@ -105,24 +126,39 @@ export function batch(
       const prior = recorded.has(seriesId)
         ? existing.get(owner.id, source, metric, tag, row.day)
         : undefined;
+      if (gap) {
+        const monday = addDays(row.day, -((new Date(row.day).getUTCDay() + 6) % 7));
+        invariant(
+          !prior &&
+            recorded.has(seriesId) &&
+            gap.key === seriesId &&
+            repairable(source, metric, tag) &&
+            row.day >= gap.first &&
+            row.day <= gap.last &&
+            !gap.closed.has(monday),
+          'Gap changed.',
+        );
+      }
       const status = !prior
         ? 'new'
         : prior.count === count
           ? 'same'
-          : mode !== 'file' && Number(prior.revision) >= revision
+          : !reviewed && Number(prior.revision) >= revision
             ? 'stale'
             : 'correct';
       return { row, status, previous: prior?.count ?? null, revision: prior?.revision ?? null };
     });
     invariant(series.size <= 64, 'Series limit.');
-    const fingerprint = hash(JSON.stringify([owner.id, changes]));
-    if (mode === 'file' && confirm === undefined) return { changes, fingerprint, applied: false };
-    invariant(mode !== 'file' || confirm === fingerprint, 'Preview changed.');
+    const fingerprint = hash(
+      JSON.stringify(gap ? [owner.id, 'repair', changes] : [owner.id, changes]),
+    );
+    if (reviewed && confirm === undefined) return { changes, fingerprint, applied: false };
+    invariant(!reviewed || confirm === fingerprint, 'Preview changed.');
     invariant(!changes.some((c) => c.status === 'stale'), 'Newer value exists.');
     const insert = db.prepare(
       'INSERT INTO daily VALUES(?,?,?,?,?,?,?) ON CONFLICT(workspace,source,metric,tag,day) DO UPDATE SET count=excluded.count,revision=excluded.revision',
     );
-    db.prepare('DELETE FROM daily WHERE workspace=? AND day<?').run(owner.id, start);
+    if (!gap) db.prepare('DELETE FROM daily WHERE workspace=? AND day<?').run(owner.id, start);
     // Keep the previous value read under this transaction. Prepare the
     // history write once even when the file corrects a whole year.
     const remember = changes.some((c) => c.status === 'correct')
@@ -263,20 +299,26 @@ export function perspective(weeks: Checkin[], p: ReturnType<typeof prefs>) {
   } as const;
 }
 
-export function sourceWeek(
+// The daily primary key guarantees at most one observation per date.
+// A seven-day bucket with seven rows is complete, including explicit zeros.
+export function sourceWeeks(
   users: Accounts,
   id: string,
   from: string,
+  to: string,
   source: string,
   metric: string,
   tag = '',
 ) {
-  const values = users.db
+  return users.db
     .prepare(
-      'SELECT day,count FROM daily WHERE workspace=? AND source=? AND metric=? AND tag=? AND day BETWEEN ? AND ? ORDER BY day',
+      `SELECT MIN(day) AS monday, SUM(count) AS total FROM daily
+     WHERE workspace=? AND source=? AND metric=? AND tag=? AND day BETWEEN ? AND ?
+     GROUP BY CAST((julianday(day)-julianday(?))/7 AS INTEGER)
+     HAVING COUNT(*)=7 ORDER BY monday DESC LIMIT 52`,
     )
-    .all(id, source, metric, tag, from, addDays(from, 6));
-  return values.length === 7 ? values.reduce((sum, v) => sum + Number(v.count), 0) : null;
+    .all(id, source, metric, tag, from, to, from)
+    .map((r) => ({ from: String(r.monday), total: Number(r.total) }));
 }
 export function eligibleField(owner: Owner, source: string, metric: string) {
   if (
@@ -308,7 +350,7 @@ export function months(users: Accounts, id: string, now: Date) {
     .prepare(
       'SELECT substr(day,1,7) month,source,metric,tag,SUM(count) total,count(*) days FROM daily WHERE workspace=? AND day>=? GROUP BY month,source,metric,tag ORDER BY month DESC,source,metric,tag LIMIT 256',
     )
-    .all(id, addDays(dateInZone(now), -365));
+    .all(id, dailyStart(now));
 }
 export function pageFindings(
   raw: { date: string; path: string; clicks: number; impressions: number }[],

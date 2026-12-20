@@ -51,6 +51,19 @@ test('weekly files match the workspace goal, reject unknown columns and leave co
     assert.throws(() => readWeeks(invalid, model));
 });
 
+test('Netlify counting uses the first reporting Monday even late in a week', () => {
+  const at = new Date('2026-12-20T12:00Z');
+  const options = {
+    zone: 'Europe/Zurich',
+    earliest: '2025-12-15',
+    from: '2025-12-15',
+    to: '2025-12-21',
+    complete: true,
+  };
+  const csv = 'created_at\n2025-12-15T13:00:00Z';
+  assert.equal(netlifyTotals(csv, options, at).rows.length, 7);
+  assert.throws(() => netlifyTotals(csv, { ...options, from: '2025-12-14' }, at));
+});
 test('verified form files count by local date and strip submission fields before preview', () => {
   const options = { from: '2026-03-28', to: '2026-03-30', zone: 'Europe/Zurich' };
   const at = new Date('2026-04-04T10:00Z');

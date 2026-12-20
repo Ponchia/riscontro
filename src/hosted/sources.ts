@@ -7,9 +7,9 @@ import { openInstallation } from '../installation.js';
 import { retryNotBefore } from '../retry-after.js';
 import type { Fetcher } from '../http.js';
 import type { Accounts, Owner } from './accounts.js';
-import { lastWeek, fillDiscovery, type Checkin } from './history.js';
+import { dailyStart, firstReviewDay, lastWeek, fillDiscovery, type Checkin } from './history.js';
 import { searchGrant } from './oauth.js';
-import { batch, prefs, readSnapshot, snapshot, mappings, sourceWeek, signals } from './signals.js';
+import { batch, prefs, readSnapshot, snapshot, mappings, sourceWeeks, signals } from './signals.js';
 import {
   analytics,
   channels,
@@ -455,16 +455,21 @@ async function fillMapped(root: string, users: Accounts, owner: Owner, now: Date
     users.db.prepare("DELETE FROM jobs WHERE workspace=? AND source='fill'").run(owner.id);
     return;
   }
-  const latest = lastWeek(now).from;
+  const first = firstReviewDay(now),
+    { to } = lastWeek(now);
   for (const mapping of settings) {
-    const weeks: Checkin[] = [];
-    for (let i = 0; i < 52; i++) {
-      const from = addDays(latest, -7 * i);
-      if (from < mapping.starts) break;
-      const total = sourceWeek(users, owner.id, from, mapping.source, mapping.metric, mapping.tag);
-      if (total !== null && total <= 1e9)
-        weeks.push({ from, visits: null, outcomes: null, [mapping.field]: total });
-    }
+    const from = mapping.starts > first ? mapping.starts : first;
+    const weeks: Checkin[] = sourceWeeks(
+      users,
+      owner.id,
+      from,
+      to,
+      mapping.source,
+      mapping.metric,
+      mapping.tag,
+    )
+      .filter((row) => row.total <= 1e9)
+      .map((row) => ({ from: row.from, visits: null, outcomes: null, [mapping.field]: row.total }));
     if (weeks.length)
       await fillDiscovery(
         join(root, owner.id),
@@ -491,11 +496,11 @@ export async function supplement(
   db.prepare('DELETE FROM consent WHERE issued<?').run(at - 600000);
   db.prepare('DELETE FROM confirmations WHERE issued<?').run(at - 600000);
   if (users.spend('server', 'cleanup', at, 1)) {
-    const cutoff = addDays(dateInZone(now), -365);
+    const cutoff = dailyStart(now);
     db.prepare('DELETE FROM daily WHERE day<?').run(cutoff);
     db.prepare('DELETE FROM edits WHERE day<?').run(cutoff);
     db.prepare('DELETE FROM deliveries WHERE received<?').run(at - 366 * oneDay);
-    db.prepare('DELETE FROM quotas WHERE day<?').run(cutoff);
+    db.prepare('DELETE FROM quotas WHERE day<?').run(addDays(dateInZone(now), -365));
   }
   db.prepare('DELETE FROM dismissed WHERE until<=?').run(at);
   db.prepare('DELETE FROM favorites WHERE until<=?').run(at);

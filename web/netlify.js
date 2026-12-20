@@ -50,7 +50,7 @@ function validDay(s) {
   return Date.parse(s);
 }
 
-export function netlifyTotals(text, { from, to, zone, complete }, now = new Date()) {
+export function netlifyTotals(text, { from, to, zone, complete, earliest }, now = new Date()) {
   if (text.length > 4194304 || text.includes('\0')) throw Error('Use a UTF-8 CSV up to 4 MiB.');
   let calendar;
   try {
@@ -70,9 +70,11 @@ export function netlifyTotals(text, { from, to, zone, complete }, now = new Date
   if (
     first > last ||
     to >= calendar.format(now) ||
-    first < validDay(now.toISOString().slice(0, 10)) - 365 * 86400000
+    first <
+      (earliest ? validDay(earliest) : validDay(now.toISOString().slice(0, 10)) - 365 * 86400000) ||
+    last - first > 370 * 86400000
   )
-    throw Error('Choose completed dates within the past year.');
+    throw Error('Choose completed dates in the available range.');
   const reader = records(text);
   const header =
     reader.next().value?.map((s) =>

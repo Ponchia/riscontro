@@ -631,6 +631,41 @@ details[open] summary {
   }
 }
 
+.work-panel details.repair {
+  border: 1px solid #dbcaa7;
+  border-radius: 12px;
+  margin: 10px 0 16px;
+  padding: 0 12px;
+  background: #fffaf0;
+  overflow-wrap: anywhere;
+}
+.work-panel .repair summary {
+  color: #654516;
+  font-size: 15px;
+}
+.repair-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 8px 12px;
+}
+.repair-grid label {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.work-panel .repair input {
+  width: 100%;
+}
+.repair-tools {
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+.repair .preview-list {
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+.repair button {
+  margin-bottom: 10px;
+}
 .acquisition-summary {
   background: #e7f2eb;
   border-left: 4px solid var(--green);
