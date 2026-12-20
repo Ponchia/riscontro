@@ -4,6 +4,7 @@ import type { Store } from './storage/store.js';
 import type { DateRange } from './time.js';
 import type { Config } from './config.js';
 import { addDays, dateInZone, sourceTimezone } from './time.js';
+import { growthAlerts, type GrowthAlert } from './growth-alerts.js';
 
 /** Wait for the period to close in UTC and every mapped source calendar. */
 export function reviewPeriods(config: Config, now: Date) {
@@ -38,6 +39,7 @@ export interface ReviewFocus {
   lead: InvestigationFinding;
 }
 export interface ReviewedProject {
+  alerts?: GrowthAlert[];
   project: PortfolioSnapshot['reports'][number]['project'];
   discussions?: ProjectReport['discussions'];
   /** Counts only the leads actually inspected (at most 100), not hidden leads. */
@@ -128,7 +130,9 @@ function reviewProject(report: ProjectReport): ReviewedProject {
       // Do not expose mutable aliases of the project report's cached leads.
       focus.push({ lane: kind, lead: structuredClone(example) });
   }
+  const alerts = growthAlerts(report);
   return {
+    ...(alerts.length ? { alerts } : {}),
     project: report.project,
     ...(report.discussions ? { discussions: { ...report.discussions } } : {}),
     counts: {
@@ -193,6 +197,14 @@ function discussionNote(project: ReviewedProject) {
     '',
   ];
 }
+function alertNotes(project: ReviewedProject) {
+  return (project.alerts ?? [])
+    .slice(0, 3)
+    .flatMap((a) => [
+      '**' + a.date + ' · ' + a.kind + '** ' + prose(a.summary) + '. ' + prose(a.action),
+      '',
+    ]);
+}
 /** Start with the same investigation group as the dashboard, keeping source order within it. */
 function compactReview(review: OwnerReview, period: string): string {
   const lines = [
@@ -206,7 +218,13 @@ function compactReview(review: OwnerReview, period: string): string {
     (a, b) => Number(b.counts.investigate > 0) - Number(a.counts.investigate > 0),
   );
   for (const project of projects) {
-    lines.push('', `## ${prose(project.project.label)}`, '', ...discussionNote(project));
+    lines.push(
+      '',
+      `## ${prose(project.project.label)}`,
+      '',
+      ...alertNotes(project),
+      ...discussionNote(project),
+    );
     const item = project.focus[0];
     if (item) {
       const { lead } = item;
@@ -246,7 +264,13 @@ export function markdownReview(review: OwnerReview, compact = false): string {
     `Projects: ${review.totals.projects}; investigation signals: ${review.totals.withInvestigation} projects; supported changes: ${review.totals.withSupportedChange} projects; evidence limits: ${review.totals.withEvidenceLimits} projects.`,
   ];
   for (const project of review.projects) {
-    lines.push('', `## ${prose(project.project.label)}`, '', ...discussionNote(project));
+    lines.push(
+      '',
+      `## ${prose(project.project.label)}`,
+      '',
+      ...alertNotes(project),
+      ...discussionNote(project),
+    );
     if (!project.focus.length)
       lines.push(
         'No qualifying example from the listed evidence. This does not establish zero activity or independent adoption.',

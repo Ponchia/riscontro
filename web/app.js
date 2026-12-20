@@ -643,6 +643,29 @@ function renderInbox(data) {
   );
 }
 
+function growthSection(title, report) {
+  const body = el('div');
+  const section = el('details', { class: 'growth-entry' }, [el('summary', { text: title }), body]);
+  let started = false;
+  section.addEventListener('toggle', async () => {
+    if (!section.open || started) return;
+    started = true;
+    body.textContent = 'Preparing workspace…';
+    try {
+      const module = await import('./growth.js');
+      if (!section.isConnected) return;
+      const view = report
+        ? await module.impactPanel(el, download, api, report)
+        : module.onboarding(el, download);
+      if (section.isConnected) body.replaceChildren(view);
+    } catch {
+      started = false;
+      body.textContent = 'This view could not load. Close and reopen to retry.';
+    }
+  });
+  return section;
+}
+
 function renderPortfolio(data) {
   const all = data.reports.flatMap((x) => x.cards),
     sources = new Set(all.filter((x) => x.points.length).map((x) => x.resourceId));
@@ -664,6 +687,7 @@ function renderPortfolio(data) {
   });
   next.addEventListener('click', () => selectView('review'));
   content.append(el('div', { class: 'review-entrance' }, [next]));
+  content.append(growthSection('Set up a new workspace'));
   content.append(heading('Projects', 'Select a project to inspect its sources'));
   const grid = el('div', { class: 'project-grid' });
   for (const report of data.reports) {
@@ -1535,6 +1559,7 @@ function renderProject(report, { saved = false, focusPost } = {}) {
       href: '/api/v1' + briefingPath(report.project.id) + '&format=markdown',
     });
     content.append(el('div', { class: 'report-actions' }, [back, readBriefing, csv, briefing]));
+    content.append(growthSection('Impact timeline', report));
     content.append(releasePanel(report, { el, api, download }));
   }
   const discussions = discussionPanel(report, { el, api, download }, saved, focusPost);

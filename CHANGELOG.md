@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Set up a workspace and public competitor in the dashboard. Use the Impact
+  timeline for dated engagement, campaign comparisons, public benchmarks
+  and evidence-based alerts. Private portable exports include saved
+  campaigns and the latest 90 dated engagement readings per discussion.
+- Run the opt-in SQLite monitor for recurring mention checks, due metric
+  collection, private alerts and automatic weekly Markdown reviews.
+
 - Build a private watchlist in Discussions. See which searches share
   requests across projects and edit a saved file with its ignore rules. The demo
   supports offline plans and still refuses live searches.

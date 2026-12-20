@@ -11,6 +11,7 @@ liveness check with no project information.
 | --------------------------------------------------------------- | ------------------------------------------------------------- |
 | `GET /api/v1/projects`                                          | Project catalog without provider credentials                  |
 | `GET /api/v1/discussion-targets`                                | Private watchlist choices and eligible link targets           |
+| `GET /api/v1/projects/:id/impact?days=30&peer=competitor`       | Read the impact timeline and optional public comparison       |
 | `GET /api/v1/projects/:id/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | Project report, quality, series, source details, annotations  |
 | `GET /api/v1/portfolio?from=...&to=...`                         | Separate project reports; no cross-source adoption sum        |
 | `GET /api/v1/portfolio?view=cards&days=30`                      | Dashboard overview with project metrics and discussion counts |
@@ -159,6 +160,7 @@ provider-native calendars remain attached to each metric.
 | Portfolio/project brief                               | `format=json` or `markdown`                  |
 | Portfolio                                             | `view=cards` or omit for complete reports    |
 | Discussion inbox                                      | `project`, `source`, `filter`, `page`        |
+| Impact timeline                                       | `peer`                                       |
 | Owner review                                          | `format=json` or `markdown`                  |
 | Investigation                                         | `limit=1..100`, `format=json`                |
 | Collection plan                                       | `resource`, `group`; dates                   |
@@ -188,6 +190,15 @@ portfolio requests keep the full response by default.
 displayed. A correction since the overview loaded can appear in the export.
 Refresh the screen to see it there too. Changing views while an export is
 loading discards the pending download.
+
+## Impact timeline
+
+`GET /api/v1/projects/:id/impact` takes the usual date window and an
+optional second configured project ID in `peer`. It returns private events,
+eligible observed metrics, engagement histories, campaign comparisons,
+alerts, available peers, optional referrals and an optional public metric
+comparison. No provider request runs. Unknown evidence stays absent or
+null. See [eligibility and retention](growth.md#read-the-evidence).
 
 ## Discussion inbox
 

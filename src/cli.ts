@@ -22,6 +22,9 @@ import { projectReport, portfolio, markdownReport } from './report.js';
 import { channelReview, formatChannels } from './channels.js';
 import { mentions, formatMentions } from './mentions.js';
 import { watchMentions } from './mentions-watch.js';
+import { impact } from './impact.js';
+import { saveCampaign } from './campaign.js';
+import { monitor } from './monitor.js';
 import { demoReleaseDate, seedDemo, type DemoScenario } from './demo.js';
 import { McpReadError, releaseReview } from './mcp/domain.js';
 import { startServer } from './server.js';
@@ -62,6 +65,10 @@ riscontro init --project ID             Add any combination of the following sou
   --gsc PROPERTY [--google-ai] --bing URL --bing-timezone ZONE [--bing-crawl]
 riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
                                          Review sources and compare completed periods
+riscontro impact PROJECT [--peer ID] [--days N] [--demo]  Timeline, alerts and campaign results
+riscontro campaign PROJECT (--input FILE | --forget ID) [--apply]
+riscontro monitor --archive DIR [--input FILE] [--apply [--fetch] [--sync] [--interval-hours N]]
+                                         Watch discussions, archive alerts and weekly reports
 riscontro mentions PROJECT [--json]      List tracked public discussions in local SQLite
 riscontro mentions PROJECT --resource ID --source bluesky|mastodon|hacker-news|devto|stack-overflow
   [--tag TAG | --account DID] (--input FILE | --fetch) [--quota-root DIR] [--only ID] [--apply] [--json]
@@ -184,6 +191,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       'bing-crawl': { type: 'boolean' },
       db: { type: 'string' },
       archive: { type: 'string' },
+      peer: { type: 'string' },
+      sync: { type: 'boolean' },
+      'interval-hours': { type: 'string' },
       root: { type: 'string' },
       apply: { type: 'boolean' },
       check: { type: 'boolean' },
@@ -653,6 +663,20 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       : v.demo || v['remote-d1']
         ? ':memory:'
         : localDatabase(isDemo ? scenario : undefined);
+  if (command === 'monitor')
+    return monitor(dbPath, v, now, v.config ? await configFrom(configFile()) : undefined, bindings);
+  if (command === 'campaign') {
+    const result = await saveCampaign(
+      dbPath,
+      positionals[1]!,
+      v.input ? await privateJson(v.input, 4096) : undefined,
+      v.forget,
+      Boolean(v.apply),
+      v.config ? await configFrom(configFile()) : undefined,
+    );
+    console.log(JSON.stringify(result, null, 2));
+    return 0;
+  }
   if (command === 'mentions-watch') {
     const result = await watchMentions(
       dbPath,
@@ -798,6 +822,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     command === 'mcp' ||
     command === 'mcp-config' ||
     command === 'digest' ||
+    command === 'impact' ||
     command === 'release-review' ||
     command === 'channels'
   ) {
@@ -836,6 +861,18 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           'CONFLICT',
           'Configuration differs from the registered database. Reconcile it explicitly before reading evidence.',
         );
+      if (command === 'impact') {
+        const window = reportRange({ from: v.from, to: v.to, days: numeric(v.days, 30) }, now);
+        console.log(
+          JSON.stringify(
+            await impact(config, store, positionals[1]!, window, now, v.peer),
+            null,
+            2,
+          ),
+        );
+        driver.close();
+        return 0;
+      }
       if (command === 'digest') {
         const cadence = positionals[1] as 'weekly' | 'monthly';
         const period = reviewPeriods(config, now)[cadence];

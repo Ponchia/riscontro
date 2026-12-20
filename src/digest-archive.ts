@@ -42,9 +42,15 @@ export async function archiveDigest(
 ) {
   const { from, to } = review.window;
   const filename = `riscontro-${review.demo ? 'demo-' : ''}${cadence}-${from}-${to}${compact ? '-compact' : ''}.md`;
+  return publishReport(directory, filename, markdownReview(review, compact));
+}
+
+export async function publishReport(directory: string, filename: string, text: string) {
+  if (!/^riscontro-[a-zA-Z0-9_-]+\.md$/.test(filename))
+    throw new RiscontroError('CONFIG', 'Invalid report name.');
   const path = join(directory, filename);
   const staging = join(directory, '.digest-' + randomUUID() + '.tmp');
-  const content = Buffer.from(markdownReview(review, compact));
+  const content = Buffer.from(text);
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const file = await open(staging, 'wx', 0o600);

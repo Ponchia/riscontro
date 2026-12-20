@@ -137,6 +137,16 @@ export function watchDraft(el, download, catalog, selected) {
         : 'Only --fetch contacts providers. Add --changes for details. Review results before using --apply.',
     ),
     stack,
+    ...(catalog.demo
+      ? []
+      : [
+          hint(
+            'For automatic monitoring, plan the local job below. After checking it, append --apply --fetch --interval-hours 6. Keep the process running. Stack Overflow requires a shared --quota-root DIR for live checks.',
+          ),
+          el('code', {
+            text: 'node dist/cli.js monitor --input .riscontro/watch.json --archive .riscontro/reviews',
+          }),
+        ]),
   ]);
   const rows = [];
   let savedLimit,

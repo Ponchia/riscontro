@@ -1,5 +1,6 @@
 import { parseConfig, type Config } from './config.js';
 import { Store } from './storage/store.js';
+import { campaignPrefix, historyPrefix } from './growth-records.js';
 import { entry, collected } from './collectors/context.js';
 import { addDays, dateInZone } from './time.js';
 import type { Observation } from './model.js';
@@ -384,6 +385,39 @@ export async function seedDemo(
   const existing = await store.annotations(['ui-repo', 'annotations-repo'], { from, to });
   if (!existing.some((x) => x.id === release.id)) await store.addAnnotation(release);
   const discussionId = 'mention:bronto-ui:' + '0'.repeat(64);
+  if (!(await store.getSetting(campaignPrefix + 'bronto-ui:launch'))) {
+    await store.setSetting(
+      campaignPrefix + 'bronto-ui:launch',
+      JSON.stringify({
+        id: 'launch',
+        label: 'UI launch',
+        channel: 'Community',
+        from: addDays(release.date, 1),
+        to: addDays(release.date, 7),
+      }),
+    );
+    await store.setSetting(
+      campaignPrefix + 'bronto-ui:followup',
+      JSON.stringify({
+        id: 'followup',
+        label: 'Documentation follow-up',
+        channel: 'Newsletter',
+        from: addDays(release.date, 9),
+        to: addDays(release.date, 15),
+      }),
+    );
+  }
+  if (!existing.some((x) => x.id === discussionId)) {
+    await store.setSetting(
+      historyPrefix + discussionId,
+      JSON.stringify(
+        [1, 4, 9].map((n, i) => ({
+          on: addDays(release.date, 3 + n),
+          counts: { Replies: [0, 2, 6][i], Likes: [4, 17, 28][i], Reposts: [0, 1, 4][i] },
+        })),
+      ),
+    );
+  }
   if (!existing.some((x) => x.id === discussionId))
     await store.addAnnotation({
       id: discussionId,

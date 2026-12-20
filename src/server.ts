@@ -92,6 +92,7 @@ const allowed = new Set([
   '/post-draft.js',
   '/watch-rules.js',
   '/watch-draft.js',
+  '/growth.js',
   '/favicon.svg',
 ]);
 export async function asset(path: string) {

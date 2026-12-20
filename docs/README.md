@@ -8,6 +8,7 @@ Lifecycle: current
 | [Quickstart](quickstart.md)                                         | Demo, private setup, offline planning and first reports                   |
 | [Project reviews](project-reviews.md)                               | Repository/package/site first review and optional conclusions             |
 | [Public discussions](discussions.md)                                | Track social mentions, developer articles and unanswered questions        |
+| [Impact and monitoring](growth.md)                                  | Campaigns, peers, engagement history, alerts and weekly reports           |
 | [Agent review](agent-review.md)                                     | Codex/Claude plugin, local and private hosted MCP setup                   |
 | [MCP protocol](mcp-protocol.md)                                     | Read tool schemas, bounded evidence and private transports                |
 | [Independent pilot evaluation](pilot-evaluation.md)                 | Proposed customer-value checks, baseline and paid experiments             |

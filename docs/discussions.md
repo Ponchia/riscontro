@@ -202,8 +202,9 @@ node dist/cli.js mentions sample --resource repository --source reviewed --input
 
 Verify the preview. For one post, repeat with `--only DISCUSSION_ID --apply`.
 The original publication day stays on the project timeline. A change such
-as `Comments 2 → 5 (+3)` is a net difference. The new snapshot replaces
-the previous one. Save the private preview if you need earlier comparisons.
+as `Comments 2 → 5 (+3)` is a net difference. The latest count becomes
+the new baseline. [Engagement history](growth.md#read-the-evidence)
+retains up to 90 dated readings.
 
 Use one observation day for the whole file, from the last publication
 through today in UTC. Include at least one counter per post and all counts
@@ -381,8 +382,9 @@ results. A post appears once per project even when several searches match.
 Its first resource and original date remain fixed. A later live match on
 that resource can refresh the summary. Saved files only fill new matches
 unless you [explicitly date a manual review](#update-comment-and-reaction-counts).
-An absent post stays recorded until removed. The current record is a
-snapshot, not an engagement time series.
+An absent post stays recorded until removed. The inbox displays its
+latest snapshot. **Impact timeline → Engagement** shows the last reading
+per UTC day. Forgetting the post removes that local series.
 
 ### See what changed since the last check
 
@@ -422,6 +424,9 @@ backups or frozen reviews, suppress future matches or delete anything at
 the source. Keep a [restorable backup](operations.md) before applying changes.
 
 ## Check several projects together
+
+The [local monitor](growth.md#run-automatic-checks) can apply a reviewed
+watchlist on an interval and archive new alerts and completed weeks.
 
 Use a private watchlist to repeat the same searches in one SQLite
 installation. Start with `mentions` to check the match quality of each
