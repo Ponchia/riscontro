@@ -1781,6 +1781,38 @@ function renderBrief(data) {
         el('p', { class: 'small', text: brief.discussions.nextCheck }),
       );
     }
+    if (brief.socialReferrals) {
+      const { items, omitted, guidance } = brief.socialReferrals;
+      const section = el(
+        'section',
+        { class: 'social-referrals', 'aria-label': 'Social referrals' },
+        [el('h3', { text: 'Social referrals' }), el('p', { class: 'small muted', text: guidance })],
+      );
+      for (const item of items) {
+        const { from, to } = item.period;
+        const dates = from === to ? to : from + ' to ' + to;
+        section.append(
+          el('div', { class: 'social-reading' }, [
+            el('strong', { text: item.network + ' · ' + item.label + ' ' + fmt(item.value) }),
+            el('span', {
+              class: 'small muted',
+              text: [item.host, item.resourceId, dates + ' ' + item.timezone].join(' · '),
+            }),
+            el('span', {
+              class: 'small',
+              text: item.trackedInWindow
+                ? 'Tracked posts in report · ' + item.trackedInWindow
+                : 'No tracked posts in report',
+            }),
+          ]),
+        );
+      }
+      if (omitted)
+        section.append(
+          el('p', { class: 'small', text: 'Additional readings omitted · ' + omitted }),
+        );
+      panel.append(section);
+    }
     const investigation = investigationPanel(
       brief.investigation,
       { projectId: brief.project.id, window: brief.window },

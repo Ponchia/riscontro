@@ -114,6 +114,10 @@ test('project briefings preserve a release behind many discussions without expos
     const compact = await query('bronto-ui', 'compact');
     const full = await query('bronto-ui', 'full');
     assert.deepEqual(compact.discussions, full.brief.discussions);
+    assert.deepEqual(compact.socialReferrals, full.brief.socialReferrals);
+    assert.equal(compact.socialReferrals.items[0].network, 'LinkedIn');
+    assert.equal(compact.socialReferrals.items[0].trackedInWindow, 0);
+    assert.equal(compact.socialReferrals.items[1].trackedInWindow, 1);
     assert.deepEqual(compact.discussions.sources, [
       { name: 'Bluesky', tracked: 1 },
       { name: 'Mastodon', tracked: 20 },
@@ -125,6 +129,7 @@ test('project briefings preserve a release behind many discussions without expos
     assert.equal(report.annotations.length, 23);
     const markdown = markdownBrief(projectBrief(report));
     assert.match(markdown, /Tracked 22/);
+    assert.match(markdown, /LinkedIn .*GitHub top-ten views 7 .*No tracked posts in report/);
     assert.match(markdown, /v0\.3\.0 release/);
     assert.doesNotMatch(
       JSON.stringify({ compact, full, markdown }),

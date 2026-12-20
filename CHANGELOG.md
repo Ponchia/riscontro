@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Spot social referrals even without a tracked post. Project briefings
+  show dated GitHub, Cloudflare and Matomo readings separately. The
+  evidence demo includes a LinkedIn example.
+
 - Prepare public LinkedIn posts in the private discussion inbox. Download
   cleaned links and optional counts, then preview the import with the CLI.
 

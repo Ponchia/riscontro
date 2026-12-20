@@ -1737,6 +1737,19 @@ code {
   font-weight: 400;
   text-overflow: ellipsis;
 }
+.social-referrals {
+  margin-block: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.social-reading {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem 0;
+  border-top: 1px solid var(--line);
+}
+.social-reading strong {
+  color: var(--accent);
+}
 .linkedin-draft summary {
   color: var(--accent);
   font-weight: 600;

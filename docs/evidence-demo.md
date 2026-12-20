@@ -46,6 +46,12 @@ Select the **Sense6** project and a 28-day period. You will see:
   Umami and Plausible pageviews together or sums daily visitors/sessions
   into monthly unique people.
 
+Open **Bronto UI** and **Read project briefing** with a 28-day period.
+Under **Social referrals**, GitHub lists seven views from LinkedIn and
+four from Bluesky in one synthetic 14-day snapshot. Only Bluesky has
+a tracked post. Use LinkedIn as a prompt to look for a public mention
+or check a campaign. The referrer cannot identify the original post.
+
 Other projects preserve the existing lessons about GitHub repository
 traffic, npm package distribution, path-scoped shared sites and
 Search Console impressions/clicks. Those are signals about different

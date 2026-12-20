@@ -63,6 +63,33 @@ ranked, delayed, denied or incomplete. Bluesky post links currently require
 a PLC author DID and a lowercase alphanumeric post key. No result is proof
 of zero mentions. Keep using the source directly when search access is limited.
 
+## Find social referrals
+
+Open **Read project briefing** or use the Markdown and MCP project
+briefs. **Social referrals** lists up to six host readings, starting with
+networks that have no tracked posts in the report period. A network can
+appear even without a post importer. Check your own campaigns and public
+mentions before drawing conclusions. A referring host cannot identify
+a post, author, person or conversion.
+
+Riscontro reads the existing project breakdowns. No new searches run.
+It recognizes selected exact hostnames for LinkedIn, Bluesky, Hacker
+News, DEV, Stack Overflow, mastodon.social, Reddit and X. It skips
+unrecognized referrers and ambiguous duplicate rows.
+
+- GitHub uses the latest returned top-ten list per repository. Choose at
+  least 14 days so a whole rolling snapshot can fit inside the report.
+- Cloudflare uses the latest returned day per host for observed
+  pageviews. Sampled rows are excluded.
+- Matomo shows the latest returned day of referrer visits in site time.
+  The provider can limit this list.
+
+Only positive supported readings appear. Counts from different hosts,
+resources and dates stay separate. A missing row can reflect limited
+coverage, the report detail cap or a stripped referrer. Post counts use
+UTC publication days across the selected project window. Multiple rows
+for one network share that count.
+
 ## Track LinkedIn posts
 
 Use the source checkout. Start with a post you can verify is public.

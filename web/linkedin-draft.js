@@ -59,6 +59,10 @@ export function linkedinDraft(el, download, catalog, selected) {
     ),
   ]);
   const rows = new Map();
+  const demoPath =
+    catalog.name === 'Riscontro / evidence-first portfolio · SYNTHETIC'
+      ? '.pulse/demo-evidence.db'
+      : '.pulse/demo.db';
   function render() {
     project.disabled = rows.size > 0;
     resource.disabled = rows.size > 0 || !bindings().length;
@@ -70,7 +74,7 @@ export function linkedinDraft(el, download, catalog, selected) {
         ' --resource ' +
         resource.value +
         ' --source linkedin --input .pulse/linkedin.json' +
-        (catalog.demo ? ' --db .pulse/demo.db' : '')
+        (catalog.demo ? ' --db ' + demoPath : '')
       : '';
     list.replaceChildren();
     for (const row of rows.values()) {
