@@ -13,6 +13,7 @@ liveness check with no project information.
 | `GET /api/v1/projects/:id/report?from=YYYY-MM-DD&to=YYYY-MM-DD` | Project report, quality, series, source details, annotations  |
 | `GET /api/v1/portfolio?from=...&to=...`                         | Separate project reports; no cross-source adoption sum        |
 | `GET /api/v1/portfolio?view=cards&days=30`                      | Dashboard overview with project metrics and discussion counts |
+| `GET /api/v1/discussions?days=30&filter=unanswered`             | Private cross-project discussion inbox                        |
 | `GET /api/v1/health`                                            | Credential presence, failures and stale groups                |
 | `GET /api/v1/runs?resource=id&limit=100`                        | Bounded collection run history                                |
 | `GET /api/v1/metrics`                                           | Metric definitions and aggregation caveats                    |
@@ -156,6 +157,7 @@ provider-native calendars remain attached to each metric.
 | Project report                                        | `format=json`, `markdown` or `csv`           |
 | Portfolio/project brief                               | `format=json` or `markdown`                  |
 | Portfolio                                             | `view=cards` or omit for complete reports    |
+| Discussion inbox                                      | `project`, `source`, `filter`, `page`        |
 | Owner review                                          | `format=json` or `markdown`                  |
 | Investigation                                         | `limit=1..100`, `format=json`                |
 | Collection plan                                       | `resource`, `group`; dates                   |
@@ -185,6 +187,23 @@ portfolio requests keep the full response by default.
 displayed. A correction since the overview loaded can appear in the export.
 Refresh the screen to see it there too. Changing views while an export is
 loading discards the pending download.
+
+## Discussion inbox
+
+`GET /api/v1/discussions` reads stored project matches for the requested
+dates without contacting providers. Use a configured `project` ID or omit
+it for all projects. The optional `source` is one of `bluesky`, `devto`,
+`hacker-news`, `linkedin`, `mastodon` or `stack-overflow`.
+Use `filter=unanswered`, `promotions` or `exclude-promotions` to narrow
+the list. Omit it for all matching posts.
+
+`totals` covers the chosen dates, project and source before the status
+filter. `matching` counts the rows after the filter. `items` contains up
+to 20 private entries, most recent publication day first, then ascending
+ID. Use `page=1` through `page=5000`. Each page is a fresh read. New
+or removed matches can shift subsequent pages. A post linked to two
+projects counts once per project. The project selector lists the
+installation's project IDs and labels. Keep results and exports private.
 
 ## Review records and MCP
 

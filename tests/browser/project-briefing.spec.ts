@@ -299,3 +299,51 @@ test('an owner can isolate unanswered questions and restore the discussion list 
   await expect(panel).toContainText('Reactions 19');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('discussion inbox filters across projects and opens the exact post without provider requests', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const requests: string[] = [];
+  page.on('request', (req) => requests.push(req.url()));
+  await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Matching posts' });
+  await expect(panel.getByRole('article')).toHaveCount(3);
+  expect(requests.some((r) => r.includes('/report?') || r.includes('/portfolio?'))).toBe(false);
+  await page.getByRole('button', { name: /Unanswered 1/ }).click();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  await expect(panel).toContainText('Stack Overflow');
+  await page.getByRole('button', { name: /All posts 3/ }).click();
+  const controls = page.getByRole('form', { name: 'Discussion filters' });
+  await controls.getByLabel('Source').selectOption('devto');
+  await controls.getByRole('button', { name: 'Filter posts' }).click();
+  await expect(panel.getByRole('article')).toHaveCount(1);
+  await expect(panel).toContainText('DEV · #exampleannotations');
+  const current = page.url();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export this page', exact: false }).click();
+  const exported = JSON.parse(await readFile(await (await pending).path(), 'utf8'));
+  expect(exported.items.length).toBe(1);
+  expect(exported.selection.source).toBe('devto');
+  await panel.getByRole('button', { name: 'Review in project' }).press('Enter');
+  const trigger = page.locator('.inbox-selected').getByRole('button', { name: 'Compare activity' });
+  await expect(trigger).toBeFocused();
+  await trigger.press('Enter');
+  await expect(
+    page
+      .getByRole('region', { name: 'Public discussions' })
+      .getByRole('heading', { name: /Activity around .* · DEV/ }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(current);
+  await expect(controls.getByLabel('Source')).toHaveValue('devto');
+  await page
+    .getByRole('button', { name: /Promotions 0/i })
+    .first()
+    .click();
+  await expect(panel).toContainText('No tracked matches');
+  await controls.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(panel.getByRole('article')).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(requests.every((r) => r.startsWith('http://127.0.0.1:4177/'))).toBe(true);
+});

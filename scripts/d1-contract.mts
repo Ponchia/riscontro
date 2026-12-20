@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { Store } from '../src/storage/store.js';
 import { D1Driver } from '../src/storage/driver.js';
+import { discussionInbox, inboxSelection } from '../src/storage/discussion-inbox.js';
 import { fixture, publish, sample, window, now } from '../tests/helpers.js';
 import { projectReport, portfolio } from '../src/report.js';
 import { doctor } from '../src/sync.js';
@@ -208,6 +209,23 @@ try {
   const portable = await store.export();
   assert.deepEqual(portable.retryGuidance, scheduled.retryGuidance);
   assert.ok(portable.runs.some((r) => r.id === guided));
+  await store.addAnnotation({
+    id: 'mention:project:' + '1'.repeat(64),
+    resourceId: 'source',
+    date: window.from,
+    kind: 'note',
+    title: 'Stack Overflow · #example · No answers · Saved file',
+    url: 'https://stackoverflow.com/questions/7',
+  });
+  const inbox = await discussionInbox(
+    config,
+    store.driver,
+    window,
+    inboxSelection(new URLSearchParams('filter=unanswered')),
+    now,
+  );
+  assert.equal(inbox.totals.unanswered, 1);
+  assert.equal(inbox.items[0]?.projectId, 'project');
   console.log(
     'REAL D1 CONTRACT PASSED: schema, JSON1, fenced publication, correction, replacement, reporting, normalized URL inspection history, frozen review recovery, transactional snapshot, independent recovery, exact paged due-time heads and provider wait.',
   );

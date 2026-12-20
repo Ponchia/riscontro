@@ -13,6 +13,7 @@ import { projectReport, portfolio, portfolioCards } from '../report.js';
 import { compareRelease, readReleaseReports, releaseWindows } from '../release-review.js';
 import { compareWebsiteSources } from '../source-comparison.js';
 import { Store } from '../storage/store.js';
+import { discussionInbox, inboxSelection } from '../storage/discussion-inbox.js';
 import { doctor } from '../sync.js';
 import { addDays, dateInZone, reportRange, type DateRange } from '../time.js';
 import { planCollection } from '../plan.js';
@@ -96,6 +97,10 @@ function validateQuery(url: URL, now: Date) {
     allowed = [];
   else if (tail === 'plan') {
     allowed = [...dateKeys, 'resource', 'group'];
+    dated = true;
+  } else if (tail === 'discussions') {
+    allowed = [...dateKeys, 'project', 'source', 'filter', 'page'];
+    inboxSelection(url.searchParams);
     dated = true;
   } else if (tail === 'portfolio') {
     allowed = [...dateKeys, 'view'];
@@ -466,6 +471,18 @@ async function route(request: Request, ctx: ApiContext | LazyApiContext): Promis
         }),
       );
     }
+    if (url.pathname === root + '/discussions')
+      return secure(
+        json(
+          await discussionInbox(
+            data.config,
+            data.store.driver,
+            windowFor(url, now),
+            inboxSelection(url.searchParams),
+            now,
+          ),
+        ),
+      );
     if (url.pathname === root + '/portfolio') {
       const read = url.searchParams.get('view') === 'cards' ? portfolioCards : portfolio;
       return secure(json(await read(data.config, data.store, windowFor(url, now), now)));

@@ -290,6 +290,86 @@ test('portfolio cards keep overview counts without sending annotation details an
   }
 });
 
+test('discussion inbox is authenticated, strictly selected, bounded and isolated by effective project bindings', async () => {
+  const c = await setup();
+  const root = '/api/v1/discussions?days=2';
+  const get = async (query = '') => handle(request(root + query), c);
+  try {
+    assert.equal((await handle(request(root, false), c)).status, 401);
+    for (const bad of [
+      '&page=0',
+      '&page=5001',
+      '&source=bogus',
+      '&filter=spam',
+      '&source=devto&source=linkedin',
+      '&other=all',
+      '&project=Bad',
+    ])
+      assert.equal((await get(bad)).status, 400);
+    assert.equal((await get('&project=unknown')).status, 404);
+    const empty = await get();
+    assert.equal(empty.headers.get('cache-control'), 'no-store');
+    assert.deepEqual((await empty.json()).items, []);
+    const base = c.config.projects[0]!;
+    c.config.projects = [
+      {
+        ...base,
+        id: 'a',
+        resources: [{ resource: 'source', allowShared: true, effectiveFrom: '2026-10-13' }],
+      },
+      {
+        ...base,
+        id: 'ab',
+        resources: [{ resource: 'source', allowShared: true, effectiveTo: '2026-10-12' }],
+      },
+    ];
+    const add = (id: string, date: string, title: string, url?: string) =>
+      c.store.addAnnotation({ id, resourceId: 'source', kind: 'note', date, title, url });
+    for (let i = 0; i < 22; i++)
+      await add(
+        'mention:a:' + String(i).padStart(64, '0'),
+        '2026-10-13',
+        i === 0 ? 'LinkedIn · Page post · Saved file' : 'Bluesky · #example · Saved file',
+      );
+    const question = 'Stack Overflow · #c++ · No answers · Saved file';
+    await add('mention:ab:001', '2026-10-12', question, 'https://stackoverflow.com/questions/7');
+    await add(
+      'mention:ab:002',
+      '2026-10-12',
+      question,
+      'https://stackoverflow.com/questions/7?unexpected',
+    );
+    await add('mention:ab:003', '2026-10-12', 'LinkedIn · Promotion · Saved file');
+    await add('mention:ab:004', '2026-10-12', 'LinkedIn · Organization mention · Saved file');
+    await add('mention:ab:005', '2026-10-13', 'outside mapping');
+    await add('mention:a:006', '2026-10-12', 'outside mapping');
+    await add('mention:abc:007', '2026-10-12', 'outside mapping');
+    await add('note', '2026-10-13', 'outside mapping');
+    const read = async (query = '') => {
+      const res = await get(query);
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    const first = await read(),
+      second = await read('&page=2');
+    assert.deepEqual(first.totals, { tracked: 26, projects: 2, unanswered: 1, promotions: 2 });
+    assert.equal(first.items.length, 20);
+    assert.equal(second.items.length, 6);
+    assert.equal(new Set([...first.items, ...second.items].map((p) => p.id)).size, 26);
+    assert.doesNotMatch(JSON.stringify([first, second]), /outside mapping/);
+    assert.deepEqual((await read('&page=3')).items, []);
+    assert.equal(
+      (await read('&source=linkedin&filter=exclude-promotions')).items[0].title,
+      'LinkedIn · Organization mention · Saved file',
+    );
+    assert.equal((await read('&project=a&filter=promotions')).matching, 1);
+    assert.equal((await read('&project=ab&filter=unanswered')).items[0].projectId, 'ab');
+    assert.equal((await read('&project=a&filter=unanswered')).matching, 0);
+  } finally {
+    c.store.driver.close?.();
+  }
+});
+
 test('portfolio owner review is authenticated, source-bound and exportable as private Markdown', async () => {
   const c = await setup();
   try {
