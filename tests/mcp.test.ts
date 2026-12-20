@@ -12,6 +12,7 @@ import { seedDemo } from '../src/demo.js';
 import { SqliteDriver } from '../src/storage/sqlite.js';
 import { addDays, dateInZone } from '../src/time.js';
 import { projectReport } from '../src/report.js';
+import { projectBrief, markdownBrief } from '../src/brief.js';
 import { recordReview } from '../src/journal.js';
 import { Store } from '../src/storage/store.js';
 import { database, fixture, now, publish, sample, window } from './helpers.js';
@@ -82,6 +83,60 @@ test('MCP discovery is lazy, bounded and exposes only read tools', async () => {
     assert.equal(loads, 0, 'schema validation precedes context loading');
   } finally {
     await connection.close();
+  }
+});
+
+test('project briefings preserve a release behind many discussions without exposing individual matches', async () => {
+  const store = new Store(new SqliteDriver(':memory:'));
+  await store.migrate();
+  const config = await seedDemo(store, now, 'evidence');
+  const connection = await connected({ config, store, now });
+  try {
+    const day = dateInZone(now);
+    for (let i = 1; i <= 21; i++)
+      await store.addAnnotation({
+        id: 'mention:bronto-ui:' + String(i).padStart(64, '0'),
+        resourceId: 'ui-repo',
+        kind: 'note',
+        date: addDays(day, -1),
+        title:
+          (i === 1 ? 'unknown-private-label' : 'Mastodon') +
+          ' · #private-tag · Replies 8 · Saved file',
+        url: 'https://mastodon.social/@private/' + i,
+      });
+    const query = async (projectId: string, view: string) =>
+      payload(
+        await connection.client.callTool({
+          name: 'get_project_brief',
+          arguments: { projectId, view, days: 28 },
+        }),
+      );
+    const compact = await query('bronto-ui', 'compact');
+    const full = await query('bronto-ui', 'full');
+    assert.deepEqual(compact.discussions, full.brief.discussions);
+    assert.deepEqual(compact.discussions.sources, [
+      { name: 'Bluesky', tracked: 1 },
+      { name: 'Mastodon', tracked: 20 },
+      { name: 'Other', tracked: 1 },
+    ]);
+    assert.match(compact.discussions.nextCheck, /release separately/);
+    assert.equal(full.brief.annotations[0].kind, 'release');
+    const report = await projectReport(config, store, 'bronto-ui', compact.window, now);
+    assert.equal(report.annotations.length, 23);
+    const markdown = markdownBrief(projectBrief(report));
+    assert.match(markdown, /Tracked 22/);
+    assert.match(markdown, /v0\.3\.0 release/);
+    assert.doesNotMatch(
+      JSON.stringify({ compact, full, markdown }),
+      /unknown-private-label|mastodon\.social|#private-tag|mention:bronto-ui|Replies 8|brontoui/i,
+    );
+    const support = await query('bronto-annotations', 'compact');
+    assert.equal(support.discussions.unanswered, 1);
+    assert.match(support.discussions.nextCheck, /unanswered questions/);
+    assert.equal((await query('sense6', 'compact')).discussions, undefined);
+  } finally {
+    await connection.close();
+    store.driver.close?.();
   }
 });
 

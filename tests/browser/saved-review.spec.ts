@@ -12,6 +12,9 @@ test.beforeEach(async ({ page }) => {
   await page.getByLabel('Access token').fill(token);
   await page.getByRole('button', { name: 'Open workspace' }).click();
   await expect(page.getByRole('heading', { name: 'Signals, with context.' })).toBeVisible();
+  // The heading is static HTML. Finish the login redirect's portfolio read
+  // before recording every request made by a saved-review navigation.
+  await expect(page.locator('.project-card').first()).toBeVisible();
 });
 
 async function records(page: Page) {

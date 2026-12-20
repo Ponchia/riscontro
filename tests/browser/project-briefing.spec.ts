@@ -166,6 +166,31 @@ test('a failed project briefing stays scoped and can retry without substituting 
   await expect(page.getByRole('alert')).toBeHidden();
 });
 
+test('a project briefing routes to unanswered questions without including the post details', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/?view=brief&project=bronto-annotations');
+  const panel = page.locator('.brief-panel');
+  await expect(panel).toContainText('DEV 1 · Stack Overflow 1');
+  await expect(panel).toContainText('check for recent replies');
+  await expect(panel).not.toContainText('#exampleannotations');
+  const start = await page.locator('#from').inputValue();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const pending = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download Markdown briefing' }).click();
+  const text = await readFile(await (await pending).path(), 'utf8');
+  expect(text).toContain('Questions with no answers at last check · 1');
+  expect(text).not.toContain('exampleannotations');
+  await panel
+    .getByRole('button', { name: 'Open discussions for Bronto Annotations' })
+    .press('Enter');
+  const discussions = page.getByRole('region', { name: 'Public discussions' });
+  await expect(discussions).toBeFocused();
+  await expect(discussions).toContainText('#exampleannotations');
+  await expect(page.locator('#from')).toHaveValue(start);
+});
+
 test('discussion comparison shows overlapping releases, withheld evidence and safe original links', async ({
   page,
 }) => {

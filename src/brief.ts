@@ -22,6 +22,7 @@ export interface Brief {
   findings: Finding[];
   omittedFindings: number;
   annotations: ProjectReport['annotations'];
+  discussions?: ReturnType<typeof discussionBrief>;
   warnings: string[];
   limitation: string;
   evidence: ProjectReport['evidence'];
@@ -31,6 +32,36 @@ export interface Brief {
   /** Present only when the caller supplies the project's declared resource map. */
   resources?: ProjectGraph;
 }
+const networks = ['Bluesky', 'Mastodon', 'Hacker News', 'DEV', 'Stack Overflow'];
+/** Only return known names and aggregate counts. Never promote free text from
+ * a saved annotation to a source label or a suggested action. */
+export function discussionBrief(report: ProjectReport) {
+  if (!report.discussions) return;
+  const counts = new Map<string, number>();
+  const prefix = 'mention:' + report.project.id + ':';
+  for (const entry of report.annotations) {
+    if (entry.kind !== 'note' || !entry.id.startsWith(prefix)) continue;
+    const network = entry.title.split(' · ', 1)[0]!;
+    const name = networks.includes(network) ? network : 'Other';
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const sources = [...networks, 'Other']
+    .filter((name) => counts.has(name))
+    .map((name) => ({ name, tracked: counts.get(name)! }));
+  const nextCheck = report.discussions.unanswered
+    ? 'Open the unanswered questions and check for recent replies before offering help.'
+    : report.discussions.releaseInPeriod
+      ? 'Compare activity around the post and the release separately. Check whether their dates overlap.'
+      : 'Check replies for recurring requests or gaps in the documentation.';
+  return {
+    ...report.discussions,
+    sources,
+    nextCheck,
+    limitation:
+      'Partial coverage. Counts reflect tracked posts in this period. Activity does not establish cause.',
+  };
+}
+
 const display = (n: number) => (Number.isInteger(n) ? String(n) : Number(n.toFixed(4)).toString());
 /** Deterministic evidence summaries. No LLM, identity attribution or causal claims. */
 export function projectBrief(report: ProjectReport, maximum = 20, graph?: ProjectGraph): Brief {
@@ -124,7 +155,8 @@ export function projectBrief(report: ProjectReport, maximum = 20, graph?: Projec
     demo: report.demo,
     findings: findings.slice(0, maximum),
     omittedFindings: Math.max(0, findings.length - maximum),
-    annotations: report.annotations,
+    annotations: report.annotations.filter((a) => !a.id.startsWith('mention:')),
+    ...(report.discussions ? { discussions: discussionBrief(report) } : {}),
     warnings: report.warnings,
     evidence: report.evidence,
     ...(report.websites?.length ? { websites: report.websites } : {}),
@@ -197,17 +229,30 @@ export function markdownBrief(brief: Brief): string {
           ),
         ]
       : []),
+    ...(brief.discussions
+      ? [
+          '',
+          '## Public discussions',
+          'Tracked ' + brief.discussions.tracked + ' · Latest ' + brief.discussions.latest + ' UTC',
+          '',
+          brief.discussions.sources.map((s) => s.name + ' ' + s.tracked).join(' · '),
+          ...(brief.discussions.unanswered
+            ? ['', 'Questions with no answers at last check · ' + brief.discussions.unanswered]
+            : []),
+          ...(brief.discussions.releaseInPeriod
+            ? ['', 'A release also falls in this period.']
+            : []),
+          '',
+          brief.discussions.nextCheck,
+          '',
+          brief.discussions.limitation,
+        ]
+      : []),
     ...(brief.annotations.length
       ? [
           '',
           '## Recorded context',
           ...brief.annotations.slice(0, 20).map((a) => `- ${a.date}: ${prose(a.title)}`),
-          ...(brief.annotations.some((a) => a.id.startsWith('mention:'))
-            ? [
-                '',
-                'Discussion coverage is partial. Compare activity around a post in the project dashboard and check for nearby releases.',
-              ]
-            : []),
         ]
       : []),
     ...(brief.warnings.length

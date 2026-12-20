@@ -1619,6 +1619,16 @@ function renderBrief(data) {
     const button = el('button', { class: 'text-button', text: brief.project.label });
     button.addEventListener('click', () => selectProject(brief.project.id));
     panel.append(el('h2', {}, [button]));
+    if (brief.discussions) {
+      panel.append(
+        discussionShortcut(brief.project, brief.discussions),
+        el('p', {
+          class: 'small muted',
+          text: brief.discussions.sources.map((s) => s.name + ' ' + s.tracked).join(' · '),
+        }),
+        el('p', { class: 'small', text: brief.discussions.nextCheck }),
+      );
+    }
     const investigation = investigationPanel(
       brief.investigation,
       { projectId: brief.project.id, window: brief.window },
