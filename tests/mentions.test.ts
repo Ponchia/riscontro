@@ -4,7 +4,8 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { stackRead } from '../src/stack-quota.js';
-import { mentions } from '../src/mentions.js';
+import { mentions, formatMentions } from '../src/mentions.js';
+import { discussionChange } from '../src/discussion-changes.js';
 import { watchMentions } from '../src/mentions-watch.js';
 import { readOwnerReview, markdownReview } from '../src/review.js';
 import { discussionSearch, discussionPosts } from '../src/collectors/discussions.js';
@@ -205,6 +206,12 @@ test('preview, replay, refresh, attribution, restore and selective removal prese
   assert.equal(updated.requests, 1);
   assert.equal(updated.posts[0]?.action, 'refresh');
   assert.match(updated.posts[0]!.title, /Replies 0 · Likes 24/);
+  assert.deepEqual(updated.posts[0]?.change, {
+    baseline: 'Saved file',
+    counters: [{ name: 'Likes', from: 10, to: 24, delta: 14 }],
+  });
+  assert.match(formatMentions(updated), /Likes 10 → 24 \(\+14\)/);
+  assert.equal((await mentions(path, 'a', {}, now)).posts[0]?.change, undefined);
   assert.equal((await mentions(path, 'a', apply, now)).posts[0]?.action, 'unchanged');
   const archive = await store.export();
   assert.equal(archive.annotations.length, 1);
@@ -315,6 +322,35 @@ test('watchlist plans unique requests before dispatch, shares one response and k
   assert.doesNotMatch(JSON.stringify(result), /did:|example|https:|mention:|private-/);
   const again = await run(policy);
   assert.ok(again.outcomes.every((row) => 'published' in row && row.published === 0));
+  const changed = async (url: RequestInfo | URL) =>
+    Response.json(
+      String(url).includes('bsky.app')
+        ? { posts: [{ ...post, replyCount: 3, likeCount: 8 }] }
+        : { hits: [{ ...story, num_comments: 9, points: 19 }] },
+    );
+  for (const [applying, expected] of [
+    [false, [2, 1]],
+    [true, [2, 1]],
+    [true, [0, 0]],
+  ] as const) {
+    const revision = await watchMentions(
+      path,
+      policy,
+      { fetch: true, apply: applying },
+      now,
+      config,
+      changed,
+    );
+    assert.equal(revision.requests, 2);
+    assert.deepEqual(
+      revision.outcomes.map((row) => 'activity' in row && row.activity),
+      expected.map((count) => ({ changed: count, moreResponses: count, firstAnswers: 0 })),
+    );
+    assert.doesNotMatch(
+      JSON.stringify(revision),
+      /did:|example|https:|mention:|private-|Likes|Replies/,
+    );
+  }
   const review = await readOwnerReview(config, store, window, now);
   assert.deepEqual(review.projects[0]?.discussions, {
     tracked: 2,
@@ -478,6 +514,12 @@ test('developer discussions use explicit tags, supported links and trustworthy z
   const result = await watchMentions(path, list, live, now, config, fetcher);
   assert.equal(result.requests, 2);
   assert.equal(result.outcomes[0]?.status, 'applied');
+  const applied = result.outcomes[0]!;
+  assert.deepEqual('activity' in applied && applied.activity, {
+    changed: 1,
+    moreResponses: 1,
+    firstAnswers: 1,
+  });
   report = await projectReport(config, store, 'a', window, now);
   assert.equal(report.discussions?.unanswered, undefined);
   assert.ok(report.annotations.some((a) => a.title.includes('Answers 2')));
@@ -486,6 +528,33 @@ test('developer discussions use explicit tags, supported links and trustworthy z
   const denied = await watchMentions(path, list, live, now, config, fetcher);
   assert.equal(denied.requests, 1);
   assert.equal(denied.outcomes[0]?.status, 'failed');
+});
+
+test('only compare shared counters and distinguish a restricted question from a reply', () => {
+  const before = ' · Checked 2026-10-12',
+    after = ' · Checked 2026-10-13';
+  const label = 'DEV · #example · ';
+  const earlier = label + 'Comments 3 · Reactions 42' + before;
+  assert.equal(discussionChange(earlier, label + 'Comments 3' + after), undefined);
+  assert.equal(discussionChange(earlier, label + 'Comments 3 · Reactions 42' + after), undefined);
+  assert.deepEqual(discussionChange(earlier, label + 'Comments 1' + after)?.counters, [
+    { name: 'Comments', from: 3, to: 1, delta: -2 },
+  ]);
+  assert.equal(discussionChange(label + 'Comments 4' + after, earlier), undefined);
+  assert.equal(discussionChange(earlier, label + 'Comments 4 · Comments 7' + after), undefined);
+  assert.equal(
+    discussionChange(earlier, 'Hacker News · project link · Comments 4' + after),
+    undefined,
+  );
+  const question = 'Stack Overflow · #example · ';
+  assert.deepEqual(
+    discussionChange(question + 'No answers' + before, question + 'Closed or restricted' + after),
+    {
+      baseline: 'Checked 2026-10-12',
+      counters: [],
+      status: { from: 'unanswered', to: 'restricted' },
+    },
+  );
 });
 
 test('Stack Overflow duplicate, concurrent and provider waits survive reopening without holding a project database lock', async (t) => {

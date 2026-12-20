@@ -5,6 +5,7 @@ import { discussionSources } from './collectors/discussions.js';
 import type { Fetcher } from './http.js';
 import type { Annotation } from './model.js';
 import { quotaDirectory } from './stack-quota.js';
+import { summarizeChanges } from './discussion-changes.js';
 import {
   discussionConfig,
   discussionEntries,
@@ -34,6 +35,7 @@ type Outcome = {
   matches?: number;
   adds?: number;
   refreshes?: number;
+  activity?: ReturnType<typeof summarizeChanges>;
   unchanged?: number;
   published?: number;
 };
@@ -167,6 +169,7 @@ export async function watchMentions(
         matches: unique.size,
         adds,
         refreshes,
+        activity: summarizeChanges(result.posts),
         unchanged: unique.size - adds - refreshes,
         published: options.apply ? adds + refreshes : 0,
       });
