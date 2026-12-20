@@ -367,13 +367,15 @@ details[open] summary {
   padding-inline: 0;
   text-align: left;
 }
-#discoveryStats:not(:empty) {
+#discoveryStats:not(:empty),
+.pageFigures {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 8px;
   margin: 12px 0;
 }
-#discoveryStats div {
+#discoveryStats div,
+.pageFigures div {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -382,16 +384,19 @@ details[open] summary {
   border-radius: 10px;
   background: #eef4ee;
 }
-#discoveryStats span {
+#discoveryStats span,
+.pageFigures span {
   font-size: 14px;
 }
-#discoveryStats strong {
+#discoveryStats strong,
+.pageFigures strong {
   font:
     500 24px Georgia,
     serif;
   color: var(--green);
 }
-#discoveryStats small {
+#discoveryStats small,
+.pageFigures small {
   grid-column: 1/-1;
   color: #51645b;
 }
@@ -409,6 +414,7 @@ details[open] summary {
   margin: 6px 0 12px;
 }
 #steps code,
+#landingRows code,
 #actionHistory code {
   display: inline-block;
   background: #fcf1d8;
@@ -422,6 +428,13 @@ details[open] summary {
 }
 #growthNote {
   margin-top: 8px;
+}
+#sourceRows p {
+  margin: 6px 0;
+  max-width: 70ch;
+}
+#sourceRows .tracked:last-child {
+  padding-bottom: 0;
 }
 #discoveryFields {
   padding: 10px 0;

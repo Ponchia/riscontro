@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Let invited website owners turn on daily Search Console imports for
+  their exact site. Fill gaps in the last 12 complete weeks while
+  preserving saved counts. Compare traffic to up to three dedicated
+  pages using the existing Cloudflare connection.
+
 - Suggest website improvements from page views, search visibility, local
   listing clicks and business outcomes. Record one change at a time,
   review the first full week afterward and keep up to 12 completed results.

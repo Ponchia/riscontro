@@ -123,6 +123,9 @@
               </button>
             </div>
             <div id="discoveryStats"></div>
+            <a id="manageDiscovery" href="#connectionsTitle" hidden
+              >Manage automatic search counts</a
+            >
             <div id="steps"></div>
             <p class="hint" id="growthNote"></p>
             <details id="savedChanges" hidden>
@@ -133,6 +136,43 @@
               </p>
               <div id="actionHistory"></div>
             </details>
+          </section>
+          <section class="card" id="landingPanel" aria-labelledby="landingTitle" hidden>
+            <h2 id="landingTitle" tabindex="-1">Where you share your pages</h2>
+            <p>
+              Use a different page for each channel. Compare pageviews over the last two weeks,
+              including visits from other places.
+            </p>
+            <div id="landingRows"></div>
+            <details id="addLanding">
+              <summary>Track a dedicated page</summary>
+              <form id="landing">
+                <p class="hint">
+                  Choose a public page already on your site, such as /local for your business
+                  listing. Use its exact path, including any final slash. Leave out personal
+                  details.
+                </p>
+                <label
+                  >Where you shared it
+                  <select name="channel">
+                    <option>Business listing</option>
+                    <option>LinkedIn</option>
+                    <option>Newsletter</option>
+                    <option>QR code</option>
+                    <option>Instagram</option>
+                    <option>Community</option>
+                  </select>
+                </label>
+                <label
+                  >Page path<input name="path" maxlength="160" placeholder="/local" required
+                /></label>
+                <button>Track page</button>
+              </form>
+            </details>
+            <p class="hint">
+              Track up to three pages. Riscontro reads existing Cloudflare data. It doesn’t create
+              pages or count listing clicks. A pageview can come from anyone who opens the page.
+            </p>
           </section>
           <section class="card trend">
             <div>
@@ -290,6 +330,17 @@
             </section>
           </div>
         </div>
+        <section id="connections" class="card" hidden aria-labelledby="connectionsTitle">
+          <div class="growthHeading">
+            <h2 id="connectionsTitle" tabindex="-1">Search connection</h2>
+            <button type="button" class="link" id="checkDiscovery">Refresh status</button>
+          </div>
+          <p>
+            Fill gaps from the last 12 complete weeks. Check daily for new totals. Your saved
+            numbers stay in place, even if you disconnect.
+          </p>
+          <div id="sourceRows"></div>
+        </section>
         <div id="collection" class="card">
           <h2>Automatic collection</h2>
           <p id="progress"></p>

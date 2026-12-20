@@ -15,7 +15,9 @@ Bring in up to 52 weeks of CSV history, set a target and see how results
 changed over the last four weeks. [Growth actions](docs/hosted.md#choose-one-change-to-try)
 highlight pages losing traffic, drops in search visibility and fewer
 clicks from a local listing. Try one change and compare the next full
-week. Invited owners can start in a browser with the current source build.
+week. Invited owners can [connect Search Console](docs/hosted.md#connect-search-console)
+and [track pages shared on LinkedIn or in a business listing](docs/hosted.md#follow-pages-you-share)
+in a browser with the current source build.
 
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding

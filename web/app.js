@@ -2370,6 +2370,8 @@ function selectProject(id, view = 'portfolio', focusPost) {
 document
   .querySelectorAll('[data-view]')
   .forEach((b) => b.addEventListener('click', () => selectView(b.dataset.view)));
+// Do not accept early keyboard activation while the module graph is still loading.
+$('workspace-nav').inert = false;
 document.querySelectorAll('[data-days]').forEach((b) =>
   b.addEventListener('click', () => {
     period(Number(b.dataset.days));

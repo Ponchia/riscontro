@@ -79,17 +79,17 @@ function advice(goal: string, current: Checkin, prior: Checkin, topPage?: string
 
 export async function summary(dir: string, owner: Owner, grant: Grant | undefined, now: Date) {
   const window = lastWeek(now);
-  const { weeks, target, active, results } =
+  const { weeks, target, active, results, landingPages } =
     owner.kind === 'website'
       ? await history(dir, window.from)
-      : { weeks: [], target: null, active: undefined, results: undefined };
+      : { weeks: [], target: null, active: undefined, results: undefined, landingPages: [] };
   const current = weeks[0],
     prior = weeks[1];
   let pages: ReturnType<typeof leaders> = [],
     referrers: typeof pages = [];
   let alerts: ReturnType<typeof growthAlerts> = [];
   let lines: string[] = [];
-  let decline, trackedPage;
+  let decline, trackedPage, landings;
   if (owner.source !== 'manual') {
     const { config, store } = await openInstallation(dir);
     try {
@@ -108,6 +108,15 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
             : null;
         }
         pages = leaders(report, 'path');
+        if (landingPages.length) {
+          const totals = await store.landingPages(
+            'site',
+            owner.host!,
+            { from: previous(window).from, to: window.to },
+            landingPages.map((l) => l.path),
+          );
+          landings = totals.map((entry, i) => ({ ...entry, channel: landingPages[i]!.channel }));
+        }
         referrers = leaders(report, 'referrer');
         decline = await store.websitePages('site', owner.host!, {
           from: previous(window).from,
@@ -187,6 +196,7 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
     check,
     results,
     pages,
+    landings,
     referrers,
     alerts,
     suggestion,
