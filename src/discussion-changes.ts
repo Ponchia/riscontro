@@ -5,6 +5,7 @@ const fields = new Map([
   ['Mastodon', ['Replies', 'Favourites', 'Boosts']],
   ['Hacker News', ['Comments', 'Points']],
   ['DEV', ['Comments', 'Reactions']],
+  ['LinkedIn', ['Comments', 'Reactions']],
   ['Stack Overflow', ['Answers', 'Views']],
 ]);
 
@@ -13,7 +14,13 @@ function snapshot(title: string) {
   if (!network) return;
   const allowed = fields.get(network);
   const stamp = parts.pop();
-  if (!allowed || !target || !stamp || !/^(?:Checked \d{4}-\d\d-\d\d|Saved file)$/.test(stamp))
+  if (!allowed || !target || !stamp) return;
+  const manual = network === 'LinkedIn';
+  if (manual && !['Promotion', 'Reviewed mention'].includes(target)) return;
+  if (
+    stamp !== 'Saved file' &&
+    !(manual ? /^Reviewed \d{4}-\d\d-\d\d$/ : /^Checked \d{4}-\d\d-\d\d$/).test(stamp)
+  )
     return;
   const counts = new Map<string, number>();
   let question: 'unanswered' | 'has answers' | 'restricted' | undefined;
@@ -39,7 +46,28 @@ function snapshot(title: string) {
     counts.set(field, value);
   }
   if (network === 'Stack Overflow' && !question) return;
-  return { network, stamp, counts, question };
+  return { network, target, stamp, counts, question };
+}
+
+/** Recheck under the same SQLite transaction as the write. A saved file
+ * has no known observation day. A dated review may replace it explicitly. */
+export function canReviewLinkedin(previous: string, current: string) {
+  const before = snapshot(previous),
+    after = snapshot(current);
+  if (
+    !before ||
+    !after ||
+    before.network !== 'LinkedIn' ||
+    after.network !== 'LinkedIn' ||
+    before.target !== after.target ||
+    !after.stamp.startsWith('Reviewed ') ||
+    !after.counts.size
+  )
+    return false;
+  if (previous === current) return true;
+  if (before.stamp !== 'Saved file' && before.stamp >= after.stamp) return false;
+  for (const name of before.counts.keys()) if (!after.counts.has(name)) return false;
+  return true;
 }
 
 export function discussionChange(previous: string, current: string) {

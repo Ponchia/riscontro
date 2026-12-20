@@ -908,3 +908,70 @@ test('watchlist detail caps output while surfacing a late reply ahead of new pos
   assert.equal(outcome.changes.items[1]?.reason, 'new');
   assert.equal((await mentions(path, 'a', {}, now)).posts.length, 26);
 });
+
+test('dated LinkedIn rechecks are selective, chronological and preserve known counts and publication dates', async (t) => {
+  const { path, input } = await setup(t);
+  const post = {
+    url: 'https://www.linkedin.com/feed/update/urn:li:activity:123/',
+    date: window.from,
+    visibility: 'PUBLIC',
+    kind: 'promotion',
+    comments: 2,
+    reactions: 4,
+  };
+  const save = (...items: unknown[]) => writeFileSync(input, JSON.stringify(items));
+  const options = { resource: 'source', source: 'linkedin', input };
+  save(post);
+  const original = await mentions(path, 'a', { ...options, apply: true }, now);
+  const id = original.posts[0]!.id;
+  const updated = { ...post, comments: 5, reactions: 3 };
+  save(updated);
+  assert.equal(
+    (await mentions(path, 'a', { ...options, apply: true }, now)).posts[0]?.action,
+    'unchanged',
+  );
+  const review = { ...options, 'observed-on': window.to };
+  const preview = await mentions(path, 'a', review, now);
+  assert.equal(preview.requests, 0);
+  assert.deepEqual(preview.posts[0]?.change, {
+    baseline: 'Saved file',
+    counters: [
+      { name: 'Comments', from: 2, to: 5, delta: 3 },
+      { name: 'Reactions', from: 4, to: 3, delta: -1 },
+    ],
+  });
+  assert.match(formatMentions(preview), /Comments 2 → 5 \(\+3\)/);
+  assert.equal((await mentions(path, 'a', {}, now)).posts[0]?.title, original.posts[0]?.title);
+  const apply = { ...review, apply: true };
+  const result = await mentions(path, 'a', { ...apply, only: id }, now);
+  assert.equal(result.posts[0]?.action, 'refresh');
+  assert.equal(result.posts[0]?.date, window.from);
+  assert.equal((await mentions(path, 'a', apply, now)).posts[0]?.action, 'unchanged');
+  const next = { ...apply, 'observed-on': '2026-10-14' };
+  const other = { ...post, url: post.url.replace('123', '456') };
+  save(other, post);
+  await assert.rejects(mentions(path, 'a', apply, now), { code: 'CONFLICT' });
+  await assert.rejects(mentions(path, 'a', { ...apply, 'observed-on': window.from }, now), {
+    code: 'CONFLICT',
+  });
+  for (const delta of [{ reactions: undefined }, { kind: 'mention' }, { date: window.to }]) {
+    save({ ...post, ...delta });
+    await assert.rejects(mentions(path, 'a', next, now), { code: 'CONFLICT' });
+  }
+  save({ ...post, comments: undefined, reactions: undefined });
+  await assert.rejects(mentions(path, 'a', next, now), { code: 'CONFIG' });
+  save(other, { ...updated, comments: 0 });
+  for (const bad of [
+    { 'observed-on': '2026-10-11' },
+    { 'observed-on': '2026-10-15' },
+    { 'observed-on': '2026-02-29' },
+    { tag: 'example' },
+    { source: 'devto' },
+  ])
+    await assert.rejects(mentions(path, 'a', { ...next, ...bad }, now), { code: 'CONFIG' });
+  const later = await mentions(path, 'a', { ...next, only: id }, now);
+  assert.equal(later.posts[0]?.change?.baseline, 'Reviewed ' + window.to);
+  assert.equal(later.posts[0]?.change?.counters[0]?.delta, -5);
+  assert.equal((await mentions(path, 'a', {}, now)).posts.length, 1);
+  assert.equal((await mentions(path, 'b', {}, now)).posts.length, 0);
+});

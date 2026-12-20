@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compare LinkedIn comments and reactions with a later manual check.
+  Supply `--observed-on` to preview a net change before applying it.
+  Undated files retain their original import behavior.
+
 - Use `RISCONTRO_API_TOKEN` for the dashboard and `RISCONTRO_*` path
   settings for the review plugin. Existing dashboard credentials and
   complete legacy plugin settings remain supported.

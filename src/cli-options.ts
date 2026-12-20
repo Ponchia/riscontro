@@ -117,6 +117,7 @@ const contracts: Readonly<Record<string, Contract>> = {
       'fetch',
       'apply',
       'forget',
+      'observed-on',
       'quota-root',
       'only',
       'json',

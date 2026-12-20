@@ -67,7 +67,8 @@ riscontro mentions PROJECT --resource ID --source bluesky|mastodon|hacker-news|d
   [--tag TAG | --account DID] (--input FILE | --fetch) [--quota-root DIR] [--only ID] [--apply] [--json]
                                          Preview public post matches or save them to the timeline
 riscontro mentions PROJECT --resource ID --source linkedin --input FILE
-  [--account urn:li:organization:ID | --tag TAG] [--only ID] [--apply] [--json]
+  [--account urn:li:organization:ID | --tag TAG | --observed-on YYYY-MM-DD]
+  [--only ID] [--apply] [--json]
                                          Import reviewed links or a saved Posts API response
 riscontro mentions PROJECT --forget ID [--apply]  Preview or remove one tracked post
 riscontro mentions-watch --input FILE [--fetch [--quota-root DIR] [--apply] [--changes]]
@@ -198,6 +199,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       tag: { type: 'string' },
       fetch: { type: 'boolean' },
       changes: { type: 'boolean' },
+      'observed-on': { type: 'string' },
       forget: { type: 'string' },
       'quota-root': { type: 'string' },
       only: { type: 'string' },

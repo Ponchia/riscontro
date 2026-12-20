@@ -47,12 +47,21 @@ export function linkedinDraft(el, download, catalog, selected) {
   const save = button('Download LinkedIn JSON');
   const list = el('ol', { 'aria-label': 'Draft posts' });
   const command = el('code');
+  const observed = el('input', { type: 'date', max: new Date().toISOString().slice(0, 10) });
+  const checkDate = el('div', {}, [
+    el('div', { class: 'inbox-filters' }, [label('Counts checked (UTC, optional)', observed)]),
+    hint(
+      'Choose a day to compare and update existing counts. Use one check day for the whole file. Leave blank to add new posts only.',
+    ),
+  ]);
+  observed.addEventListener('input', previewCommand);
   const next = el('div', {}, [
     list,
     save,
     hint(
       'Move linkedin.json into the private .riscontro folder. Preview with the command below. Adjust the database path for a custom installation.',
     ),
+    checkDate,
     command,
     hint(
       'After review, add --only DISCUSSION_ID --apply to track one post. Keep the file private.',
@@ -68,14 +77,35 @@ export function linkedinDraft(el, download, catalog, selected) {
     resource.disabled = rows.size > 0 || !bindings().length;
     add.disabled = rows.size >= 100;
     next.hidden = !rows.size;
+    // A changed batch needs a fresh decision about refreshing existing posts.
+    observed.value = '';
+    checkDate.hidden =
+      !rows.size ||
+      [...rows.values()].some((row) => row.comments === undefined && row.reactions === undefined);
+    observed.min = [...rows.values()].reduce(
+      (latest, row) => (row.date > latest ? row.date : latest),
+      '',
+    );
+    previewCommand();
+    renderRows();
+  }
+  function previewCommand() {
+    if (!observed.validity.valid) {
+      command.textContent =
+        'Choose a valid date from the latest publication day through today, or clear the check day.';
+      return;
+    }
     command.textContent = rows.size
       ? 'node dist/cli.js mentions ' +
         project.value +
         ' --resource ' +
         resource.value +
         ' --source linkedin --input .riscontro/linkedin.json' +
+        (observed.value ? ' --observed-on ' + observed.value : '') +
         (catalog.demo ? ' --db ' + demoPath : '')
       : '';
+  }
+  function renderRows() {
     list.replaceChildren();
     for (const row of rows.values()) {
       const remove = button('Remove');
