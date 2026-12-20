@@ -101,11 +101,12 @@ try {
     }
   });
   const inboxBytes = [];
-  const inbox = await measure(async () => {
+  const pages = [];
+  async function readPages(catalog, results) {
     const seen = new Set();
     for (const page of [1, 125, 250]) {
       const output = await discussionInbox(
-        config,
+        catalog,
         reader.driver,
         { from: '2026-03-01', to: '2026-03-07' },
         inboxSelection(new URLSearchParams({ page: String(page) })),
@@ -119,9 +120,30 @@ try {
         seen.add(item.id);
       }
       inboxBytes.push(Buffer.byteLength(JSON.stringify(output)));
+      results.push(output);
     }
     assert.equal(seen.size, 60);
+  }
+  const inbox = await measure(() => readPages(config, pages));
+  // Keep the matching resource last. Changing the number of unrelated
+  // resources must not change any field, order or count on any page.
+  const extra = Array.from({ length: 49 }, (_, i) => ({
+    id: 'other' + i,
+    provider: 'github',
+    repository: 'example/other' + i,
+    groups: ['repository'],
+  }));
+  const wide = parseConfig({
+    ...config,
+    resources: [...extra, ...config.resources],
+    projects: config.projects.map((p) => ({
+      ...p,
+      resources: [...extra.map((r) => ({ resource: r.id, allowShared: true })), ...p.resources],
+    })),
   });
+  const widePages = [];
+  const wideInbox = await measure(() => readPages(wide, widePages));
+  assert.deepEqual(widePages, pages);
   reader.driver.close();
   console.log(
     JSON.stringify(
@@ -134,6 +156,7 @@ try {
         refreshCpuMs: refresh,
         threeReviewsCpuMs: reviews,
         threeInboxPagesCpuMs: inbox,
+        threeInboxPagesWith50ResourcesCpuMs: wideInbox,
         largestInboxPageBytes: Math.max(...inboxBytes),
         bytes: statSync(db).size,
         peakKiB: process.resourceUsage().maxRSS,

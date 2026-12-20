@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reduce the work needed to filter discussions on projects with many
+  resources. One inbox request now shares its results between totals
+  and pagination.
+
 - Start a count check on a saved post in Discussions. See net changes
   and download a private update for that post without retyping the link.
 
