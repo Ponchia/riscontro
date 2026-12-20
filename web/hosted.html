@@ -21,7 +21,7 @@
       <section hidden id="access" class="intro">
         <p class="tag">Private workspace</p>
         <h1>Welcome to Riscontro</h1>
-        <p>
+        <p id="welcome">
           See what changed last week and decide what to try next. Use your invited email to create
           your account or sign in.
         </p>
@@ -53,7 +53,7 @@
         <p class="tag">Your first workspace</p>
         <h1>What do you want to grow?</h1>
         <p>
-          Choose one focus for this account. You can adjust notifications and pause collection
+          Start with a website or a project. You can add another workspace and connect the two
           later.
         </p>
         <div class="choices">
@@ -93,9 +93,11 @@
           <button>Create project workspace</button>
         </form>
       </section>
+      <section id="sharedArea" hidden></section>
       <section id="home" hidden>
         <p class="tag" id="period"></p>
         <h1 id="heading"></h1>
+        <div id="workspaceTools"></div>
         <div id="business" hidden>
           <div class="grid">
             <section class="card">
@@ -140,8 +142,8 @@
           <section class="card" id="landingPanel" aria-labelledby="landingTitle" hidden>
             <h2 id="landingTitle" tabindex="-1">Where you share your pages</h2>
             <p>
-              Use a different page for each channel. Compare pageviews over the last two weeks,
-              including visits from other places.
+              Compare the pages you share or different language editions of one page. Views include
+              traffic from all sources.
             </p>
             <div id="landingRows"></div>
             <details id="addLanding">
@@ -161,6 +163,10 @@
                     <option>QR code</option>
                     <option>Instagram</option>
                     <option>Community</option>
+                    <option>Italian edition</option>
+                    <option>English edition</option>
+                    <option>German edition</option>
+                    <option>French edition</option>
                   </select>
                 </label>
                 <label

@@ -11,6 +11,8 @@ import { collectBatch } from '../collect-batch.js';
 import type { Fetcher } from '../http.js';
 import { budgetDatabase } from '../collection-budget.js';
 import { collectDiscovery } from './discovery.js';
+import { searchGrant } from './oauth.js';
+import { supplement } from './sources.js';
 
 const minute = 60000;
 type State = 'current' | 'collecting' | 'waiting' | 'retry' | 'manual' | 'mail';
@@ -26,7 +28,9 @@ export class HostedJobs {
     const lock = (await budgetDatabase(join(this.root, '.hosted-lock.db'), true))!;
     try {
       lock.exec('BEGIN IMMEDIATE');
-      return await this.round(now);
+      const count = await this.round(now);
+      await supplement(this.users, now, this.fetcher, this.origin, this.root);
+      return count;
     } finally {
       lock.close();
     }
@@ -38,9 +42,8 @@ export class HostedJobs {
         'SELECT * FROM owners WHERE paused=0 AND kind IS NOT NULL AND due<=? ORDER BY due,id LIMIT 16',
       )
       .all(at) as unknown as Owner[];
-    const owners = due.filter((o) => this.users.invites.has(o.email));
-    for (const owner of due)
-      if (!this.users.invites.has(owner.email)) this.finish(owner, 'waiting', at);
+    const owners = due.filter((o) => this.users.active(o.id));
+    for (const owner of due) if (!this.users.active(owner.id)) this.finish(owner, 'waiting', at);
     const projects = owners.filter((o) => o.source === 'public');
     const results = new Map<string, State>();
     if (projects.length) {
@@ -110,7 +113,7 @@ export class HostedJobs {
     }
     // A withdrawn grant leaves its old deadline in place. Check again tomorrow.
     if (typeof row.due === 'number') {
-      const grant = this.users.invites.get(owner.email)?.search;
+      const grant = searchGrant(this.users, owner);
       due = Math.min(due, grant?.host === owner.host ? row.due : at + 1440 * minute);
     }
     return due;
@@ -164,6 +167,7 @@ export class HostedJobs {
       owner,
       this.users.invites.get(owner.email)?.cloudflare,
       now,
+      this.users,
     );
     const send = async (
       kind: 'weekly' | 'alerts',
@@ -183,12 +187,17 @@ export class HostedJobs {
       )
         return;
       await this.users.send(
-        owner.email,
+        this.users.address(owner.id),
         subject,
         [
           ...lines,
           '',
-          'Open your workspace or turn off these emails at ' + this.origin + '/account',
+          (kind === 'weekly' && report.digest
+            ? report.digest.account
+            : 'Open your workspace or turn off these emails at') +
+            ' ' +
+            this.origin +
+            '/account',
         ].join('\n'),
       );
       db.prepare('INSERT OR REPLACE INTO notices VALUES(?,?,?,?)').run(
@@ -200,8 +209,8 @@ export class HostedJobs {
     };
     try {
       if (owner.weekly)
-        await send('weekly', report.window.to, 'Your Riscontro week', [
-          report.window.from + ' to ' + report.window.to,
+        await send('weekly', report.window.to, report.digest?.subject ?? 'Your Riscontro week', [
+          report.window.from + ' – ' + report.window.to,
           '',
           ...report.lines,
         ]);

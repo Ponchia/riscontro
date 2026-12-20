@@ -1,0 +1,90 @@
+import * as z from 'zod/mini';
+import { join } from 'node:path';
+import { lstat } from 'node:fs/promises';
+import { privateJson } from '../private-input.js';
+import { checkPath } from '../installation.js';
+import { invariant } from '../errors.js';
+
+const key = z.string().check(z.minLength(1), z.maxLength(4096), z.regex(/^\S+$/));
+const secret = z.string().check(z.minLength(32), z.maxLength(256), z.regex(/^\S+$/));
+export const serviceOptions = z.strictObject({
+  signupLimit: z.optional(z.int().check(z.gte(1), z.lte(1000))),
+  google: z.optional(z.strictObject({ clientId: key, clientSecret: key, vaultKey: secret })),
+  billing: z.optional(
+    z.strictObject({
+      apiKey: key,
+      webhookSecret: secret,
+      price: z.string().check(z.regex(/^price_[a-zA-Z0-9]+$/)),
+    }),
+  ),
+});
+export type Services = z.infer<typeof serviceOptions>;
+export async function readServices(root: string): Promise<Services> {
+  const file = join(root, 'services.json');
+  try {
+    await lstat(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw e;
+  }
+  invariant(!((await checkPath(file)).mode & 0o077), 'Keep services private.');
+  const result = serviceOptions.safeParse(await privateJson(file, 32768));
+  invariant(result.success, 'Check services.json.');
+  return result.data;
+}
+
+const slug = z.string().check(z.regex(/^[a-zA-Z0-9_.-]{1,80}$/));
+export const toolsSchema = z.strictObject({
+  githubRoles: z.optional(
+    z.array(z.enum(['OWNER', 'MEMBER', 'COLLABORATOR'])).check(z.minLength(1), z.maxLength(3)),
+  ),
+  ingestKey: z.optional(secret),
+  calKey: z.optional(secret),
+  sponsorKey: z.optional(secret),
+  slack: z.optional(
+    z
+      .string()
+      .check(
+        z.regex(
+          /^https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/,
+        ),
+      ),
+  ),
+  youtube: z.optional(
+    z.strictObject({ key, term: z.string().check(z.minLength(3), z.maxLength(80)) }),
+  ),
+  linkedin: z.optional(
+    z.union([
+      z.strictObject({
+        token: key,
+        organization: z.string().check(z.regex(/^\d{1,20}$/)),
+        version: z.string().check(z.regex(/^\d{6}$/)),
+      }),
+      z.strictObject({ organization: z.string().check(z.regex(/^\d{1,20}$/)), clientSecret: key }),
+    ]),
+  ),
+  stripe: z.optional(key),
+  mailchimp: z.optional(
+    z.strictObject({ key, region: z.string().check(z.regex(/^us[1-9]\d?$/)), campaign: slug }),
+  ),
+  ga4: z.optional(
+    z.strictObject({
+      property: z.string().check(z.regex(/^\d{1,20}$/)),
+      clientId: key,
+      clientSecret: key,
+      refreshToken: key,
+    }),
+  ),
+  analytics: z.optional(
+    z
+      .array(
+        z.strictObject({
+          config: z.unknown(),
+          token: key,
+          goal: z.optional(z.string().check(z.minLength(1), z.maxLength(80))),
+        }),
+      )
+      .check(z.maxLength(4)),
+  ),
+});
+export type Tools = z.infer<typeof toolsSchema>;

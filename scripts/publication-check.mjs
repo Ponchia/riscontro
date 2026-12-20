@@ -13,7 +13,7 @@ for (const path of tracked) {
     ) ||
     (/(^|\/)\.env(?:\.|$)/.test(path) && path !== '.env.example') ||
     /(^|\/)(?:riscontro|pulse)\.(?:config|private)\.json$/.test(path) ||
-    /(^|\/)(?:dashboard\.env(?:\.next)?|collector\.env|pilot\.(?:routes|collection)\.json|digests)(?:\/|$)/.test(
+    /(^|\/)(?:dashboard\.env(?:\.next)?|collector\.env|invitations\.json|services\.json|\.removed|pilot\.(?:routes|collection)\.json|digests)(?:\/|$)/.test(
       path,
     ) ||
     /(^|\/)wrangler\.(?:private|local)\./.test(path) ||

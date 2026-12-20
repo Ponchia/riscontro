@@ -15,7 +15,7 @@ const searchResponse = z.object({
       .check(z.maxLength(84)),
   ),
 });
-async function daily(http: HttpClient, access: GoogleAccess, window: DateRange) {
+export async function searchHeaders(http: HttpClient, access: GoogleAccess) {
   const auth = new Credentials(
     {
       CLIENT_ID: access.clientId,
@@ -31,7 +31,10 @@ async function daily(http: HttpClient, access: GoogleAccess, window: DateRange) 
     clientSecretEnv: 'CLIENT_SECRET',
     refreshTokenEnv: 'REFRESH_TOKEN',
   });
-  const headers = { Authorization: 'Bearer ' + token };
+  return { Authorization: 'Bearer ' + token };
+}
+async function daily(http: HttpClient, access: GoogleAccess, window: DateRange) {
+  const headers = await searchHeaders(http, access);
   const site = encodeURIComponent('https://' + access.host + '/');
   const data = searchResponse.parse(
     await http.json(

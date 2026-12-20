@@ -19,6 +19,11 @@ week. Invited owners can [connect Search Console](docs/hosted.md#connect-search-
 and [track pages shared on LinkedIn or in a business listing](docs/hosted.md#follow-pages-you-share)
 in a browser with the current source build.
 
+[Hosted connections and workspace controls](docs/hosted-sources.md)
+let you import daily totals, compare campaigns, review mentions, pair a
+project with its site and share a weekly summary. Additional sources and
+billing require private configuration. The public demo uses sample data.
+
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding
 to the source dates behind it, including missing days and sampled measurements.

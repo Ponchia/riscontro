@@ -4,7 +4,7 @@ import { addDays, dateInZone } from '../time.js';
 import { RiscontroError } from '../errors.js';
 import type { Checkin } from './history.js';
 
-type Measure = 'clicks' | 'impressions' | 'listing' | 'page' | 'outcomes';
+type Measure = 'clicks' | 'impressions' | 'listing' | 'page' | 'outcomes' | 'searchPage';
 export interface Step {
   title: string;
   detail: string;
@@ -18,10 +18,32 @@ export type Change = Step & { id: string; started: string; baseline: string; rev
 type Page = { path: string; earlier: number; latest: number };
 const percent = (value: number, total: number) => ((100 * value) / total).toFixed(1) + '%';
 
-export function suggestions(weeks: Checkin[], goal: string, target: number | null, page?: Page) {
+export function suggestions(
+  weeks: Checkin[],
+  goal: string,
+  target: number | null,
+  page?: Page,
+  searchPages: Page[] = [],
+) {
   const [latest, prior] = weeks;
   if (!latest || !prior) return [];
   const steps: Step[] = [];
+  for (const entry of searchPages.slice(0, 3))
+    steps.push({
+      title: 'Review a search result losing clicks',
+      detail:
+        'Clicks on this page fell from ' +
+        entry.earlier +
+        ' to ' +
+        entry.latest +
+        ' as its click rate declined.',
+      instruction:
+        'Review the page title and description. Make the service and its audience clear, then check clicks on this page.',
+      path: entry.path,
+      measure: 'searchPage',
+      label: 'Search clicks on this page',
+      before: entry.latest,
+    });
   const [views, clicks, listing] = latest.discovery ?? [];
   const [oldViews, oldClicks, oldListing] = prior.discovery ?? [];
   if (page)
@@ -225,6 +247,7 @@ export function evaluateChange(change: Change, weeks: Checkin[], pageTotal?: num
   if (!week) return { ...base, status: 'expired' as const, value: null };
   const value = {
     page: pageTotal,
+    searchPage: pageTotal,
     impressions: week.discovery?.[0],
     clicks: week.discovery?.[1],
     listing: week.discovery?.[2],

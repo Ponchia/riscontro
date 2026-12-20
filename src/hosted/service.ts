@@ -11,6 +11,10 @@ import { summary } from './week.js';
 import { saveCheckin, importWeeks, saveTarget, transaction, saveLanding } from './history.js';
 import { changeChoice, finishReview } from './actions.js';
 import { discoveryStatus, setDiscovery } from './discovery.js';
+import { command, portal } from './portal.js';
+import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
+import { eventHook, billingHook, linkedinHook } from './hooks.js';
+import type { Fetcher } from '../http.js';
 
 const prefs = z.strictObject({ weekly: z.boolean(), alerts: z.boolean(), paused: z.boolean() });
 const csrf = (session: string) =>
@@ -47,6 +51,7 @@ export class HostedService {
     readonly root: string,
     readonly users: Accounts,
     readonly origin: string,
+    readonly fetcher?: Fetcher,
   ) {}
   async respond(request: Request, now = new Date()): Promise<Response> {
     try {
@@ -72,6 +77,21 @@ export class HostedService {
       path = url.pathname,
       at = now.getTime();
     if (url.origin !== this.origin) return error(403, 'Unknown origin.');
+    const linkedin = path.match(/^\/hooks\/linkedin\/([a-f0-9-]{36})$/);
+    if (linkedin && !req.headers.has('cookie'))
+      return linkedinHook(req, this.users, linkedin[1]!, now);
+    if (
+      req.method === 'POST' &&
+      path.startsWith('/hooks/') &&
+      !url.search &&
+      !req.headers.has('cookie')
+    ) {
+      if (path === '/hooks/totals') return receive(this.users, req, now);
+      if (path === '/hooks/billing') return billingHook(req, this.users, now, this.fetcher);
+      const hook = path.match(/^\/hooks\/(cal|sponsors)\/([a-f0-9-]{36})$/);
+      if (hook) return eventHook(req, this.users, hook[1] as 'cal' | 'sponsors', hook[2]!, now);
+      return error(404, 'Unknown hook.');
+    }
     const raw = (req.headers.get('cookie') ?? '')
       .split(';')
       .map((c) => c.trim())
@@ -117,10 +137,44 @@ export class HostedService {
           : error(401, 'That code is invalid or expired. Request a new code.');
       }
       if (!owner) return error(401, 'Sign in again.');
-      if (req.headers.get('x-riscontro-session') !== csrf(session))
+      if (req.headers.get('x-riscontro-session') !== csrf(session + owner.id))
         return error(403, 'Workspace changed. Reload this page.');
+      if (
+        path === '/account/tools' ||
+        (path === '/account/totals' &&
+          ['audit', 'import'].includes(String((input as { action?: unknown })?.action)))
+      ) {
+        try {
+          return Response.json(
+            await command(
+              this.root,
+              this.users,
+              owner,
+              this.origin,
+              createHash('sha256').update(session).digest('hex'),
+              now,
+              input,
+              this.fetcher,
+            ),
+          );
+        } catch (e) {
+          if (
+            e instanceof RiscontroError &&
+            e.code === 'SCHEMA' &&
+            e.message === 'Preview changed.'
+          )
+            return error(409, 'These readings changed. Preview the file again.');
+          if (e instanceof RiscontroError && e.code === 'SCHEMA')
+            return error(400, 'Check the selection, account permissions and data format.');
+          if (e instanceof RiscontroError && e.code === 'CONFLICT')
+            return error(409, 'Your data changed. Review the numbers again.');
+          return error(503, 'Could not complete this action. Check the connection and try again.');
+        }
+      }
       if (path === '/account/setup') await provision(this.root, this.users, owner, input);
       else if (path === '/account/discovery' && owner.kind === 'website') {
+        if (reportingPrefs(this.users, owner.id).stop)
+          return error(409, 'Allow connections in Settings first.');
         if (!setDiscovery(this.users, owner, input))
           return error(409, 'This connection changed. Reload your workspace.');
       } else if (
@@ -168,6 +222,7 @@ export class HostedService {
               owner,
               this.users.invites.get(owner.email)?.cloudflare,
               now,
+              this.users,
             );
             if ('finish' in choice) {
               const { check } = review;
@@ -186,6 +241,8 @@ export class HostedService {
             await transaction(dir, true, (db) =>
               changeChoice(db!, { track, baseline: review.window.from, now }),
             );
+            if (track.measure === 'searchPage')
+              snapshot(this.users, owner.id, 'tracked-path', track.path);
           }
         } catch (e) {
           if (e instanceof RiscontroError && e.code === 'CONFLICT')
@@ -221,11 +278,20 @@ export class HostedService {
     }
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
-    if (['/hosted.js', '/weekly-csv.js', '/hosted.css', '/favicon.svg'].includes(path))
+    if (
+      ['/hosted.js', '/weekly-csv.js', '/workspace.js', '/hosted.css', '/favicon.svg'].includes(
+        path,
+      )
+    )
       return asset(path);
-    if (path === '/login' || path === '/account') return asset('/hosted.html');
+    if (path === '/login' || path === '/account' || path === '/account/google-return')
+      return asset('/hosted.html');
     if (path === '/account/me') {
-      if (!owner) return Response.json({ signedIn: false });
+      if (!owner)
+        return Response.json({
+          signedIn: false,
+          ...(this.users.services.signupLimit ? { signup: true } : {}),
+        });
       return this.profile(owner, now, session);
     }
     if (!owner) return path.startsWith('/api/') ? error(401, 'Sign in again.') : redirect('/login');
@@ -255,12 +321,13 @@ export class HostedService {
     const grant = this.users.invites.get(email)?.cloudflare;
     // Keep pause and email controls available even if a source grant is withdrawn.
     const review = kind
-      ? await summary(join(this.root, owner.id), owner, grant, now).catch(() => null)
+      ? await summary(join(this.root, owner.id), owner, grant, now, this.users).catch(() => null)
       : undefined;
     return Response.json({
       signedIn: true,
-      csrf: csrf(session),
-      email,
+      csrf: csrf(session + owner.id),
+      email: this.users.address(owner.id),
+      portal: kind ? await portal(this.root, this.users, owner, now) : undefined,
       kind,
       goal,
       host,

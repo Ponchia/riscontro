@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Expand the hosted pilot with daily imports, goal tracking, page-level
+  search recommendations, Google consent, analytics history, campaign
+  links and reviewed website audits. Compare longer periods and read
+  weekly website summaries in English, Italian, French or German.
+- Pair projects with websites. Review GitHub response waits, package
+  dependents, sponsorships, booking activity, newsletter results,
+  payments and candidate LinkedIn and YouTube mentions.
+- Add opt-in daily notices, account controls, guest summaries, workspace
+  exports and a deletion workflow. Registration and subscription billing
+  stay off until configured. See [hosted setup](docs/hosted-sources.md).
+
 - Skip hourly checks for idle manual websites. Wake for search, a weekly
   review or a retry, and avoid rebuilding a review that was already sent.
 

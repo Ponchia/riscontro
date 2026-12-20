@@ -4,7 +4,10 @@ import { openInstallation } from '../installation.js';
 import { projectReport, type ProjectReport } from '../report.js';
 import { growthAlerts } from '../growth-alerts.js';
 import { addDays, previous, reportRange, days } from '../time.js';
-import type { Owner, Grant } from './accounts.js';
+import type { Owner, Grant, Accounts } from './accounts.js';
+import { readSnapshot, prefs, perspective, signals } from './signals.js';
+import { briefing } from './briefing.js';
+import type { PageHistory, Snapshot } from './providers.js';
 import { checkGrant } from './setup.js';
 
 function leaders(report: ProjectReport, field: 'path' | 'referrer') {
@@ -77,7 +80,13 @@ function advice(goal: string, current: Checkin, prior: Checkin, topPage?: string
   return test;
 }
 
-export async function summary(dir: string, owner: Owner, grant: Grant | undefined, now: Date) {
+export async function summary(
+  dir: string,
+  owner: Owner,
+  grant: Grant | undefined,
+  now: Date,
+  users?: Accounts,
+) {
   const window = lastWeek(now);
   const { weeks, target, active, results, landingPages } =
     owner.kind === 'website'
@@ -89,6 +98,7 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
     referrers: typeof pages = [];
   let alerts: ReturnType<typeof growthAlerts> = [];
   let lines: string[] = [];
+  let releases: { date: string; title: string }[] = [];
   let decline, trackedPage, landings;
   if (owner.source !== 'manual') {
     const { config, store } = await openInstallation(dir);
@@ -96,6 +106,10 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
       checkGrant(config, owner, grant);
       const id = config.projects[0]!.id;
       const report = await projectReport(config, store, id, window, now);
+      releases = report.annotations
+        .filter((a) => a.kind === 'release')
+        .slice(0, 6)
+        .map((a) => ({ date: a.date, title: a.title }));
       const recent = await projectReport(config, store, id, reportRange({ days: 14 }, now), now);
       alerts = growthAlerts(recent);
       if (current && prior) {
@@ -122,7 +136,12 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
           from: previous(window).from,
           to: window.to,
         });
-        if (active?.path && active.review <= window.from && active.review >= weeks.at(-1)!.from)
+        if (
+          active?.measure === 'page' &&
+          active.path &&
+          active.review <= window.from &&
+          active.review >= weeks.at(-1)!.from
+        )
           trackedPage = (
             await store.websitePages(
               'site',
@@ -170,7 +189,28 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
     followup = 'The previous week you recorded “' + prior.action + '”. ' + comparison;
   }
   const trend = current ? progress(weeks, target, owner.goal!) : undefined;
-  const choices = current ? suggestions(weeks, owner.goal!, target, decline) : [];
+  const search = users
+    ? (readSnapshot<PageHistory>(users, owner.id, 'search:' + window.from) ?? [])
+    : [];
+  if (active?.measure === 'searchPage' && users)
+    trackedPage = readSnapshot<PageHistory>(users, owner.id, 'search:' + active.review)?.find(
+      (p) => p.path === active.path,
+    )?.after.clicks;
+  const settings = users ? prefs(users, owner.id) : undefined;
+  const choices =
+    current &&
+    !settings?.closed.includes(window.from) &&
+    !settings?.closed.includes(addDays(window.from, -7))
+      ? suggestions(
+          weeks,
+          owner.goal!,
+          target,
+          decline,
+          search
+            .filter((p) => p.loss >= 5 && p.before)
+            .map((p) => ({ path: p.path, earlier: p.before!.clicks, latest: p.after.clicks })),
+        )
+      : [];
   const tracking = active ? evaluateChange(active, weeks, trackedPage) : undefined;
   const check = tracking ? { ...tracking, report: followupText(tracking) } : undefined;
   if (current && trend)
@@ -187,7 +227,45 @@ export async function summary(dir: string, owner: Owner, grant: Grant | undefine
           ? [choices[0].title, choices[0].detail, choices[0].instruction]
           : [advice(owner.goal!, current, prior!)]),
     ];
+  const trendWindow = settings && current ? perspective(weeks, settings) : undefined;
+  const audit =
+    users && current ? readSnapshot<Snapshot>(users, owner.id, 'report:health') : undefined;
+  const digest =
+    trendWindow && settings && current
+      ? briefing(
+          settings.language,
+          owner.goal!,
+          current,
+          trendWindow,
+          choices[0]?.measure,
+          audit
+            ? {
+                date: audit.date,
+                errors: audit.items.filter((i) => i.detail === 'error').length,
+                incomplete: audit.items.some((i) => i.detail === 'unknown'),
+              }
+            : undefined,
+        )
+      : undefined;
+  if (digest && settings?.language !== 'en') lines = [...digest.lines];
+  else if (digest) lines.push(digest.lines[1]!, digest.lines[2]!, ...digest.lines.slice(4));
+  if (users && (!digest || settings?.language === 'en')) {
+    const readings = signals(users, owner, now);
+    for (const entry of readings.slice(0, 5))
+      lines.push(
+        entry.source +
+          ' · ' +
+          entry.metric.replaceAll('_', ' ') +
+          ' · ' +
+          (entry.recent ?? '—') +
+          ' (' +
+          entry.recentDays +
+          '/7)',
+      );
+  }
   return {
+    releases,
+    digest,
     window,
     baseline: previous(window),
     weeks,

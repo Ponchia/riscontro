@@ -96,6 +96,7 @@ const allowed = new Set([
   '/hosted.html',
   '/hosted.css',
   '/hosted.js',
+  '/workspace.js',
   '/weekly-csv.js',
   '/favicon.svg',
 ]);
@@ -117,7 +118,11 @@ export async function asset(path: string) {
   return new Response(content, { headers: { 'Content-Type': type + '; charset=utf-8' } });
 }
 
-type ReportRoute = { base: string; respond: (request: Request) => Promise<Response> };
+type ReportRoute = {
+  base: string;
+  hostedHooks?: boolean;
+  respond: (request: Request) => Promise<Response>;
+};
 /** Resolve a trusted authority before reading a body. Forwarding headers
  * never choose a hostname, origin, credential or database. */
 export async function listenForReports(
@@ -146,7 +151,15 @@ export async function listenForReports(
       let size = 0;
       for await (const part of req) {
         size += part.length;
-        if (size > 8192) {
+        if (
+          size >
+          (route.hostedHooks && url.pathname === '/account/totals'
+            ? 131072
+            : route.hostedHooks &&
+                /^\/hooks\/(?:billing|(?:cal|sponsors|linkedin)\/[a-f0-9-]{36})$/.test(url.pathname)
+              ? 65536
+              : 8192)
+        ) {
           res.writeHead(413);
           res.end('Body too large');
           req.destroy();

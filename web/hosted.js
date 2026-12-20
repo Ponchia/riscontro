@@ -1,4 +1,5 @@
 import { readWeeks } from './weekly-csv.js';
+import { workspace } from './workspace.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => {
@@ -62,7 +63,7 @@ listen('request', async (data) => {
   email = data.email;
   text(
     'status',
-    'If invited, you’ll receive a code by email. It expires in ten minutes. Wait one minute before requesting another.',
+    'If eligible, you’ll receive a code by email. It expires in ten minutes. Wait one minute before requesting another.',
   );
   show('request', false);
   show('verify', true);
@@ -380,7 +381,7 @@ function renderActions(r) {
       item('p', 'Baseline week starting ' + date(check.baseline)),
       item('p', 'Review week · ' + date(check.window.from) + ' – ' + date(check.window.to)),
     );
-    if (check.status === 'missing' && check.measure !== 'page') {
+    if (check.status === 'missing' && !check.path) {
       const add = item('button', 'Add missing total');
       add.type = 'button';
       add.onclick = () => {
@@ -749,12 +750,37 @@ async function load(message = '') {
   show('signout', signedIn);
   show('setup', signedIn && !kind);
   show('home', !!kind);
+  show('sharedArea', signedIn && !kind);
+  if (model.signup)
+    text(
+      'welcome',
+      'Enter your email to create an account or sign in. Registration is subject to available places.',
+    );
   text('status', message);
   if (!signedIn) {
     show('request', true);
     show('verify', false);
     return;
   }
+  if (location.pathname === '/account/google-return') {
+    const data = new URLSearchParams(location.search);
+    history.replaceState(null, '', '/account');
+    if (!data.has('code')) return load('Google connection cancelled.');
+    try {
+      await request('tools', {
+        action: 'consent',
+        value: { code: data.get('code'), state: data.get('state') },
+      });
+      return load(
+        'Google access verified. Preview search totals under Connections and choose Connect search to start daily imports.',
+      );
+    } catch {
+      return load(
+        'Google connection failed. Check access to the exact HTTPS property and try again.',
+      );
+    }
+  }
+  workspace(model, request, load, run);
   if (!kind) {
     show('automaticLabel', !!availableSite);
     field('website', 'automatic').checked = !!availableSite;
