@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Start a count check on a saved post in Discussions. See net changes
+  and download a private update for that post without retyping the link.
+
 - Save Reddit threads, X posts, YouTube videos and LinkedIn posts in one
   reviewed file. Use `mentions --source reviewed` to preview changes
   locally. The inbox filters promotions across all four networks.

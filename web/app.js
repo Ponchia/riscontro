@@ -574,7 +574,38 @@ function renderInbox(data) {
       selected.querySelector('button').focus({ preventScroll: true });
       selected.scrollIntoView({ block: 'center' });
     });
-    panel.append(discussionRow(item, data.demo, el, review, labels.get(item.projectId)));
+    const row = discussionRow(item, data.demo, el, review, labels.get(item.projectId));
+    if (item.recheck && !data.demo) {
+      const check = el('button', {
+        type: 'button',
+        class: 'button secondary',
+        text: 'Check counts',
+        'aria-expanded': 'false',
+      });
+      review.before(check);
+      let form;
+      check.addEventListener('click', async () => {
+        if (!form) {
+          check.disabled = true;
+          try {
+            const { recheckDraft } = await import('./post-draft.js');
+            if (!row.isConnected) return;
+            form = recheckDraft(el, download, item, data.generatedAt.slice(0, 10));
+            form.hidden = true;
+            row.append(form);
+          } catch {
+            message('Could not load the count check. Try again.');
+            return;
+          } finally {
+            check.disabled = false;
+          }
+        }
+        form.hidden = !form.hidden;
+        check.setAttribute('aria-expanded', String(!form.hidden));
+        if (!form.hidden) form.querySelector('input').focus();
+      });
+    }
+    panel.append(row);
   }
   const paging = el('div', { class: 'report-actions' });
   const move = (label, page) => {

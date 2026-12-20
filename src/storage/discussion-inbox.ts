@@ -1,4 +1,5 @@
 import type { Config } from '../config.js';
+import { reviewBaseline } from '../discussion-changes.js';
 import { RiscontroError } from '../errors.js';
 import type { DateRange } from '../time.js';
 import type { SqlDriver } from './driver.js';
@@ -135,15 +136,18 @@ export async function discussionInbox(
     },
     items: rows
       .filter((r) => r.id !== null)
-      .map((r) => ({
-        id: String(r.id),
-        projectId: bindings[Number(r.project_index)]!.id,
-        resourceId: String(r.resource_id),
-        date: String(r.date),
-        title: String(r.title),
-        url: !config.demo && typeof r.url === 'string' ? r.url : undefined,
-        needsAnswer: r.unanswered === 1,
-        promotion: r.promotion === 1,
-      })),
+      .map((r) => {
+        const post = {
+          id: String(r.id),
+          projectId: bindings[Number(r.project_index)]!.id,
+          resourceId: String(r.resource_id),
+          date: String(r.date),
+          title: String(r.title),
+          url: !config.demo && typeof r.url === 'string' ? r.url : undefined,
+          needsAnswer: r.unanswered === 1,
+          promotion: r.promotion === 1,
+        };
+        return { ...post, recheck: post.url ? reviewBaseline(post, now) : undefined };
+      }),
   };
 }

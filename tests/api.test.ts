@@ -375,6 +375,27 @@ test('discussion inbox is authenticated, strictly selected, bounded and isolated
       assert.equal((await read('&source=' + source + '&filter=exclude-promotions')).matching, 0);
     }
     assert.equal((await read('&project=a&filter=promotions')).matching, 4);
+    const saved = 'X · Reviewed mention · Replies 0 · Likes 31 · ';
+    const entry = async (letter: string, title: string, url: string) =>
+      add('mention:a:' + letter.repeat(64), '2026-10-13', title, url);
+    await entry('a', saved + 'Reviewed 2026-10-13', 'https://x.com/i/status/1');
+    await entry('b', saved + 'Reviewed 2026-10-14', 'https://x.com/i/status/2');
+    await entry('c', saved + 'Saved file', 'https://x.com/i/status/3?extra');
+    await entry('d', saved + 'Saved file', 'https://www.reddit.com/comments/test/');
+    await entry('e', 'X · Promotion · Saved file', 'https://x.com/i/status/4');
+    await entry(
+      'f',
+      'LinkedIn · Page post · Saved file',
+      'https://www.linkedin.com/feed/update/urn:li:share:123/',
+    );
+    const x = await read('&source=x');
+    assert.deepEqual(x.items.map((row: { recheck?: unknown }) => row.recheck).filter(Boolean), [
+      { earliest: '2026-10-14', counts: { Replies: 0, Likes: 31 } },
+      { earliest: '2026-10-13', counts: {} },
+    ]);
+    assert.doesNotMatch(JSON.stringify(await read('&source=linkedin')), /"recheck"/);
+    c.config.demo = true;
+    assert.doesNotMatch(JSON.stringify(await read('&source=x')), /"recheck"|x\.com/);
   } finally {
     c.store.driver.close?.();
   }

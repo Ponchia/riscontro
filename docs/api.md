@@ -193,7 +193,8 @@ loading discards the pending download.
 `GET /api/v1/discussions` reads stored project matches for the requested
 dates without contacting providers. Use a configured `project` ID or omit
 it for all projects. The optional `source` is one of `bluesky`, `devto`,
-`hacker-news`, `linkedin`, `mastodon` or `stack-overflow`.
+`hacker-news`, `linkedin`, `mastodon`, `reddit`, `stack-overflow`, `x` or
+`youtube`.
 Use `filter=unanswered`, `promotions` or `exclude-promotions` to narrow
 the list. Omit it for all matching posts.
 
@@ -204,6 +205,12 @@ ID. Use `page=1` through `page=5000`. Each page is a fresh read. New
 or removed matches can shift subsequent pages. A post linked to two
 projects counts once per project. The project selector lists the
 installation's project IDs and labels. Keep results and exports private.
+
+An eligible manually reviewed post can include `recheck.earliest`, the
+first valid UTC date for a new check, and `recheck.counts`, the last
+recorded counter values by display name. Absent counters are unknown.
+Demo data, API matches and posts already reviewed today omit `recheck`.
+The inbox is read-only. The CLI checks the current record again on apply.
 
 ## Review records and MCP
 

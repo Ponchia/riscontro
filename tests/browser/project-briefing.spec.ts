@@ -447,3 +447,83 @@ test('a public post draft strips tracking, stays local and exports reviewed post
   await expect(project).toBeEnabled();
   await expect(save).toBeHidden();
 });
+
+test('checking a saved promotion requires fresh counts and produces a scoped offline preview', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const id = 'mention:bronto-ui:' + 'a'.repeat(64);
+  const url = 'https://x.com/i/status/12345';
+  await page.route('**/api/v1/discussions?**', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.demo = false;
+    data.generatedAt = '2026-03-10T12:00:00Z';
+    data.items = [
+      {
+        projectId: 'bronto-ui',
+        resourceId: 'ui-repo',
+        id,
+        url,
+        date: '2026-03-01',
+        title: 'X · Promotion · Replies 0 · Likes 31 · Reviewed 2026-03-08',
+        promotion: true,
+        recheck: { earliest: '2026-03-09', counts: { Replies: 0, Likes: 31 } },
+      },
+    ];
+    await route.fulfill({ response, json: data });
+  });
+  await page.getByRole('button', { name: 'Discussions', exact: true }).click();
+  const toggle = page.getByRole('button', { name: 'Check counts' });
+  await toggle.press('Enter');
+  const form = page.getByRole('form', { name: 'Check saved post counts' });
+  const replies = form.getByLabel('Replies');
+  await expect(replies).toBeFocused();
+  await expect(replies).toHaveValue('');
+  const requests: string[] = [];
+  page.on('request', (req) => requests.push(req.url()));
+  const save = form.getByRole('button', { name: 'Download count update' });
+  const day = form.getByLabel('Counts checked');
+  await expect(day).toHaveValue('2026-03-10');
+  await replies.fill('3');
+  await form.getByRole('checkbox').check();
+  await expect(save).toBeDisabled();
+  await form.getByLabel('Likes').fill('29');
+  await expect(form).toContainText('Saved 0 · +3');
+  await expect(form).toContainText('Saved 31 · -2');
+  await day.fill('2026-03-08');
+  await expect(save).toBeDisabled();
+  await day.fill('2026-03-09');
+  await form.getByLabel('Views').fill('9999999999999999');
+  await expect(save).toBeDisabled();
+  await form.getByLabel('Views').fill('0');
+  await toggle.click();
+  await expect(form).toBeHidden();
+  await toggle.click();
+  await expect(replies).toHaveValue('3');
+  const pending = page.waitForEvent('download');
+  await save.click();
+  const file = await pending;
+  expect(file.suggestedFilename()).toBe('post-aaaaaaaaaaaa-2026-03-09.json');
+  expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toEqual([
+    {
+      visibility: 'PUBLIC',
+      url,
+      date: '2026-03-01',
+      kind: 'promotion',
+      replies: 3,
+      likes: 29,
+      views: 0,
+    },
+  ]);
+  await expect(form.locator('code')).toHaveText(
+    'node dist/cli.js mentions bronto-ui --resource ui-repo --source reviewed --input .riscontro/' +
+      file.suggestedFilename() +
+      ' --observed-on 2026-03-09 --only ' +
+      id,
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await replies.fill('4');
+  await expect(form.locator('code')).toBeHidden();
+  expect(requests).toEqual([]);
+});

@@ -1,4 +1,5 @@
-import { metrics } from '../web/reviewed-link.js';
+import { metrics, reviewedLink } from '../web/reviewed-link.js';
+import { addDays, dateInZone } from './time.js';
 
 // These labels are emitted by our discussion collectors. A missing field is
 // unknown. In particular a closed question has no comparable answer count.
@@ -49,6 +50,34 @@ function snapshot(title: string) {
   }
   if (network === 'Stack Overflow' && !question) return;
   return { network, target, stamp, counts, question };
+}
+
+/** Only the visible inbox page needs a baseline. No historical counts
+ * should be copied forward as if observed again. */
+export function reviewBaseline(
+  post: { id: string; title: string; url?: string | undefined; date: string },
+  now: Date,
+) {
+  const link = reviewedLink(post.url);
+  if (
+    !link ||
+    link.url !== post.url ||
+    !/^mention:[a-z][a-z0-9_-]{0,63}:[a-f0-9]{64}$/.test(post.id)
+  )
+    return;
+  const previous = snapshot(post.title);
+  if (!previous || previous.network !== link.label) return;
+  let earliest = post.date;
+  if (previous.stamp !== 'Saved file') {
+    const last = previous.stamp.slice('Reviewed '.length);
+    if (last < post.date || last >= dateInZone(now)) return;
+    try {
+      earliest = addDays(last, 1);
+    } catch {
+      return;
+    }
+  }
+  return { earliest, counts: Object.fromEntries(previous.counts) };
 }
 
 /** Recheck under the same SQLite transaction as the write. A saved file
