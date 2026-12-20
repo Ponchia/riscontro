@@ -31,12 +31,39 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED: ${{ github.event.workflow_run.head_sha }}
+          VERIFY_RUN: ${{ github.event.workflow_run.id }}
         run: |
           set -euo pipefail
           sha="$(git rev-parse HEAD)"
-          if [[ -n "$EXPECTED" ]]; then test "$sha" = "$EXPECTED"; fi
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$sha&status=success" \
-            | jq -e --arg sha "$sha" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")'
+          api="repos/$GITHUB_REPOSITORY/actions"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            test "$sha" = "$EXPECTED"
+            [[ "$VERIFY_RUN" =~ ^[0-9]+$ ]]
+            # The success-filtered list can lag the completion event.
+            # Read the triggering run directly and retry only a pending status.
+            for attempt in 1 2 3 4; do
+              run="$(gh api "$api/runs/$VERIFY_RUN")"
+              jq -e --arg sha "$sha" --arg id "$VERIFY_RUN" '
+                (.id | tostring) == $id and .path == ".github/workflows/ci.yml" and
+                .head_sha == $sha and .head_branch == "main" and .event == "push"
+              ' <<<"$run" > /dev/null
+              if jq -e '.status == "completed"' <<<"$run" > /dev/null; then
+                jq -e '.conclusion == "success"' <<<"$run" > /dev/null
+                break
+              fi
+              jq -e '.status == "in_progress" and .conclusion == null' <<<"$run" > /dev/null
+              if [[ "$attempt" == 4 ]]; then
+                echo "::error::Verification run $VERIFY_RUN still pending for $sha"
+                exit 1
+              fi
+              sleep 5
+            done
+          else
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            gh api "$api/workflows/ci.yml/runs?branch=main&event=push&head_sha=$sha&status=success" \
+              | jq -e --arg sha "$sha" 'any(.workflow_runs[]; .head_sha == $sha and .conclusion == "success")'
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$sha"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
