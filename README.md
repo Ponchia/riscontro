@@ -24,6 +24,12 @@ let you import daily totals, compare campaigns, review mentions, pair a
 project with its site and share a weekly summary. Additional sources and
 billing require private configuration. The public demo uses sample data.
 
+[Review your portfolio](docs/hosted-sources.md#review-your-portfolio)
+to find missed targets and overdue replies. Compare two measures around
+a release or site change, download a year of weekly readings, or
+[recover package downloads](docs/hosted-sources.md#recover-package-downloads)
+from npm and PyPI files.
+
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding
 to the source dates behind it, including missing days and sampled measurements.

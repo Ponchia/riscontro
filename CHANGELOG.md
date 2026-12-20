@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add an owner portfolio, pinned measures and weekly comparisons across
+  up to 52 weeks. Show two series around releases, website changes and
+  milestones. Export weekly readings with coverage and provisional status.
+- Let hosted maintainers preview saved npm or PyPI downloads in the browser.
+  Confirm only new dates and block conflicting files or stale previews.
+
 - Count verified Netlify form enquiries in the browser. Download just the
   counts or review and import them by reporting day and time zone.
 - Share public GitHub response and package dependent reports across

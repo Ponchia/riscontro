@@ -8,7 +8,7 @@ import { summary } from './week.js';
 import { history, lastWeek } from './history.js';
 import { openInstallation } from '../installation.js';
 import { projectInfo } from './sources.js';
-import { snapshot, prefs, signals } from './signals.js';
+import { snapshot, prefs, signals, readSnapshot } from './signals.js';
 
 export function spaces(users: Accounts, owner: Owner) {
   const root = users.primary(owner.id);
@@ -168,6 +168,8 @@ export async function archive(root: string, users: Accounts, owner: Owner, now: 
     goal: owner.goal,
     created: now.toISOString(),
     settings: prefs(users, id),
+    focus: readSnapshot<string>(users, id, 'focus'),
+    milestones: readSnapshot(users, id, 'milestones') ?? [],
     weekly: await history(join(root, id), lastWeek(now).from),
     entries,
     project,
