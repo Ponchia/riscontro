@@ -1,7 +1,8 @@
 # Contributing
 
 Use Node 24.15+ and the locked npm dependencies. Read AGENTS.md and the docs
-router. Open a focused branch; run `npm run check`, browser tests and the local
+router. Open a focused branch from `dev` and a pull request against `dev`; `main`
+holds released versions only. Run `npm run check`, browser tests and the local
 D1 contract before proposing changes. A fixture must demonstrate each new
 provider field, pagination boundary and metric operation. Keep real credentials
 and analytics out of commits, reports and screenshots.
