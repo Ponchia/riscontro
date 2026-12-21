@@ -48,6 +48,23 @@ git ls-remote origin 'refs/entire/*'   # prints nothing
 Pages, the container image and the MCP registry entry follow `main`, so they
 change only with a release.
 
+### Land a change through a Trail
+
+Start the agent session inside a worktree of `dev`, so Entire links the session
+to the commits it makes. Then publish the branch and let the Trail drive review
+and merge:
+
+```sh
+git push -u origin HEAD:<branch>
+entire trail create --base dev --title "<change>" --branch <branch>
+entire trail ci-pr                # opens the pull request into dev; CI runs there
+entire trail merge --dry-run      # lists any gate that still blocks
+entire trail merge
+```
+
+The merge uses the repository's squash setting, so `dev` gains one commit per
+Trail.
+
 ### Release a version
 
 1. On `dev`, update `package.json`, the lockfile, `server.json` and the
