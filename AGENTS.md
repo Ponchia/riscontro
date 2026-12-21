@@ -23,6 +23,16 @@ Run `npm run check`, `npm run test:browser`, `npm run test:d1` and
 Those maintainer helpers are not prerequisites for external contributors.
 Run `git status --short --branch` before editing. Do not overwrite parallel work.
 
+## Branches and changes
+
+Develop on `dev`; `main` changes only through a release
+([docs/releasing.md#branches](docs/releasing.md#branches)). Base every branch and
+worktree on `origin/dev` and open pull requests against `dev`, or use an Entire
+Trail with `--base dev` and `entire trail ci-pr` for its CI. Start agent
+sessions inside the worktree, so Entire links the session to its commits.
+Never push `refs/entire/*` to this repository; checkpoints belong to the private
+remote in `.entire/settings.json`.
+
 ## Hazards
 
 - `.riscontro/`, `riscontro.config.json`, the legacy `.pulse/` and `pulse.config.json`,

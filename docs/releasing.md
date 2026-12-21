@@ -17,6 +17,53 @@ public preview URLs and cron triggers. GitHub Pages publishes a separate
 static website from synthetic data. The release workflow never deploys a
 private collector.
 
+## Branches
+
+Since 21 December 2026 development happens on `dev`. `main` is the default
+branch and holds one squash commit per public release.
+
+| Branch | Moves by                                            | Rules                                                             |
+| ------ | --------------------------------------------------- | ----------------------------------------------------------------- |
+| `dev`  | squash-merged pull requests (one commit per change) | pull request, green `Verify Riscontro`, no force push or deletion |
+| `main` | one squash-merged release pull request from `dev`   | as `dev`, plus `Release comes from dev`; squash only              |
+
+Changes are developed through [Entire](https://entire.com) Trails based on
+`dev`. Each Trail's pull request runs the normal CI, and the agent sessions
+behind its commits are kept as Entire checkpoints. Checkpoints contain
+transcripts, so they go to a separate private repository named in
+`.entire/settings.json`, never to this public repository. The public repository
+must hold no `refs/entire/*`:
+
+```sh
+git ls-remote origin 'refs/entire/*'   # prints nothing
+```
+
+Pages, the container image and the MCP registry entry follow `main`, so they
+change only with a release.
+
+### Release a version
+
+1. On `dev`, update `package.json`, the lockfile, `server.json` and the
+   CHANGELOG together through a normal pull request.
+2. Open the release pull request and merge it with a squash. Its title and body
+   become the release commit on `main`:
+
+   ```sh
+   v=0.2.0-beta.7
+   gh pr create --base main --head dev --title "Riscontro $v" --body "<CHANGELOG section>"
+   gh pr merge <number> --squash
+   ```
+
+3. Tag the release commit on `main` as described under
+   [npm beta releases](#npm-beta-releases).
+4. Merge `main` back into `dev` with a merge commit. It changes no files and
+   keeps the next release's diff to the work since this one:
+
+   ```sh
+   gh pr create --base dev --head main --title "Sync dev with Riscontro $v" --body ""
+   gh pr merge <number> --merge
+   ```
+
 ## Review gates
 
 From a fresh checkout with the locked dependencies:
