@@ -155,6 +155,20 @@ test('a creator workspace compares posts, records weekly results and stays separ
   await new HostedJobs(root, users, origin, async () => new Response(feed())).tick(later(3));
   assert.match(mails.at(-1)!, /enquiries · 4/);
   assert.doesNotMatch(mails.at(-1)!, /Private title/);
+  // The owner's language covers the page and the email, still without titles.
+  await a.tool('options', {
+    language: 'it',
+    reviewWeeks: 4,
+    threshold: 7,
+    quiet: 0,
+    notify: false,
+    closed: [],
+  });
+  const { digest } = (await a.me()).review;
+  assert.equal(digest.subject, 'La tua settimana con Riscontro');
+  assert.match(digest.lines.join('\n'), /^Pubblicati · \d+ \(settimana precedente: \d+\)$/m);
+  assert.match(digest.lines.join('\n'), /^Richieste · 4 /m);
+  assert.doesNotMatch(digest.lines.join(' '), /Private title/);
 });
 
 test('imports, limits, pause and stop apply to followed accounts', async (t) => {

@@ -1,6 +1,7 @@
 import type { Checkin } from './history.js';
 import type { perspective } from './signals.js';
 
+const goals = ['bookings', 'enquiries', 'calls', 'orders', 'signups'];
 const copy = {
   en: {
     subject: 'Your Riscontro week',
@@ -75,6 +76,53 @@ const copy = {
     next: 'Testez le bouton de contact ou d’achat.',
   },
 };
+const creatorCopy = {
+  it: {
+    published: 'Pubblicati',
+    before: 'settimana precedente',
+    best: 'Post recenti sopra il tuo risultato abituale',
+    open: 'Apri Contenuti per vedere quali.',
+    none: 'Apri Contenuti per confrontare i tuoi post recenti.',
+  },
+  de: {
+    published: 'Veröffentlicht',
+    before: 'Vorwoche',
+    best: 'Neuere Beiträge über deinem üblichen Ergebnis',
+    open: 'Öffne Inhalte, um zu sehen, welche.',
+    none: 'Öffne Inhalte, um deine neueren Beiträge zu vergleichen.',
+  },
+  fr: {
+    published: 'Publications',
+    before: 'semaine précédente',
+    best: 'Publications récentes au-dessus de votre résultat habituel',
+    open: 'Ouvrez Contenus pour voir lesquelles.',
+    none: 'Ouvrez Contenus pour comparer vos publications récentes.',
+  },
+};
+/** Counts only. Post titles stay in the workspace. English keeps its own fuller text. */
+export function creatorBriefing(
+  language: string,
+  goal: string,
+  week: { published: number; before: number; best: number },
+  current: Checkin,
+  prior: Checkin | undefined,
+) {
+  if (!Object.hasOwn(creatorCopy, language)) return;
+  const t = copy[language as keyof typeof creatorCopy],
+    c = creatorCopy[language as keyof typeof creatorCopy];
+  const label = t.goals[goals.indexOf(goal)];
+  const line = (name: string, now: number | null, then: number | null | undefined) =>
+    name + ' · ' + (now ?? '—') + ' (' + c.before + ': ' + (then ?? '—') + ')';
+  return {
+    subject: t.subject,
+    account: t.account,
+    lines: [
+      line(c.published, week.published, week.before),
+      line(label!, current.outcomes, prior?.outcomes),
+      ...(week.best ? [c.best + ' · ' + week.best, c.open] : [c.none]),
+    ],
+  };
+}
 export function briefing(
   language: string,
   goal: string,
@@ -84,7 +132,7 @@ export function briefing(
   audit?: { date: string; errors: number; incomplete: boolean },
 ) {
   const t = copy[language as keyof typeof copy] ?? copy.en;
-  const label = t.goals[['bookings', 'enquiries', 'calls', 'orders', 'signups'].indexOf(goal)];
+  const label = t.goals[goals.indexOf(goal)];
   const task =
     measure === 'page'
       ? t.page

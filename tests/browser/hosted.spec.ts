@@ -346,7 +346,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await go('Portfolio');
     await expect(tools).toContainText('Google Business Profile · call clicks · office');
     await go('Preferences');
-    await page.getByLabel('Weekly website summary language').selectOption('it');
+    await page.getByLabel('Weekly summary language').selectOption('it');
     await button('Save report options').click();
     await button('Home').click();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
