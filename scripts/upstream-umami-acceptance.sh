@@ -4,7 +4,7 @@
 # Starts the pinned upstream image and a disposable Postgres with rootless
 # Podman, on an internal network without outbound access, published on one
 # loopback port only. The test file writes a wholly synthetic dataset, reads
-# it back through Pulse's pinned transport and compares exact values.
+# it back through Riscontro's pinned transport and compares exact values.
 # No external account, user data, secret, public listener or deployment.
 #
 #   PULSE_UPSTREAM_KEEP_IMAGES=1   keep images this run pulled (default: remove them)
