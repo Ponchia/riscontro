@@ -67,7 +67,9 @@ entire trail merge
 title, because the squash commit on `dev` takes the pull request title; keep
 the hidden marker in its body. The Trail's Checks gate waits for every pull
 request check, its Findings gate blocks on unresolved high-severity agent
-findings, and nobody can bypass them.
+findings, and nobody can bypass them. Entire merges with the method the
+repository allows, and only squash is allowed, so each Trail lands on `dev` as
+one commit.
 
 ### Release a version
 
@@ -87,11 +89,15 @@ findings, and nobody can bypass them.
 3. Tag the release commit on `main` as described under
    [npm beta releases](#npm-beta-releases).
 4. Merge `main` back into `dev` with a merge commit. It changes no files and
-   keeps the next release's diff to the work since this one:
+   keeps the next release's diff to the work since this one. Merge commits are
+   allowed only for this pull request, so turn them on before it merges and off
+   again after:
 
    ```sh
    gh pr create --base dev --head main --title "Sync dev with Riscontro $v" --body ""
+   gh api -X PATCH repos/Ponchia/riscontro -F allow_merge_commit=true
    gh pr merge <number> --merge
+   gh api -X PATCH repos/Ponchia/riscontro -F allow_merge_commit=false
    ```
 
 ## Review gates
