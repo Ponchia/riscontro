@@ -49,7 +49,12 @@ export function postLine(el, post, platforms) {
   } else if (!post.settled) result.append(el('span', 'Too early', 'early'));
   const figures = Object.keys(metricNames)
     .filter((key) => post.counts[key] !== undefined)
-    .map((key) => amount(post.counts[key]) + ' ' + metricNames[key]);
+    .map(
+      (key) =>
+        amount(post.counts[key]) +
+        ' ' +
+        (post.counts[key] === 1 ? metricNames[key].slice(0, -1) : metricNames[key]),
+    );
   result.append(el('small', figures.join(' · ') || 'No counts'));
   row.append(main, result);
   return row;
@@ -102,6 +107,7 @@ export function contentPanel(
     area.append(advice);
     if (empty) {
       accounts(report, true);
+      keyed(report);
       manual(report, false);
       return;
     }
@@ -160,6 +166,7 @@ export function contentPanel(
     reach(report);
     posts(report);
     accounts(report, false);
+    keyed(report);
     manual(report, false);
   }
   function reach(report) {
@@ -292,10 +299,11 @@ export function contentPanel(
     section.append(
       hint('We read public posts once a day. No password is needed and nothing is ever posted.'),
     );
-    if (report.keyed.length) keyed(section, report);
   }
-  function keyed(parent, report) {
-    const section = box(parent, 'Connect a newsletter or podcast tool');
+  function keyed(report) {
+    if (!report.keyed.length) return;
+    const section = box(area, 'Connect a newsletter or podcast tool');
+    section.className = 'content-section';
     const add = form(section, 'Test and connect', (v) =>
       act('content-key', { platform: v.platform, key: v.key }, ({ accounts }) =>
         accounts.map(({ name, checked }) => outcome({ checked }, name)).join(' '),
