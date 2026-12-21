@@ -77,7 +77,11 @@ const labels = {
   },
 };
 const sectionOf = (page) => Object.keys(sections).find((key) => sections[key].includes(page));
-const known = (page) => (sectionOf(page) ? page : 'overview');
+// Returns our own page name, never the text from the address bar.
+const known = (text) =>
+  Object.values(sections)
+    .flat()
+    .find((page) => page === text) ?? 'overview';
 let selected = known(location.hash.slice(1));
 let show;
 /** Used by links outside the panel, and by the browser's back button. */
@@ -359,7 +363,7 @@ export function workspace(model, request, load, run, resume) {
     news.append(banner);
   }
   function open(key, focus) {
-    selected = usable(key) ? key : 'overview';
+    selected = usable(key) ? known(key) : 'overview';
     const section = sectionOf(selected);
     for (const b of nav.children)
       if (b.dataset.section === section) b.setAttribute('aria-current', 'true');
@@ -382,9 +386,10 @@ export function workspace(model, request, load, run, resume) {
     }
     panel.replaceChildren();
     panel.hidden = selected === 'overview';
-    if (actions[selected]) {
+    const draw = Object.hasOwn(actions, selected) ? actions[selected] : undefined;
+    if (typeof draw === 'function') {
       panel.append(el('h2', words[selected]));
-      actions[selected](focus);
+      draw(focus);
     }
   }
   show = open;
