@@ -530,6 +530,26 @@ function business(r, manual) {
   show('shared', !!r.content);
   $('sharedRows').replaceChildren();
   if (r.content) standouts(styled, $('sharedRows'), r.content);
+  if (r.content?.rhythm) {
+    const { published, quiet } = r.content.rhythm;
+    $('sharedRows').append(
+      styled(
+        'p',
+        'You typically had ' +
+          fmt(published.typical) +
+          ' ' +
+          model.goal +
+          ' in weeks with a new post (' +
+          published.weeks +
+          ' weeks) and ' +
+          fmt(quiet.typical) +
+          ' in weeks without one (' +
+          quiet.weeks +
+          '). Other things may explain the difference.',
+        'hint',
+      ),
+    );
+  }
   text(
     'basis',
     creator

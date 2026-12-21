@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import * as z from 'zod/mini';
 import { invariant, RiscontroError } from '../errors.js';
 import type { Fetcher } from '../http.js';
+import { csvCell } from '../report-export.js';
 import { addDays, dateInZone, day } from '../time.js';
 import { isKeyed, readKeyed, type KeyedId } from './keyed.js';
 import {
@@ -402,6 +403,20 @@ export function libraryItems(db: DatabaseSync, workspace: string, from: string):
     counts.set(String(r.item), item);
   }
   return items.map((item) => ({ ...item, counts: counts.get(item.id) ?? {} }));
+}
+/** The whole library in the layout that the importer reads. */
+export function contentCsv(db: DatabaseSync, workspace: string) {
+  const header = ['date', 'platform', 'title', 'url', 'format', 'topic', ...contentMetrics];
+  const rows = libraryItems(db, workspace, '').map((item) => [
+    item.published,
+    item.platform,
+    item.title,
+    item.url,
+    item.format,
+    item.topic,
+    ...contentMetrics.map((metric) => item.counts[metric] ?? null),
+  ]);
+  return [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 export function exportContent(db: DatabaseSync, workspace: string) {
   return {

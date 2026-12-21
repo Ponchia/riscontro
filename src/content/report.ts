@@ -8,6 +8,9 @@ export const settleDays = 7;
 /** Fewer posts than this have no meaningful "usual". */
 export const minimumPosts = 4;
 const minimumGroup = 3;
+/** Every post has a weekday, so chance alone makes one look good. Ask for more. */
+const minimumWeekday = 5;
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export interface ReportedPost {
   id: string;
@@ -34,7 +37,7 @@ export interface PlatformSummary {
   settled: number;
 }
 export interface Pattern {
-  kind: 'topic' | 'format';
+  kind: 'topic' | 'format' | 'weekday';
   name: string;
   posts: number;
   multiple: number;
@@ -144,6 +147,7 @@ export function contentReport(
   for (const [kind, name] of [
     ['topic', (p: ReportedPost) => p.topic],
     ['format', (p: ReportedPost) => p.format],
+    ['weekday', (p: ReportedPost) => weekdays[new Date(p.published + 'T00:00Z').getUTCDay()]!],
   ] as const) {
     const groups = new Map<string, number[]>();
     for (const post of posts) {
@@ -155,10 +159,17 @@ export function contentReport(
     }
     // One group has nothing to be compared with.
     if (groups.size < 2) continue;
-    const ready = [...groups].filter(([, values]) => values.length >= minimumGroup);
+    const ready = [...groups].filter(
+      ([, values]) => values.length >= (kind === 'weekday' ? minimumWeekday : minimumGroup),
+    );
     for (const [key, values] of ready)
       // A single group is worth a line only when it stands out.
-      if (ready.length > 1 || median(values) >= 1.3)
+      // A weekday needs both: another day to compare with and a clear lead.
+      if (
+        kind === 'weekday'
+          ? ready.length > 1 && median(values) >= 1.3
+          : ready.length > 1 || median(values) >= 1.3
+      )
         patterns.push({ kind, name: key, posts: values.length, multiple: round(median(values)) });
   }
   patterns.sort((a, b) => b.multiple - a.multiple || a.name.localeCompare(b.name));
@@ -187,6 +198,39 @@ export function contentReport(
       checked,
       issue: issue === 'retry' && checked === null ? null : issue,
     })),
+  };
+}
+/** Weeks with and without a post beside the owner's own weekly results. */
+export interface Rhythm {
+  published: { weeks: number; typical: number };
+  quiet: { weeks: number; typical: number };
+}
+const minimumWeeks = 4;
+export function rhythm(
+  db: DatabaseSync,
+  workspace: string,
+  weeks: { from: string; outcomes: number | null }[],
+): Rhythm | undefined {
+  // Platforms list only recent posts. Before an account's oldest known post
+  // we cannot tell a quiet week from one we never saw.
+  const start = db
+    .prepare(
+      'SELECT MAX(first) AS start FROM (SELECT MIN(published) AS first FROM content_items WHERE workspace=? GROUP BY platform,handle)',
+    )
+    .get(workspace)?.start;
+  if (typeof start !== 'string') return;
+  const some = db.prepare(
+    'SELECT 1 FROM content_items WHERE workspace=? AND published BETWEEN ? AND ? LIMIT 1',
+  );
+  const published: number[] = [],
+    quiet: number[] = [];
+  for (const { from, outcomes } of weeks)
+    if (outcomes !== null && from >= start)
+      (some.get(workspace, from, addDays(from, 6)) ? published : quiet).push(outcomes);
+  if (published.length < minimumWeeks || quiet.length < minimumWeeks) return;
+  return {
+    published: { weeks: published.length, typical: median(published) },
+    quiet: { weeks: quiet.length, typical: median(quiet) },
   };
 }
 function suggest(
@@ -229,7 +273,9 @@ function suggest(
       title:
         pattern.kind === 'topic'
           ? 'Plan another post about ' + pattern.name
-          : 'Try another ' + pattern.name,
+          : pattern.kind === 'format'
+            ? 'Try another ' + pattern.name
+            : 'Publish your next post on a ' + pattern.name,
       detail:
         'Your ' +
         pattern.posts +

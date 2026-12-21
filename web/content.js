@@ -115,6 +115,7 @@ export function contentPanel(
         ['30', 'Last 30 days'],
         ['90', 'Last 90 days'],
         ['365', 'Last 12 months'],
+        ['3650', 'Everything'],
       ],
       String(period),
     );
@@ -136,7 +137,7 @@ export function contentPanel(
         meter.value = p.multiple;
         meter.setAttribute('aria-hidden', 'true');
         line.append(
-          el('span', (p.kind === 'topic' ? '#' : '') + p.name),
+          el('span', (p.kind === 'topic' ? '#' : p.kind === 'weekday' ? 'On ' : '') + p.name),
           meter,
           el('b', times(p.multiple)),
           el('small', p.posts + ' posts'),
@@ -226,6 +227,9 @@ export function contentPanel(
     fill();
     area.append(list);
     if (report.omitted) area.append(hint(report.omitted + ' older posts are not listed.'));
+    button(area, 'Download all posts (CSV)', async () =>
+      download('riscontro-posts.csv', (await api('content-file')).csv, 'text/csv'),
+    );
   }
   function accounts(report, open) {
     const section = box(area, 'Where you publish (' + report.accounts.length + ')');

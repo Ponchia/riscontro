@@ -5,7 +5,7 @@ import { projectReport, type ProjectReport } from '../report.js';
 import { growthAlerts } from '../growth-alerts.js';
 import { addDays, previous, reportRange, days } from '../time.js';
 import { hasWeeks, type Owner, type Grant, type Accounts } from './accounts.js';
-import { contentReport } from '../content/report.js';
+import { contentReport, rhythm } from '../content/report.js';
 import { readSnapshot, prefs, perspective, signals } from './signals.js';
 import { briefing } from './briefing.js';
 import type { PageHistory, Snapshot } from './providers.js';
@@ -309,6 +309,11 @@ export async function summary(
             best: content.best,
             platforms: content.platforms,
             suggestion: content.suggestion,
+            rhythm: rhythm(
+              users!.db,
+              owner.id,
+              weeks.filter((w) => !settings?.closed.includes(w.from)),
+            ),
           }
         : undefined,
     actions: creator ? creatorActions : actions,

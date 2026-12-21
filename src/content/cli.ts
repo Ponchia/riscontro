@@ -13,6 +13,7 @@ import {
   checkAccount,
   contentAccounts,
   contentSchema,
+  contentCsv,
   followAccount,
   followKeyed,
   importPosts,
@@ -183,6 +184,10 @@ export async function contentCli(
         );
         return 0;
       }
+      case 'export':
+        // Always the full library. Redirect it to a private file.
+        process.stdout.write(contentCsv(db, workspace));
+        return 0;
       case 'add': {
         const [, platform, handle] = args;
         if (platform && isKeyed(platform)) {
