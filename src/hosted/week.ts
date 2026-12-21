@@ -7,7 +7,7 @@ import { addDays, previous, reportRange, days } from '../time.js';
 import { hasWeeks, type Owner, type Grant, type Accounts } from './accounts.js';
 import { contentReport, rhythm } from '../content/report.js';
 import { readSnapshot, prefs, perspective, signals } from './signals.js';
-import { briefing } from './briefing.js';
+import { briefing, creatorBriefing } from './briefing.js';
 import type { PageHistory, Snapshot } from './providers.js';
 import { checkGrant } from './setup.js';
 
@@ -267,7 +267,19 @@ export async function summary(
               }
             : undefined,
         )
-      : undefined;
+      : creator && settings && current && content
+        ? creatorBriefing(
+            settings.language,
+            owner.goal!,
+            {
+              published: publishedIn(window),
+              before: publishedIn(previous(window)),
+              best: content.best.length,
+            },
+            current,
+            prior,
+          )
+        : undefined;
   if (digest && settings?.language !== 'en') lines = [...digest.lines];
   else if (digest) lines.push(digest.lines[1]!, digest.lines[2]!, ...digest.lines.slice(4));
   if (users && (!digest || settings?.language === 'en')) {

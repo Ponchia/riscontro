@@ -1314,7 +1314,7 @@ export function workspace(model, request, load, run, resume) {
     o.f.append(fields);
     field(
       fields,
-      'Weekly website summary language',
+      'Weekly summary language',
       'language',
       [
         ['en', 'English'],
