@@ -8,6 +8,7 @@ import {
   followAccount,
   importPosts,
   removePost,
+  setTitle,
   setTopic,
   unfollowAccount,
 } from '../content/library.js';
@@ -16,8 +17,9 @@ import { manualPlatforms, platformIds, platforms } from '../content/platforms.js
 import { prefs } from './signals.js';
 
 const shownPosts = 100;
-const perPass = 6;
-const perDay = 5000;
+const perPass = 48;
+const together = 8;
+const perDay = 20000;
 const account = z.strictObject({
   platform: z.string().check(z.maxLength(20)),
   handle: z.string().check(z.maxLength(300)),
@@ -99,9 +101,14 @@ export async function contentCommand(
       return importPosts(db, id, value, now);
     case 'content-topic': {
       const v = read(
-        z.strictObject({ id: identifier, topic: z.string().check(z.maxLength(60)) }),
+        z.strictObject({
+          id: identifier,
+          topic: z.string().check(z.maxLength(60)),
+          title: z.optional(z.string().check(z.maxLength(400))),
+        }),
         value,
       );
+      if (v.title !== undefined) setTitle(db, id, v.id, v.title);
       setTopic(db, id, v.id, v.topic);
       break;
     }
@@ -134,7 +141,12 @@ export async function contentRound(users: Accounts, now: Date, fetcher?: Fetcher
        WHERE c.due<=? AND o.paused=0 AND COALESCE(l.stop,0)=0 ORDER BY c.due,c.workspace LIMIT ?`,
     )
     .all(+now, perPass);
-  for (const row of due) {
+  // Nearly all of a check is waiting for the platform, so a few run side by side.
+  const queue = due.values();
+  const work = async () => {
+    for (const row of queue) await checkNext(row);
+  };
+  const checkNext = async (row: (typeof due)[number]) => {
     const workspace = String(row.workspace),
       platform = String(row.platform),
       handle = String(row.handle);
@@ -142,9 +154,10 @@ export async function contentRound(users: Accounts, now: Date, fetcher?: Fetcher
       users.db
         .prepare('UPDATE content_accounts SET due=? WHERE workspace=? AND platform=? AND handle=?')
         .run(+now + 3600000, workspace, platform, handle);
-      continue;
+      return;
     }
     await checkAccount(users.db, workspace, { platform, handle }, now, fetcher);
-  }
+  };
+  await Promise.all(Array.from({ length: together }, work));
   return due.length;
 }

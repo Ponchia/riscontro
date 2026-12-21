@@ -68,7 +68,8 @@ riscontro content [--days 90] [--demo] [--json]  See which of your posts did bet
 riscontro content add PLATFORM ACCOUNT   Follow a public account: youtube, bluesky, mastodon,
                                          substack, medium, devto, podcast or hackernews
 riscontro content sync                   Read your followed accounts again
-riscontro content import --input FILE    Add LinkedIn, newsletter or other posts from CSV
+riscontro content import --input FILE    Add an export from LinkedIn, X, YouTube Studio or Meta,
+                                         or your own CSV
 riscontro content template               Print the CSV columns
 riscontro content remove PLATFORM ACCOUNT  Stop following an account and keep its history
 riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
@@ -167,7 +168,7 @@ Start
 Content you share
   riscontro content --demo               Sample report
   riscontro content add PLATFORM ACCOUNT YouTube, Bluesky, Mastodon, Substack, podcasts and more
-  riscontro content import --input FILE  LinkedIn, newsletters and other posts from CSV
+  riscontro content import --input FILE  A LinkedIn, X, YouTube or Meta export, or your CSV
   riscontro content                      Which posts did better than usual
 
 Projects and websites
@@ -279,6 +280,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       format: { type: 'string' },
       out: { type: 'string' },
       input: { type: 'string' },
+      platform: { type: 'string' },
+      columns: { type: 'string' },
       'input-format': { type: 'string' },
       'fail-on-conflict': { type: 'boolean' },
       suite: { type: 'string' },

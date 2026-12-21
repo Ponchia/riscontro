@@ -5,9 +5,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { RiscontroError } from '../errors.js';
 import type { Fetcher } from '../http.js';
 import { localDatabase } from '../local-paths.js';
-import { privateText } from '../private-input.js';
+import { privateBytes } from '../private-input.js';
 import { addDays, dateInZone } from '../time.js';
-import { contentRows, contentTemplate } from '../../web/content-csv.js';
+import { contentTemplate } from '../../web/content-csv.js';
+import { batches, importFields, readPosts } from '../../web/content-import.js';
 import {
   checkAccount,
   contentAccounts,
@@ -26,6 +27,8 @@ interface Options {
   demo?: boolean;
   days?: string;
   input?: string;
+  platform?: string;
+  columns?: string;
   json?: boolean;
   apply?: boolean;
 }
@@ -100,6 +103,37 @@ function seed(db: DatabaseSync, now: Date) {
     }),
     now,
   );
+}
+
+/** A file we do not know needs its columns named, for example date=Sent,title=Subject. */
+async function recognize(bytes: Uint8Array, options: Options) {
+  try {
+    const found = await readPosts(bytes);
+    if ('rows' in found) return found;
+    if (!options.columns || !options.platform)
+      throw new RiscontroError(
+        'SCHEMA',
+        'This export is new to us. Its columns are: ' +
+          found.headers.filter(Boolean).map(plain).join(', ') +
+          '. Add --platform newsletter --columns "date=COLUMN,title=COLUMN,views=COLUMN". Fields: ' +
+          importFields.join(', ') +
+          '.',
+      );
+    const columns: Record<string, number> = {};
+    for (const pair of options.columns.split(',')) {
+      const [field, ...rest] = pair.split('=');
+      const at = found.headers.findIndex(
+        (h) => h.toLowerCase() === rest.join('=').trim().toLowerCase(),
+      );
+      if (!importFields.includes(field!.trim()) || at < 0)
+        throw new RiscontroError('CONFIG', 'Check this column: ' + plain(pair) + '.');
+      columns[field!.trim()] = at;
+    }
+    return await readPosts(bytes, { sheet: found.sheet, platform: options.platform, columns });
+  } catch (error) {
+    if (error instanceof RiscontroError) throw error;
+    throw new RiscontroError('SCHEMA', (error as Error).message);
+  }
 }
 
 export async function contentCli(
@@ -199,15 +233,26 @@ export async function contentCli(
       case 'import': {
         if (!options.input)
           throw new RiscontroError('CONFIG', 'Use riscontro content import --input posts.csv.');
-        let rows;
-        try {
-          rows = contentRows(await privateText(options.input, 1024 * 1024));
-        } catch (error) {
-          if (error instanceof RiscontroError) throw error;
-          throw new RiscontroError('SCHEMA', (error as Error).message);
+        const bytes = await privateBytes(options.input, 8 * 1024 * 1024);
+        const found = await recognize(bytes, options);
+        const result = { source: found.source, added: 0, updated: 0, skipped: found.skipped };
+        for (const rows of batches(found.rows)) {
+          const { added, updated } = importPosts(db, workspace, rows, now);
+          result.added += added;
+          result.updated += updated;
         }
-        const result = importPosts(db, workspace, rows, now);
-        write(result, result.added + ' posts added, ' + result.updated + ' updated.');
+        const skipped = Object.entries(found.skipped).map(([why, n]) => n + ' ' + why + ' skipped');
+        write(
+          result,
+          found.source +
+            ', ' +
+            found.from +
+            ' to ' +
+            found.to +
+            ': ' +
+            [result.added + ' posts added', result.updated + ' updated', ...skipped].join(', ') +
+            '.',
+        );
         return 0;
       }
       default:

@@ -50,10 +50,40 @@ posts the platform returns, up to 50. YouTube returns 15. Older posts already
 in your library stay there, but their counts stop updating once they leave
 that list. Replies and reposts of other people are left out.
 
-## Add LinkedIn, newsletters and other posts
+## Add LinkedIn, X, Instagram, newsletters and other posts
 
-These platforms share no usable public counts. Type a post into the form, or
-import a CSV of up to 200 rows.
+These platforms share no usable public counts, but they let you download your
+own. Choose the downloaded file as it is. Your browser reads it and shows what
+it found before anything is saved.
+
+| Export                                                        | What is read                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| LinkedIn, Analytics, Posts, Export (`.xlsx`)                  | Link, date, impressions and interactions of the strongest posts, up to 50 in each of two lists          |
+| LinkedIn, one post's analytics, Export (`.xlsx`)              | Impressions, reactions, comments, reposts, link clicks and interactions                                 |
+| X, Analytics, Content (`.csv`)                                | Impressions, likes, replies, reposts, link clicks and interactions. Your replies to others are left out |
+| YouTube Studio, Advanced mode, Export (`.zip` or `.csv`)      | Views, and likes, comments and shares when those columns are included. Include Video publish time       |
+| Meta Business Suite, Content, Export lifetime totals (`.csv`) | Views, likes, comments and shares for Instagram or Facebook                                             |
+
+LinkedIn's account export has no post text. A post gets its title from the
+link when the link contains one. Otherwise it shows its date, and you can name
+it under **Edit**. A post that is missing from one of LinkedIn's two lists
+keeps that count unknown.
+
+Platforms change these files without notice, and column names follow your
+language. When a file is not recognized, you match its columns yourself. This
+also works for beehiiv, Kit, Substack, TikTok and other tools. On the command
+line, name the columns:
+
+```sh
+node dist/cli.js content import --input letters.csv \
+  --platform newsletter --columns "date=Sent at,title=Subject,views=Opens"
+```
+
+A date such as 3/4/2026 can mean March or April. Riscontro uses the other
+dates in the file to decide, and refuses the file when none of them can.
+
+You can also type in one post, or write your own list. `date`, `platform` and
+`title` are required.
 
 ```csv
 date,platform,title,url,format,topic,views,likes,comments,shares,clicks
@@ -61,14 +91,13 @@ date,platform,title,url,format,topic,views,likes,comments,shares,clicks
 2026-10-12,newsletter,October letter,,issue,pricing,612,,4,,58
 ```
 
-`date`, `platform` and `title` are required. Use linkedin, x, instagram,
-tiktok, facebook, threads, newsletter, talk, course, blog, reddit or other.
-Write counts as whole numbers without separators. Leave unknown counts blank.
-A zero is a reading. Common column names such as Impressions, Opens and
-Reactions also work.
+Use linkedin, x, instagram, tiktok, facebook, threads, newsletter, talk,
+course, blog, reddit or other. In your own list, write counts as whole numbers
+without separators. Leave unknown counts blank. A zero is a reading.
 
 Import a post again to update its counts. It is matched by link, or by
-platform, date and title when there is no link.
+platform, date and title when there is no link. A post from an account you
+follow is updated rather than added twice.
 
 ## How the comparison works
 

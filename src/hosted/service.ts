@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import * as z from 'zod/mini';
-import { asset, isHostedAsset } from '../server.js';
+import { asset, isHostedAsset, packedAsset } from '../server.js';
 import { handle, secure } from '../api/handler.js';
 import { openInstallation } from '../installation.js';
 import { RiscontroError } from '../errors.js';
@@ -56,7 +56,12 @@ export class HostedService {
   ) {}
   async respond(request: Request, now = new Date()): Promise<Response> {
     try {
-      return secure(await this.route(request, now));
+      const response = secure(await this.route(request, now));
+      // Scripts and styles are public and the same for everyone. Browsers may
+      // keep them, but must ask whether they changed. Everything else is private.
+      if (response.headers.has('ETag') && isHostedAsset(new URL(request.url).pathname))
+        response.headers.set('Cache-Control', 'no-cache');
+      return response;
     } catch (e) {
       if (
         e instanceof RiscontroError &&
@@ -316,9 +321,9 @@ export class HostedService {
     }
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
-    if (isHostedAsset(path)) return asset(path);
+    if (isHostedAsset(path)) return packedAsset(path, req);
     if (path === '/login' || path === '/account' || path === '/account/google-return')
-      return asset('/hosted.html');
+      return packedAsset('/hosted.html', req);
     if (path === '/account/me') {
       if (!owner)
         return Response.json({

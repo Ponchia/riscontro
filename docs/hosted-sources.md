@@ -437,6 +437,7 @@ to purge the selected account. Keep the current `.removed` directory
 independent of older backups. Before starting a restore, place the
 current ledger into the restored directory and keep outbound traffic
 disabled. Startup blocks restored accounts in the ledger. Repeat the
-offline purge before reconnecting. Set and enforce a backup expiry policy
-separately. External mail, provider accounts and backups are outside this
+offline purge before reconnecting. The service's own
+[daily copies](hosted.md#recovery-and-limits) expire after seven days. Set and
+enforce an expiry for copies elsewhere. External mail, provider accounts and backups are outside this
 command's reach.

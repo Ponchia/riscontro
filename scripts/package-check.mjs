@@ -48,6 +48,8 @@ try {
     'web/repair.js',
     'web/content.js',
     'web/content-csv.js',
+    'web/content-import.js',
+    'web/unzip.js',
     'web/weekly-csv.js',
     'web/hosted.css',
     'dist/index.js',

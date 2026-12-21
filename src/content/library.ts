@@ -26,6 +26,7 @@ export function contentSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS content_due ON content_accounts(due);
     CREATE TABLE IF NOT EXISTS content_items(workspace TEXT,id TEXT,platform TEXT NOT NULL,handle TEXT NOT NULL,url TEXT NOT NULL,title TEXT NOT NULL,format TEXT NOT NULL,topic TEXT NOT NULL,published TEXT NOT NULL,seen TEXT NOT NULL,PRIMARY KEY(workspace,id)) STRICT;
     CREATE INDEX IF NOT EXISTS content_published ON content_items(workspace,published);
+    CREATE INDEX IF NOT EXISTS content_link ON content_items(workspace,platform,url);
     CREATE TABLE IF NOT EXISTS content_readings(workspace TEXT,item TEXT,metric TEXT,day TEXT,value INTEGER NOT NULL,PRIMARY KEY(workspace,item,metric,day)) STRICT;
   `);
 }
@@ -124,7 +125,7 @@ function record(db: DatabaseSync, workspace: string, entries: Entry[], observed:
   const save = db.prepare(
     // An empty topic may be filled by the platform. A chosen topic is never replaced.
     `INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace,id) DO UPDATE SET
-     title=excluded.title,url=excluded.url,format=excluded.format,seen=MAX(seen,excluded.seen),
+     title=CASE WHEN excluded.title='' THEN content_items.title ELSE excluded.title END,url=excluded.url,format=excluded.format,seen=MAX(seen,excluded.seen),
      topic=CASE WHEN content_items.topic='' THEN excluded.topic ELSE content_items.topic END`,
   );
   const latest = db.prepare(
@@ -233,7 +234,7 @@ const amount = z.optional(z.nullable(z.int().check(z.gte(0), z.lte(1e12))));
 const row = z.strictObject({
   date: z.string(),
   platform: z.string(),
-  title: z.string().check(z.minLength(1), z.maxLength(400)),
+  title: z.string().check(z.maxLength(400)),
   url: z.optional(z.string().check(z.maxLength(1000))),
   format: z.optional(z.string().check(z.maxLength(40))),
   topic: z.optional(z.string().check(z.maxLength(60))),
@@ -242,6 +243,7 @@ const row = z.strictObject({
   comments: amount,
   shares: amount,
   clicks: amount,
+  engagements: amount,
 });
 const rows = z.array(row).check(z.minLength(1), z.maxLength(contentLimits.rows));
 const label = (value: string | undefined) =>
@@ -258,6 +260,10 @@ export function importPosts(db: DatabaseSync, workspace: string, input: unknown,
       'Check the file. Each row needs a date, a platform, a title and whole counts.',
     );
   const today = dateInZone(now);
+  // A followed account may already hold this post under the platform's own number.
+  const saved = db.prepare(
+    'SELECT id,handle,format FROM content_items WHERE workspace=? AND platform=? AND url=?',
+  );
   const entries = new Map<string, Entry>();
   parsed.data.forEach((item, index) => {
     const where = 'Row ' + (index + 1) + ': ';
@@ -278,20 +284,26 @@ export function importPosts(db: DatabaseSync, workspace: string, input: unknown,
     const url = item.url?.trim() ? publicLink(item.url.trim()) : '';
     if (url === undefined)
       throw new RiscontroError('SCHEMA', where + 'use a public https link or leave it blank.');
-    const title = plainTitle(item.title);
+    const title = plainTitle(item.title, '');
+    if (!title && !url) throw new RiscontroError('SCHEMA', where + 'add a title or a link.');
     const counts: Counts = {};
     for (const metric of contentMetrics) if (item[metric] != null) counts[metric] = item[metric];
-    const id = url
-      ? identify(platform, 'link', url)
-      : identify(platform, 'title', published, title.toLowerCase());
+    const same = url ? saved.get(workspace, platform, url) : undefined;
+    const id = same
+      ? String(same.id)
+      : url
+        ? identify(platform, 'link', url)
+        : identify(platform, 'title', published, title.toLowerCase());
     if (entries.has(id)) throw new RiscontroError('SCHEMA', where + 'this post appears twice.');
     entries.set(id, {
       id,
       platform,
-      handle: '',
+      handle: String(same?.handle ?? ''),
       url,
       title,
-      format: label(item.format) || (platform === 'newsletter' ? 'issue' : 'post'),
+      format:
+        label(item.format) ||
+        String(same?.format ?? (platform === 'newsletter' ? 'issue' : 'post')),
       topic: label(item.topic),
       published,
       counts,
@@ -310,6 +322,17 @@ export function setTopic(db: DatabaseSync, workspace: string, item: string, topi
       .run(label(topic), workspace, item).changes
   )
     throw new RiscontroError('NOT_FOUND', 'This post is no longer in your library.');
+}
+/** Some exports have links but no text, so the owner can name those posts. */
+export function setTitle(db: DatabaseSync, workspace: string, item: string, title: string) {
+  const clean = plainTitle(title, '');
+  if (!clean) throw new RiscontroError('CONFIG', 'Write a title.');
+  if (
+    !db
+      .prepare("UPDATE content_items SET title=? WHERE workspace=? AND id=? AND handle=''")
+      .run(clean, workspace, item).changes
+  )
+    throw new RiscontroError('NOT_FOUND', 'Only posts you added yourself can be renamed.');
 }
 export function removePost(db: DatabaseSync, workspace: string, item: string) {
   atomic(db, () => {
