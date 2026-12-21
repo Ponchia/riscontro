@@ -7,6 +7,7 @@ import { RiscontroError, invariant } from '../errors.js';
 import { addDays, dateInZone } from '../time.js';
 import { toolsSchema, type Tools } from './settings.js';
 import { analytics, channels } from './providers.js';
+import { isOutcomeSource, outcomes } from './outcomes.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const vaultKey = (users: Accounts) => users.services.vaultKey ?? users.services.google?.vaultKey;
@@ -55,6 +56,17 @@ const forms = {
     key: z.string().check(z.regex(/^[a-f0-9]{32}-us[1-9]\d?$/)),
     campaign: z.string().check(z.regex(/^[a-zA-Z0-9]{1,40}$/)),
   }),
+  calcom: z.strictObject({ key: z.string().check(z.regex(/^cal_[A-Za-z0-9_]{16,200}$/)) }),
+  calendly: z.strictObject({ key: z.string().check(z.regex(/^[A-Za-z0-9._-]{40,2000}$/)) }),
+  gumroad: z.strictObject({ key: z.string().check(z.regex(/^[A-Za-z0-9_-]{20,200}$/)) }),
+  typeform: z.strictObject({
+    key: z.string().check(z.regex(/^tfp_[A-Za-z0-9_-]{20,200}$/)),
+    form: z.string().check(z.maxLength(300)),
+  }),
+  tally: z.strictObject({
+    key: z.string().check(z.regex(/^tly-[A-Za-z0-9_-]{8,200}$/)),
+    form: z.string().check(z.maxLength(300)),
+  }),
   slack: z.strictObject({
     key: z
       .string()
@@ -81,6 +93,16 @@ function grantFor(source: Source, input: unknown, host: string | null): Partial<
   const value = parsed.data as Record<string, string | undefined>;
   if (source === 'stripe') return { stripe: value.key };
   if (source === 'slack') return { slack: value.key };
+  if (source === 'calcom' || source === 'calendly' || source === 'gumroad')
+    return { [source]: value.key };
+  if (source === 'typeform' || source === 'tally') {
+    // People copy the form's address. Its last part is the ID.
+    const form =
+      /\/(?:to|r|forms?)\/([A-Za-z0-9]{4,40})(?:[/?#]|$)/.exec(value.form!)?.[1] ??
+      /^[A-Za-z0-9]{4,40}$/.exec(value.form!.trim())?.[0];
+    if (!form) throw new RiscontroError('CONFIG', 'Copy the form link or its ID.');
+    return { [source]: { key: value.key!, form } };
+  }
   if (source === 'mailchimp')
     return {
       mailchimp: {
@@ -139,6 +161,7 @@ export async function saveKey(
         now,
         fetcher,
       );
+    else if (isOutcomeSource(source)) await outcomes(source, grant as Tools, now, fetcher);
     else if (source !== 'slack') await channels(source, grant as Tools, now, fetcher);
   } catch (error) {
     if (error instanceof RiscontroError && error.message === 'Financial report truncated.')
@@ -159,6 +182,37 @@ export function storeGrant(users: Accounts, owner: Owner, source: string, grant:
     .prepare('INSERT OR REPLACE INTO credentials VALUES(?,?,?)')
     .run(owner.id, source, seal(users, owner.id + '|' + source, JSON.stringify(grant)));
 }
+const contentPrefix = 'content:';
+const contentSource = (platform: string, handle: string) => contentPrefix + platform + ':' + handle;
+export function storeContentKey(
+  users: Accounts,
+  workspace: string,
+  platform: string,
+  handle: string,
+  secret: string,
+) {
+  const source = contentSource(platform, handle);
+  users.db
+    .prepare('INSERT OR REPLACE INTO credentials VALUES(?,?,?)')
+    .run(workspace, source, seal(users, workspace + '|' + source, secret));
+}
+export function contentKey(users: Accounts, workspace: string, platform: string, handle: string) {
+  const source = contentSource(platform, handle);
+  const row = users.db
+    .prepare('SELECT data FROM credentials WHERE workspace=? AND source=?')
+    .get(workspace, source);
+  return row && unseal(users, workspace + '|' + source, String(row.data));
+}
+export function forgetContentKey(
+  users: Accounts,
+  workspace: string,
+  platform: string,
+  handle: string,
+) {
+  users.db
+    .prepare('DELETE FROM credentials WHERE workspace=? AND source=?')
+    .run(workspace, contentSource(platform, handle));
+}
 export function removeKey(users: Accounts, owner: Owner, source: string) {
   users.db.prepare('DELETE FROM credentials WHERE workspace=? AND source=?').run(owner.id, source);
   users.db
@@ -169,7 +223,8 @@ export function savedKeys(users: Accounts, id: string) {
   return users.db
     .prepare('SELECT source FROM credentials WHERE workspace=? ORDER BY source')
     .all(id)
-    .map((row) => String(row.source));
+    .map((row) => String(row.source))
+    .filter((source) => !source.startsWith(contentPrefix));
 }
 
 /** Operator grants plus the owner's own keys. An owner's key wins for the same source. */
@@ -179,6 +234,7 @@ export function toolsFor(users: Accounts, owner: Owner): Tools {
     .prepare('SELECT source,data FROM credentials WHERE workspace=?')
     .all(owner.id)) {
     const source = String(row.source);
+    if (source.startsWith(contentPrefix)) continue;
     if (needsSite(source) && !owner.host) continue;
     const plain = unseal(users, owner.id + '|' + source, String(row.data));
     if (!plain) continue;

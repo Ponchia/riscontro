@@ -14,6 +14,11 @@ const origins = new Set([
   'api.linkedin.com',
   'api.stripe.com',
   'hooks.slack.com',
+  'api.cal.com',
+  'api.calendly.com',
+  'api.typeform.com',
+  'api.tally.so',
+  'api.gumroad.com',
 ]);
 export async function remote(
   fetcher: Fetcher | undefined,

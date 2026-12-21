@@ -6,6 +6,7 @@ import {
   checkAccount,
   contentAccounts,
   followAccount,
+  followKeyed,
   importPosts,
   removePost,
   setTitle,
@@ -18,9 +19,14 @@ import {
   manualPlatforms,
   platformIds,
   platforms,
+  contentTransport,
+  json,
   type Platform,
 } from '../content/platforms.js';
+import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms } from '../content/keyed.js';
+import { canStore, contentKey, forgetContentKey, storeContentKey } from './vault.js';
 import { prefs } from './signals.js';
+import { object, text } from '../validation.js';
 
 const shownPosts = 100;
 const perPass = 48;
@@ -42,6 +48,11 @@ export const platformChoices = platformIds.map((key) => ({
   example: platforms[key].example,
   counts: platforms[key].counts,
 }));
+
+export const keyedChoices = keyedIds.map((id) => {
+  const { label, guide, full } = keyedPlatforms[id];
+  return { id, label, guide, full };
+});
 
 function read<T extends z.ZodMiniType>(schema: T, value: unknown): z.infer<T> {
   const parsed = schema.safeParse(value);
@@ -70,6 +81,8 @@ export async function contentCommand(
         posts: report.posts.slice(0, shownPosts),
         omitted: Math.max(0, report.posts.length - shownPosts),
         available: platformChoices,
+        youtubeHandles: !!users.services.youtubeKey,
+        keyed: canStore(users) ? keyedChoices : [],
         manual: manualPlatforms,
       };
     }
@@ -77,8 +90,50 @@ export async function contentCommand(
       const { platform, handle } = read(account, value);
       if (prefs(users, id).stop)
         throw new RiscontroError('CONFIG', 'Allow connections in Settings first.');
-      const saved = followAccount(db, id, platform, handle, now);
+      const saved = followAccount(
+        db,
+        id,
+        platform,
+        platform === 'youtube' ? await channelId(users, id, handle, now, fetcher) : handle,
+        now,
+      );
       return { checked: await check(users, owner, saved, now, fetcher) };
+    }
+    case 'content-key': {
+      const v = read(
+        z.strictObject({
+          platform: z.string().check(z.maxLength(20)),
+          key: z.string().check(z.maxLength(2000)),
+        }),
+        value,
+      );
+      if (!isKeyed(v.platform)) throw new RiscontroError('CONFIG', 'Choose a supported service.');
+      if (prefs(users, id).stop)
+        throw new RiscontroError('CONFIG', 'Allow connections in Settings first.');
+      if (!canStore(users))
+        throw new RiscontroError('CONFIG', 'Your operator has not enabled private key storage.');
+      if (!users.spend(id, 'ownKey', +now, 12))
+        throw new RiscontroError('CONFIG', 'Too many attempts today. Try again tomorrow.');
+      const key = v.key.trim();
+      let found;
+      try {
+        found = await keyedAccounts(v.platform, key, fetcher);
+      } catch (error) {
+        throw new RiscontroError(
+          'CONFIG',
+          (error instanceof RiscontroError ? error.message : 'We could not read this service.') +
+            ' Nothing was saved.',
+        );
+      }
+      invariant(users.active(id), 'Sign in again.');
+      const results = [];
+      for (const entry of found) {
+        const saved = followKeyed(db, id, v.platform, entry, now);
+        storeContentKey(users, id, saved.platform, saved.handle, key);
+        const checked = await check(users, owner, saved, now, fetcher);
+        results.push({ name: entry.name, checked });
+      }
+      return { accounts: results };
     }
     case 'content-check': {
       if (prefs(users, id).stop)
@@ -99,6 +154,7 @@ export async function contentCommand(
     case 'content-unfollow': {
       const { platform, handle, erase } = read(account, value);
       unfollowAccount(db, id, platform, handle, erase);
+      forgetContentKey(users, id, platform, handle);
       break;
     }
     case 'content-import':
@@ -133,6 +189,59 @@ function allowance(users: Accounts, platform: string, now: Date) {
     users.spend('server', 'content', +now, perDay)
   );
 }
+/** YouTube's public pages do not reveal a channel's ID to a server. Its API does. */
+export async function channelId(
+  users: Accounts,
+  id: string,
+  input: string,
+  now: Date,
+  fetcher?: Fetcher,
+) {
+  const key = users.services.youtubeKey;
+  const handle =
+    /^(?:(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/)?@([\p{L}\p{N}._-]{3,30})(?:[/?#].*)?$/u.exec(
+      input.trim(),
+    )?.[1];
+  if (!key || !handle) return input;
+  if (!users.spend(id, 'channel', +now, 10) || !users.spend('server', 'channel', +now, 5000))
+    throw new RiscontroError('CONFIG', 'Too many channel lookups today. Use the channel ID.');
+  const get = contentTransport(fetcher, {
+    host: 'youtube.googleapis.com',
+    headers: { 'X-Goog-Api-Key': key },
+    label: 'YouTube',
+  });
+  const answer = object(
+    json(
+      await get(
+        'https://youtube.googleapis.com/youtube/v3/channels?' +
+          new URLSearchParams({ part: 'id', forHandle: handle }),
+      ),
+    ),
+  );
+  const [channel] = Array.isArray(answer.items) ? answer.items : [];
+  if (!channel)
+    throw new RiscontroError('CONFIG', 'YouTube has no channel called @' + handle + '.');
+  return text(object(channel).id);
+}
+/** First setup and new workspaces accept the same channel names. */
+export async function withChannels(
+  users: Accounts,
+  id: string,
+  input: unknown,
+  now: Date,
+  fetcher?: Fetcher,
+) {
+  const accounts = (input as { accounts?: unknown } | null)?.accounts;
+  if (!users.services.youtubeKey || !Array.isArray(accounts) || accounts.length > 10) return input;
+  const resolved = [];
+  for (const entry of accounts as { platform?: unknown; handle?: unknown }[])
+    resolved.push(
+      entry?.platform === 'youtube' && typeof entry.handle === 'string'
+        ? { ...entry, handle: await channelId(users, id, entry.handle, now, fetcher) }
+        : entry,
+    );
+  return { ...(input as object), accounts: resolved };
+}
 /** Undefined means that the daily allowance is spent. The scheduled check still runs. */
 async function check(
   users: Accounts,
@@ -143,7 +252,14 @@ async function check(
 ) {
   if (!users.spend(owner.id, 'contentCheck', +now, 24)) return;
   if (!allowance(users, account.platform, now)) return;
-  return checkAccount(users.db, owner.id, account, now, fetcher);
+  return checkAccount(
+    users.db,
+    owner.id,
+    account,
+    now,
+    fetcher,
+    contentKey(users, owner.id, account.platform, account.handle),
+  );
 }
 /** At most one request group per account and day, oldest deadline first. */
 export async function contentRound(users: Accounts, now: Date, fetcher?: Fetcher) {
@@ -169,7 +285,14 @@ export async function contentRound(users: Accounts, now: Date, fetcher?: Fetcher
         .run(+now + 3600000, workspace, platform, handle);
       return;
     }
-    await checkAccount(users.db, workspace, { platform, handle }, now, fetcher);
+    await checkAccount(
+      users.db,
+      workspace,
+      { platform, handle },
+      now,
+      fetcher,
+      contentKey(users, workspace, platform, handle),
+    );
   };
   await Promise.all(Array.from({ length: together }, work));
   return due.length;

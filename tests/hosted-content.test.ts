@@ -259,6 +259,142 @@ test('an owner’s key is tested, encrypted, bound to its workspace and never re
   assert.equal(toolsFor(users, load(mine)).stripe, undefined);
 });
 
+test('a newsletter key is tested, encrypted per account and deleted with it', async (t) => {
+  const key = 'b'.repeat(32);
+  let accept = false;
+  const fetcher: Fetcher = async (url, init) => {
+    const target = new URL(String(url));
+    assert.equal(target.host, 'api.beehiiv.com');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + key);
+    if (!accept) return new Response(null, { status: 401 });
+    return Response.json({
+      data: target.pathname.endsWith('/posts')
+        ? [
+            {
+              id: 'post_1',
+              title: 'October',
+              publish_date: +now / 1000 - 86400 * 3,
+              stats: { email: { unique_opens: 45, unique_clicks: 8 } },
+            },
+          ]
+        : [{ id: 'pub_1', name: 'Letters' }],
+    });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', creator());
+  const rows = () => users.db.prepare('SELECT * FROM credentials').all();
+  const content = async () => (await a.tool('content', { days: 90 })).json();
+  assert.equal((await a.tool('content-key', { platform: 'beehiiv', key })).status, 400);
+  assert.equal(rows().length, 0);
+  accept = true;
+  const saved = await a.tool('content-key', { platform: 'beehiiv', key });
+  assert.equal(saved.status, 200);
+  assert.equal(rows().length, 1);
+  const report = await content();
+  assert.equal(
+    report.accounts.find((x: { platform: string }) => x.platform === 'beehiiv').name,
+    'Letters',
+  );
+  const copy = await (await a.tool('export', undefined)).text();
+  for (const text of [JSON.stringify(rows()), JSON.stringify(report), copy])
+    assert.ok(!text.includes(key));
+  assert.deepEqual((await a.me()).portal.keys.saved, []); // Listed under Content instead.
+  // The daily round finds the key by itself.
+  accept = false;
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1500));
+  const issue = (await content()).accounts.find(
+    (x: { platform: string }) => x.platform === 'beehiiv',
+  );
+  assert.match(issue.issue, /refused this key/);
+  assert.equal(
+    (await a.tool('content-unfollow', { platform: 'beehiiv', handle: 'pub_1', erase: false }))
+      .status,
+    200,
+  );
+  assert.equal(rows().length, 0);
+});
+
+test('bookings from an owner’s key fill blank weeks and never replace typed ones', async (t) => {
+  const key = 'cal_live_' + 'a'.repeat(24);
+  const fetcher: Fetcher = async (url) => {
+    assert.equal(new URL(String(url)).host, 'api.cal.com');
+    return Response.json({
+      data: [{ createdAt: new Date(+now - 86400000 * 9).toISOString(), status: 'accepted' }],
+      pagination: { nextCursor: null },
+    });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  const before = (await a.me()).review.weeks;
+  const typed = before[1];
+  assert.equal(
+    (
+      await a.send('/account/checkin', {
+        from: typed.from,
+        visits: null,
+        outcomes: 7,
+        action: 'Gave a talk',
+        discovery: [null, null, null],
+        expected: typed,
+      })
+    ).status,
+    200,
+  );
+  const result = await (await a.tool('key', { source: 'calcom', key })).json();
+  assert.equal(result.fills, true);
+  for (const minutes of [1, 2, 1500, 1501])
+    await new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+  const weeks = (await a.me()).review.weeks;
+  const filled = weeks.filter((w: { outcomes: number | null }) => w.outcomes !== null);
+  assert.ok(filled.length >= 3);
+  assert.equal(weeks.find((w: { from: string }) => w.from === typed.from).outcomes, 7);
+  assert.equal(
+    filled.reduce((sum: number, w: { outcomes: number }) => sum + w.outcomes, 0),
+    7 +
+      (filled.some(
+        (w: { from: string; outcomes: number }) => w.from !== typed.from && w.outcomes === 1,
+      )
+        ? 1
+        : 0),
+  );
+});
+
+test('a YouTube channel name is resolved with the operator’s key', async (t) => {
+  const youtubeKey = 'A'.repeat(39);
+  const hosts: string[] = [];
+  const { login } = await fixture(
+    t,
+    async (url, init) => {
+      const target = new URL(String(url));
+      hosts.push(target.host);
+      if (target.host !== 'youtube.googleapis.com') return new Response(feed());
+      assert.equal(new Headers(init?.headers).get('x-goog-api-key'), youtubeKey);
+      assert.ok(!target.href.includes(youtubeKey));
+      return Response.json(
+        target.searchParams.get('forHandle') === 'ada' ? { items: [{ id: channel }] } : {},
+      );
+    },
+    { youtubeKey },
+  );
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), accounts: [] });
+  const missing = await a.tool('content-follow', { platform: 'youtube', handle: '@nobody' });
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /no channel called @nobody/);
+  assert.equal(
+    (
+      await a.tool('content-follow', {
+        platform: 'youtube',
+        handle: 'https://www.youtube.com/@ada',
+      })
+    ).status,
+    200,
+  );
+  assert.equal(hosts.length, 3); // Two lookups and one read of the public feed.
+});
+
 test('Google Analytics consent is bound to its session and offers only returned properties', async (t) => {
   const calls: string[] = [];
   let scope = 'https://www.googleapis.com/auth/analytics.readonly';

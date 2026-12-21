@@ -8,6 +8,8 @@ import { invariant } from '../errors.js';
 const key = z.string().check(z.minLength(1), z.maxLength(4096), z.regex(/^\S+$/));
 const secret = z.string().check(z.minLength(32), z.maxLength(256), z.regex(/^\S+$/));
 export const serviceOptions = z.strictObject({
+  /** A free YouTube Data API key. Turns a channel @handle into its ID, once. */
+  youtubeKey: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{30,60}$/))),
   signupLimit: z.optional(z.int().check(z.gte(1), z.lte(1000))),
   /** Encrypts keys that owners add themselves. Falls back to google.vaultKey. */
   vaultKey: z.optional(secret),
@@ -45,6 +47,7 @@ export async function readServices(root: string): Promise<Services> {
 }
 
 const slug = z.string().check(z.regex(/^[a-zA-Z0-9_.-]{1,80}$/));
+const formId = z.string().check(z.regex(/^[A-Za-z0-9]{4,40}$/));
 export const toolsSchema = z.strictObject({
   githubRoles: z.optional(
     z.array(z.enum(['OWNER', 'MEMBER', 'COLLABORATOR'])).check(z.minLength(1), z.maxLength(3)),
@@ -74,6 +77,11 @@ export const toolsSchema = z.strictObject({
       z.strictObject({ organization: z.string().check(z.regex(/^\d{1,20}$/)), clientSecret: key }),
     ]),
   ),
+  calcom: z.optional(key),
+  calendly: z.optional(key),
+  gumroad: z.optional(key),
+  typeform: z.optional(z.strictObject({ key, form: formId })),
+  tally: z.optional(z.strictObject({ key, form: formId })),
   stripe: z.optional(key),
   mailchimp: z.optional(
     z.strictObject({ key, region: z.string().check(z.regex(/^us[1-9]\d?$/)), campaign: slug }),

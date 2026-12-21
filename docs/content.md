@@ -49,10 +49,49 @@ The weekly email carries counts and leaves out post titles.
 | Podcast        | Apple Podcasts link or number                                                                                                       | None                                                |
 
 Riscontro reads these without a password or key. Each check covers the latest
-posts the platform returns, up to 50. YouTube returns 15, Vimeo 20 and Zenodo 25. Stack Overflow answers few requests without a key, so one server checks at
+posts the platform returns, up to 50. YouTube returns 15 and Vimeo 20. Stack Overflow answers few requests without a key, so one server checks at
 most 250 of its accounts a day. Older posts already
 in your library stay there, but their counts stop updating once they leave
 that list. Replies and reposts of other people are left out.
+
+When the operator has set `youtubeKey`, a workspace also accepts a YouTube
+@name or channel link. The name is looked up once and only the channel ID is
+kept.
+
+## Connect a newsletter or podcast tool with your own key
+
+These services share your counts when you give them a key. In a workspace open
+**Content**, then **Connect a newsletter or podcast tool**. This appears when
+the operator has set an encryption key.
+
+| Service    | What is read                                                | Key                                        |
+| ---------- | ----------------------------------------------------------- | ------------------------------------------ |
+| beehiiv    | Unique email opens and clicks                               | Can be limited to reading                  |
+| Kit        | Opens and clicks on the Pro plan, otherwise titles only     | Can be limited to viewing emails           |
+| Mailchimp  | Unique opens and clicks for the last year                   | Full access. Create one only for Riscontro |
+| Brevo      | Unique opens and clicks of campaigns from the last 150 days | Full access. Create one only for Riscontro |
+| MailerLite | Unique opens and clicks for the last year                   | Full access. Create one only for Riscontro |
+| Buzzsprout | Total downloads of public episodes                          | Full access                                |
+| Transistor | Downloads of episodes published in the last year            | Full access                                |
+
+Opens and downloads appear as views, and each service is compared only with
+itself. Mail programs that load images by themselves inflate opens, so clicks
+are the safer sign of interest. Subscriber names and addresses are not requested.
+
+The key is tested first and saved only if the service accepts it. It is sent to
+that service's own address, encrypted for one workspace, never shown again and
+deleted when you remove the account. Revoke it at the service too.
+
+On the command line the key stays in your environment and is never saved:
+
+```sh
+export BEEHIIV_API_KEY='...'
+node dist/cli.js content add beehiiv
+```
+
+The other names follow the same pattern, for example `KIT_API_KEY`. These
+readers follow each service's published reference and were tested with synthetic
+answers. They have not been run against real accounts yet.
 
 ## Add LinkedIn, X, Instagram, newsletters and other posts
 
@@ -75,7 +114,7 @@ keeps that count unknown.
 
 Platforms change these files without notice, and column names follow your
 language. When a file is not recognized, you match its columns yourself. This
-also works for beehiiv, Kit, Substack, TikTok and other tools. On the command
+also works for Substack, TikTok and other tools. On the command
 line, name the columns:
 
 ```sh

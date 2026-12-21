@@ -51,6 +51,8 @@ export interface ContentReport {
     platform: string;
     label: string;
     handle: string;
+    /** The publication name, for services read with a key. */
+    name: string | null;
     checked: number | null;
     issue: string | null;
   }[];
@@ -177,10 +179,11 @@ export function contentReport(
     patterns,
     weeks,
     suggestion: suggest(posts, summaries, best, patterns, to),
-    accounts: contentAccounts(db, workspace).map(({ platform, handle, checked, issue }) => ({
+    accounts: contentAccounts(db, workspace).map(({ platform, handle, checked, issue, name }) => ({
       platform,
       label: platformLabel(platform),
       handle,
+      name,
       checked,
       issue: issue === 'retry' && checked === null ? null : issue,
     })),

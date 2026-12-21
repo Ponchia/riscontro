@@ -4,6 +4,7 @@ import * as z from 'zod/mini';
 import { invariant, RiscontroError } from '../errors.js';
 import type { Fetcher } from '../http.js';
 import { addDays, dateInZone, day } from '../time.js';
+import { isKeyed, readKeyed, type KeyedId } from './keyed.js';
 import {
   contentMetrics,
   isPlatform,
@@ -22,13 +23,16 @@ export const contentTables = ['content_readings', 'content_items', 'content_acco
 
 export function contentSchema(db: DatabaseSync) {
   db.exec(`
-    CREATE TABLE IF NOT EXISTS content_accounts(workspace TEXT,platform TEXT,handle TEXT,due INTEGER NOT NULL,checked INTEGER,issue TEXT,PRIMARY KEY(workspace,platform,handle)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_accounts(workspace TEXT,platform TEXT,handle TEXT,due INTEGER NOT NULL,checked INTEGER,issue TEXT,name TEXT,PRIMARY KEY(workspace,platform,handle)) STRICT;
     CREATE INDEX IF NOT EXISTS content_due ON content_accounts(due);
     CREATE TABLE IF NOT EXISTS content_items(workspace TEXT,id TEXT,platform TEXT NOT NULL,handle TEXT NOT NULL,url TEXT NOT NULL,title TEXT NOT NULL,format TEXT NOT NULL,topic TEXT NOT NULL,published TEXT NOT NULL,seen TEXT NOT NULL,PRIMARY KEY(workspace,id)) STRICT;
     CREATE INDEX IF NOT EXISTS content_published ON content_items(workspace,published);
     CREATE INDEX IF NOT EXISTS content_link ON content_items(workspace,platform,url);
     CREATE TABLE IF NOT EXISTS content_readings(workspace TEXT,item TEXT,metric TEXT,day TEXT,value INTEGER NOT NULL,PRIMARY KEY(workspace,item,metric,day)) STRICT;
   `);
+  // Libraries from before 2026-12-22 have no account names.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('content_accounts') WHERE name='name'").get())
+    db.exec('ALTER TABLE content_accounts ADD COLUMN name TEXT');
 }
 function atomic<T>(db: DatabaseSync, run: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -49,11 +53,12 @@ export interface Account {
   due: number;
   checked: number | null;
   issue: string | null;
+  name: string | null;
 }
 export function contentAccounts(db: DatabaseSync, workspace: string) {
   return db
     .prepare(
-      'SELECT platform,handle,due,checked,issue FROM content_accounts WHERE workspace=? ORDER BY platform,handle',
+      'SELECT platform,handle,due,checked,issue,name FROM content_accounts WHERE workspace=? ORDER BY platform,handle',
     )
     .all(workspace) as unknown as Account[];
 }
@@ -64,7 +69,26 @@ export function followAccount(
   input: string,
   now: Date,
 ) {
-  const handle = parseHandle(platform, input);
+  return follow(db, workspace, platform, parseHandle(platform, input), null, now);
+}
+/** The service itself returned these identifiers for the owner's key. */
+export function followKeyed(
+  db: DatabaseSync,
+  workspace: string,
+  platform: KeyedId,
+  account: { handle: string; name: string },
+  now: Date,
+) {
+  return follow(db, workspace, platform, account.handle, account.name, now);
+}
+function follow(
+  db: DatabaseSync,
+  workspace: string,
+  platform: string,
+  handle: string,
+  name: string | null,
+  now: Date,
+) {
   const current = contentAccounts(db, workspace);
   if (current.some((a) => a.platform === platform && a.handle === handle))
     return { platform, handle };
@@ -73,12 +97,9 @@ export function followAccount(
       'ROW_LIMIT',
       'Follow up to ' + contentLimits.accounts + ' accounts. Remove one first.',
     );
-  db.prepare('INSERT INTO content_accounts VALUES(?,?,?,?,NULL,NULL)').run(
-    workspace,
-    platform,
-    handle,
-    +now,
-  );
+  db.prepare(
+    'INSERT INTO content_accounts(workspace,platform,handle,due,name) VALUES(?,?,?,?,?)',
+  ).run(workspace, platform, handle, +now, name);
   return { platform, handle };
 }
 /** History stays unless the owner asks to remove the posts as well. */
@@ -167,6 +188,21 @@ function record(db: DatabaseSync, workspace: string, entries: Entry[], observed:
   return added;
 }
 
+async function readAccount(
+  platform: string,
+  handle: string,
+  now: Date,
+  fetcher?: Fetcher,
+  secret?: string,
+) {
+  if (isKeyed(platform)) {
+    if (!secret)
+      throw new RiscontroError('AUTH', 'The key for this account is missing. Connect it again.');
+    return readKeyed(platform, handle, secret, now, fetcher);
+  }
+  invariant(isPlatform(platform), 'Unsupported platform.');
+  return readPlatform(platform, handle, fetcher);
+}
 export interface CheckResult {
   platform: string;
   handle: string;
@@ -181,6 +217,8 @@ export async function checkAccount(
   account: { platform: string; handle: string },
   now: Date,
   fetcher?: Fetcher,
+  /** The owner's own key, for services that need one. */
+  secret?: string,
 ): Promise<CheckResult> {
   const { platform, handle } = account;
   const key = [workspace, platform, handle] as const;
@@ -189,9 +227,8 @@ export async function checkAccount(
     "UPDATE content_accounts SET due=?,issue='retry' WHERE workspace=? AND platform=? AND handle=?",
   ).run(+now + oneDay, ...key);
   try {
-    invariant(isPlatform(platform), 'Unsupported platform.');
     const today = dateInZone(now);
-    const posts = (await readPlatform(platform, handle, fetcher)).filter(
+    const posts = (await readAccount(platform, handle, now, fetcher, secret)).filter(
       (post) => post.published <= today,
     );
     const added = atomic(db, () => {
