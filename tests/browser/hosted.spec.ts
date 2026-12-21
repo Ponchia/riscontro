@@ -522,9 +522,11 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
       'Betreff;Gesendet;Offen\nOktober;' + ago(12).slice(0, 10) + ';410\n',
     );
     await expect(panel).toContainText('We don’t know this file yet');
-    await panel.getByLabel('Platform', { exact: true }).first().selectOption('newsletter');
-    await panel.getByLabel('Published', { exact: true }).first().selectOption('1');
-    await panel.getByLabel('Views or opens').first().selectOption('2');
+    const match = (name: string, value: string) =>
+      panel.locator('.import-next select[name="' + name + '"]').selectOption(value);
+    await match('platform', 'newsletter');
+    await match('date', '1');
+    await match('views', '2');
     expect(await width()).toBe(320);
     await button('Continue').click();
     await button('Import 1 post').click();
