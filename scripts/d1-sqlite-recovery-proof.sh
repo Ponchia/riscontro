@@ -14,7 +14,7 @@ done
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cli="$root/dist/cli.js"
-[[ -f "$cli" ]] || { echo 'Build Pulse with npm run build before testing recovery.' >&2; exit 2; }
+[[ -f "$cli" ]] || { echo 'Build Riscontro with npm run build before testing recovery.' >&2; exit 2; }
 archive="$1"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/pulse-d1-recovery.XXXXXXXX")"
 cleanup() {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Explicit opt-in synthetic OCI acceptance test for the portable Pulse image.
+# Explicit opt-in synthetic OCI acceptance test for the portable Riscontro image.
 # Requires rootless Podman, curl and Node; uses no real provider data or tokens.
 set -euo pipefail
 umask 077

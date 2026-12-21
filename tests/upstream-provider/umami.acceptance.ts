@@ -24,8 +24,8 @@ import { authority } from '../tls-fixture.js';
  * installation is destroyed afterwards. This is not a real account, a real
  * visitor dataset, a public certificate authority or a real network path.
  *
- * Pulse reads through its unmodified pinned transport. The only test-owned
- * pieces between Pulse and Umami are an in-memory certificate authority and a
+ * Riscontro reads through its unmodified pinned transport. The only test-owned
+ * pieces between Riscontro and Umami are an in-memory certificate authority and a
  * byte-transparent TLS wrapper, so the transport parses the HTTP reply that
  * the upstream server itself produced.
  */
@@ -48,7 +48,7 @@ const NOW = new Date('2026-10-14T12:00:00Z');
 
 interface Wrapper {
   port: number;
-  /** Bytes Pulse wrote, one entry per accepted TLS connection. */
+  /** Bytes Riscontro wrote, one entry per accepted TLS connection. */
   requests: string[];
   /** Bytes the upstream server wrote back, one entry per connection. */
   replies: string[];
@@ -81,7 +81,7 @@ async function wrapper(leaf: { cert: string; key: string }): Promise<Wrapper> {
   return state;
 }
 
-/** Fixture provisioning over the private loopback port. Never used by Pulse. */
+/** Fixture provisioning over the private loopback port. Never used by Riscontro. */
 async function api(
   method: 'GET' | 'POST',
   path: string,
@@ -281,7 +281,7 @@ async function stored(store: Store, resource: string, window = WINDOW) {
     .map((row) => [row.metric, row.from, row.value] as const)
     .sort((a, b) => `${a[0]} ${a[1]}`.localeCompare(`${b[0]} ${b[1]}`));
 }
-/** The request Pulse wrote, with the credential removed before any assertion prints it. */
+/** The request Riscontro wrote, with the credential removed before any assertion prints it. */
 function wire(index: number, credential: string) {
   const raw = fixture.tls.requests[index] ?? '';
   const carried = raw.includes(`\r\nAuthorization: Bearer ${credential}\r\n`);
@@ -303,7 +303,7 @@ const SITE_A = [
   ['umami.sessions_daily', '2026-10-03', 1],
 ] as const;
 
-test('official Umami: Pulse stores exactly the synthetic daily counts', async () => {
+test('official Umami: Riscontro stores exactly the synthetic daily counts', async () => {
   const config = configuration({ site: fixture.siteA });
   const store = await emptyStore();
   const before = fixture.tls.requests.length;
@@ -314,7 +314,7 @@ test('official Umami: Pulse stores exactly the synthetic daily counts', async ()
   );
   // Day boundaries land on the right UTC day, the custom event and the two
   // events one second outside the window are absent, and the empty day has
-  // no row: Pulse does not invent a zero the provider did not report.
+  // no row: Riscontro does not invent a zero the provider did not report.
   assert.deepEqual(await stored(store, 'site'), SITE_A);
   const rows = await store.observations('site', WINDOW);
   assert.ok(rows.every((row) => row.timezone === 'UTC' && row.from === row.to));
@@ -410,7 +410,7 @@ test('official Umami: a rejected key fails once and keeps stored history', async
 });
 
 test('official Umami 3.5.0 answers 401, not 403, to a valid key without access', async () => {
-  // Pulse can only report what the provider says. Upstream does not
+  // Riscontro can only report what the provider says. Upstream does not
   // distinguish "wrong key" from "this user cannot view this website", so
   // both surface as AUTH. docs/upstream-provider-acceptance.md records it.
   const config = configuration({ site: fixture.siteA });
@@ -425,7 +425,7 @@ test('official Umami 3.5.0 answers 401, not 403, to a valid key without access',
 
 test('official Umami 3.5.0 answers an unknown website with an empty series for an administrator', async () => {
   // A well-formed website ID that does not exist is not a 404 for an
-  // administrator key: upstream returns two empty arrays. Pulse records a
+  // administrator key: upstream returns two empty arrays. Riscontro records a
   // successful run without rows, so a mistyped ID looks like a silent site.
   const config = configuration({ site: '00000000-0000-4000-8000-000000000000' });
   const store = await emptyStore();
@@ -444,7 +444,7 @@ test('official Umami 3.5.0 answers an unknown website with an empty series for a
 });
 
 test('official Umami 3.5.0 answers a malformed website ID with HTTP 500', async () => {
-  // Pulse accepts any short identifier in configuration; upstream requires a
+  // Riscontro accepts any short identifier in configuration; upstream requires a
   // UUID and fails inside its database query instead of validating.
   const config = configuration({ site: 'website-123' });
   const store = await emptyStore();
@@ -523,7 +523,7 @@ test('official Umami 3.5.0 returns monthly buckets for a longer daily request', 
   ]);
 });
 
-test('Pulse keeps true daily values across the upstream monthly-coarsening boundary', async () => {
+test('Riscontro keeps true daily values across the upstream monthly-coarsening boundary', async () => {
   const config = configuration({ site: fixture.siteA }, { lookbackDays: 366 });
   const store = await emptyStore();
   const results = await collect(config, store, fixture.adminKey, LONG);
