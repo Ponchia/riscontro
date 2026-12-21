@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import {
   checkAccount,
   contentAccounts,
+  contentCsv,
   contentSchema,
   followAccount,
   importPosts,
@@ -21,7 +22,7 @@ import {
   platformIds,
   readPlatform,
 } from '../src/content/platforms.js';
-import { contentReport } from '../src/content/report.js';
+import { contentReport, rhythm } from '../src/content/report.js';
 import { contentRows, contentTemplate } from '../web/content-csv.js';
 
 const now = new Date('2026-07-20T12:00:00Z');
@@ -324,4 +325,98 @@ test('the content command keeps a private library and help stays specific', asyn
   assert.match(run('help', 'all').stdout, /riscontro backfill/);
   assert.match(run('reprot').stderr, /Did you mean riscontro report/);
   assert.doesNotMatch(run('synthetic-secret-value').stderr, /synthetic-secret/);
+});
+
+test('a weekday is named only with five posts, another day to compare and a clear lead', () => {
+  const plan = (tuesdays: number, lead: number) => {
+    const db = library();
+    const rows = [];
+    // 2026-07-07 is a Tuesday and 2026-07-09 a Thursday.
+    for (let week = 0; week < 5; week++) {
+      const shift = (date: string) =>
+        new Date(+new Date(date) - week * 7 * 86400000).toISOString().slice(0, 10);
+      if (week < tuesdays)
+        rows.push({
+          date: shift('2026-07-07'),
+          platform: 'linkedin',
+          title: 't' + week,
+          views: lead,
+        });
+      rows.push({ date: shift('2026-07-09'), platform: 'linkedin', title: 'h' + week, views: 100 });
+    }
+    importPosts(db, 'w', rows, now);
+    return contentReport(db, 'w', now).patterns.filter((p) => p.kind === 'weekday');
+  };
+  assert.deepEqual(plan(5, 300), [{ kind: 'weekday', name: 'Tuesday', posts: 5, multiple: 1.5 }]);
+  assert.deepEqual(plan(4, 300), []);
+  assert.deepEqual(plan(5, 120), []);
+});
+
+test('weeks with and without a post are compared only where the library is complete', () => {
+  const db = library();
+  const week = (n: number) =>
+    new Date(+new Date('2026-07-06') - n * 7 * 86400000).toISOString().slice(0, 10);
+  importPosts(
+    db,
+    'w',
+    [0, 2, 4, 6, 9].map((n) => ({ date: week(n), platform: 'linkedin', title: 'p' + n, views: 1 })),
+    now,
+  );
+  const weeks = Array.from({ length: 13 }, (_, n) => ({
+    from: week(n),
+    outcomes: [0, 2, 4, 6, 9].includes(n) ? 5 : n === 1 ? null : 2,
+  }));
+  // Week 1 has no result. Weeks before the oldest post are not quiet weeks.
+  assert.deepEqual(rhythm(db, 'w', weeks), {
+    published: { weeks: 5, typical: 5 },
+    quiet: { weeks: 4, typical: 2 },
+  });
+  assert.equal(rhythm(db, 'w', weeks.slice(0, 7)), undefined);
+  assert.equal(rhythm(library(), 'w', weeks), undefined);
+});
+
+test('the whole library downloads as a safe file that can be imported again', () => {
+  const db = library();
+  importPosts(
+    db,
+    'w',
+    [
+      { date: '2019-01-05', platform: 'linkedin', title: '=HYPERLINK("x")', views: 0 },
+      { date: '2026-07-01', platform: 'newsletter', title: 'A, "quoted" letter', clicks: 4 },
+    ],
+    now,
+  );
+  const file = contentCsv(db, 'w');
+  assert.match(file, /"'=HYPERLINK/); // Spreadsheets must not run a title.
+  const rows = contentRows(file);
+  const again = library();
+  assert.deepEqual(importPosts(again, 'w', rows, now), { added: 2, updated: 0 });
+  const counts = libraryItems(again, 'w', '').map((item) => item.counts);
+  assert.deepEqual(counts, [{ clicks: 4 }, { views: 0 }]); // Unknown stays unknown.
+});
+
+test('followers are kept per day, shown as a change and never block the posts', async () => {
+  const db = library();
+  followAccount(db, 'w', 'bluesky', 'ada.bsky.social', now);
+  const account = { platform: 'bluesky', handle: 'ada.bsky.social' };
+  const reply = (followersCount?: number) => async (input: unknown) =>
+    String(input).includes('getProfile')
+      ? followersCount === undefined
+        ? new Response('', { status: 500 })
+        : Response.json({ followersCount })
+      : Response.json({ feed: [] });
+  const read = (when: Date) => contentReport(db, 'w', when).accounts[0]!;
+  await checkAccount(db, 'w', account, now, reply());
+  assert.equal(read(now).audience, null); // Withheld is not zero.
+  assert.equal(read(now).issue, null);
+  await checkAccount(db, 'w', account, now, reply(40));
+  assert.deepEqual(read(now).audience, { day: '2026-07-20', value: 40, since: null });
+  await checkAccount(db, 'w', account, at(5), reply(37));
+  assert.deepEqual(read(at(5)).audience, {
+    day: '2026-07-25',
+    value: 37,
+    since: { day: '2026-07-20', value: 40 },
+  });
+  unfollowAccount(db, 'w', account.platform, account.handle, true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM content_audience').get()!.n, 0);
 });

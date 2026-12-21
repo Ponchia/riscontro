@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -571,6 +571,11 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Post saved.');
     await expect(panel).toContainText('A post I typed in');
     expect(await width()).toBe(320);
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      button('Download all posts (CSV)').click(),
+    ]);
+    expect(await readFile(await file.path(), 'utf8')).toContain('Letter about pricing');
     await button('Home').click();
     await expect(page.locator('#sharedRows')).toContainText('Lesson 2');
     await expect(page.locator('#visitLabel')).toBeHidden();

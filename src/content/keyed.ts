@@ -29,6 +29,8 @@ export interface KeyedPlatform {
   headers(key: string): Record<string, string>;
   accounts(get: Get): Promise<{ handle: string; name: string }[]>;
   read(handle: string, get: Get, now: Date): Promise<Post[]>;
+  /** Subscribers right now. */
+  audience?(handle: string, get: Get): Promise<number>;
 }
 
 const query = (values: Record<string, string>) => '?' + new URLSearchParams(values);
@@ -111,6 +113,9 @@ export const keyedPlatforms = {
       const { id, name } = object(object(await get('/v4/account')).account);
       return [{ handle: plainId(id), name: plainTitle(text(name)) }];
     },
+    async audience(_handle, get) {
+      return count(object(object(await get('/v4/account/growth_stats')).stats).subscribers);
+    },
     async read(_handle, get, now) {
       const page = (path: string) =>
         get(path + query({ status: 'completed', sent_after: yearAgo(now), per_page: '200' }));
@@ -150,6 +155,9 @@ export const keyedPlatforms = {
     async accounts(get) {
       const row = object(await get('/3.0/?fields=account_id,account_name'));
       return [{ handle: plainId(row.account_id), name: plainTitle(text(row.account_name)) }];
+    },
+    async audience(_handle, get) {
+      return count(object(await get('/3.0/?fields=total_subscribers')).total_subscribers);
     },
     async read(_handle, get, now) {
       const answer = object(
@@ -398,6 +406,10 @@ export async function keyedAccounts(platform: KeyedId, key: string, fetcher?: Fe
   if (!accounts.length)
     throw new RiscontroError('NOT_FOUND', service.label + ' has no publication for this key.');
   return accounts.slice(0, 5);
+}
+export function keyedAudience(platform: KeyedId, handle: string, key: string, fetcher?: Fetcher) {
+  const service: KeyedPlatform = keyedPlatforms[platform];
+  return service.audience?.(plainId(handle), reader(platform, key, fetcher));
 }
 export async function readKeyed(
   platform: KeyedId,

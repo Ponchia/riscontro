@@ -13,6 +13,7 @@ import {
   checkAccount,
   contentAccounts,
   contentSchema,
+  contentCsv,
   followAccount,
   followKeyed,
   importPosts,
@@ -77,6 +78,24 @@ export function formatContent(report: ContentReport, demo = false) {
             : ', usually ' + count(Math.round(p.usual)) + ' ' + p.metric),
       );
     lines.push('', 'Usual means the median of posts at least seven days old on the same platform.');
+  }
+  const known = report.accounts.filter((account) => account.audience);
+  if (known.length) {
+    lines.push('', 'Followers and subscribers');
+    for (const { label, name, handle, audience } of known) {
+      const { value, since } = audience!;
+      const change = since ? value - since.value : 0;
+      lines.push(
+        '  ' +
+          label.padEnd(16) +
+          count(value) +
+          (since
+            ? ' (' + (change > 0 ? '+' : '') + count(change) + ' since ' + since.day + ')'
+            : '') +
+          ' · ' +
+          (name ?? handle),
+      );
+    }
   }
   for (const account of report.accounts)
     if (account.issue) lines.push('', account.label + ' ' + account.handle + ': ' + account.issue);
@@ -183,6 +202,10 @@ export async function contentCli(
         );
         return 0;
       }
+      case 'export':
+        // Always the full library. Redirect it to a private file.
+        process.stdout.write(contentCsv(db, workspace));
+        return 0;
       case 'add': {
         const [, platform, handle] = args;
         if (platform && isKeyed(platform)) {

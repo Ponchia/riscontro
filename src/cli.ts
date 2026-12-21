@@ -72,6 +72,7 @@ riscontro content sync                   Read your followed accounts again
 riscontro content import --input FILE    Add an export from LinkedIn, X, YouTube Studio or Meta,
                                          or your own CSV
 riscontro content template               Print the CSV columns
+riscontro content export > FILE          Save every post with its latest counts as CSV
 riscontro content remove PLATFORM ACCOUNT  Stop following an account and keep its history
 riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
                                          Review sources and compare completed periods

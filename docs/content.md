@@ -20,7 +20,7 @@ node dist/cli.js content
 `content sync` reads every followed account again. Run it daily if you want a
 record of how counts grow. `content remove PLATFORM ACCOUNT` stops following an
 account and keeps its history. Add `--json` for structured output and `--days`
-for a period of up to 366 days. The library is a separate private file,
+for a period of up to 3650 days. The library is a separate private file,
 `.riscontro/content.db`. Use `--db` to choose another one.
 
 ## Start in a workspace
@@ -138,9 +138,19 @@ Use linkedin, x, instagram, tiktok, facebook, threads, newsletter, talk,
 course, blog, reddit or other. In your own list, write counts as whole numbers
 without separators. Leave unknown counts blank. A zero is a reading.
 
+**Download all posts (CSV)** and `riscontro content export` write the whole
+library in this same layout, whatever period is on screen.
+
 Import a post again to update its counts. It is matched by link, or by
 platform, date and title when there is no link. A post from an account you
 follow is updated rather than added twice.
+
+## Followers and subscribers
+
+Bluesky, Mastodon, Kit and Mailchimp also share how many people follow you.
+Riscontro keeps one reading a day from the day you connect and shows the change
+within the chosen period. Earlier days cannot be recovered. When a platform
+withholds the number, your posts are still read and nothing is shown.
 
 ## How the comparison works
 
@@ -153,6 +163,11 @@ follow is updated rather than added twice.
   Views on one platform are never added to or ranked against views on another.
 - Topics and formats need three settled posts. A topic comes from the
   platform's first tag. Change it under **Edit**. Your choice is kept.
+- A weekday is named only when it has five settled posts, another weekday has
+  five as well, and it reached at least 1.3× your usual result. Days are UTC.
+- **Home** compares your weekly results in weeks with and without a new post.
+  It needs four known weeks of each. Weeks before the oldest post we know of
+  an account are left out, because we cannot tell whether they were quiet.
 
 A result above your usual is a reason to try something similar. It cannot tell
 you why a post did well, who read it or whether it brought in work.

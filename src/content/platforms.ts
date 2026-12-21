@@ -35,6 +35,8 @@ export interface Platform {
   daily?: number;
   parse(input: string): string | undefined;
   read(handle: string, get: Get): Promise<Post[]>;
+  /** Public followers right now, where one extra request reveals them. */
+  audience?(handle: string, get: Get): Promise<number>;
 }
 type Get = (url: string) => Promise<string>;
 
@@ -337,6 +339,13 @@ export const platforms = {
         ? name
         : undefined;
     },
+    async audience(handle, get) {
+      const answer = await get(
+        'https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?' +
+          new URLSearchParams({ actor: handle }),
+      );
+      return count(object(json(answer)).followersCount);
+    },
     async read(handle, get) {
       const data = object(
         json(
@@ -396,6 +405,11 @@ export const platforms = {
         mastodonServers.includes(server.toLowerCase())
         ? name + '@' + server.toLowerCase()
         : undefined;
+    },
+    async audience(handle, get) {
+      const [name, server] = handle.split('@') as [string, string];
+      const answer = await get('https://' + server + '/api/v1/accounts/lookup?acct=' + name);
+      return count(object(json(answer)).followers_count);
     },
     async read(handle, get) {
       const [name, server] = handle.split('@') as [string, string];
@@ -724,6 +738,10 @@ export function parseHandle(platform: string, input: string) {
         (platform === 'mastodon' ? ' Supported servers: ' + mastodonServers.join(', ') + '.' : ''),
     );
   return handle;
+}
+export function readAudience(platform: PlatformId, handle: string, fetcher?: Fetcher) {
+  const entry: Platform = platforms[platform];
+  return entry.audience?.(handle, contentTransport(fetcher));
 }
 export async function readPlatform(platform: PlatformId, handle: string, fetcher?: Fetcher) {
   const posts = await platforms[platform].read(handle, contentTransport(fetcher));

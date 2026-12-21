@@ -356,10 +356,12 @@ export function validateCliInput(
     )
       throw new RiscontroError('CONFIG', 'Numeric options require positive decimal integers.');
   }
-  if (values.days !== undefined && (Number(values.days) > 366 || values.from !== undefined))
+  // A content library is one small file, so it can be compared as a whole.
+  const most = command === 'content' ? 3650 : 366;
+  if (values.days !== undefined && (Number(values.days) > most || values.from !== undefined))
     throw new RiscontroError(
       'CONFIG',
-      '--days must be between 1 and 366 and cannot combine with --from.',
+      '--days must be between 1 and ' + most + ' and cannot combine with --from.',
     );
   if (command === 'serve-pilot' && (Number(values.port) > 65535 || (values.check && values.port)))
     throw new RiscontroError('CONFIG', 'Use --check alone or a port between 1 and 65535.');

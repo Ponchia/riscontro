@@ -49,7 +49,12 @@ export function postLine(el, post, platforms) {
   } else if (!post.settled) result.append(el('span', 'Too early', 'early'));
   const figures = Object.keys(metricNames)
     .filter((key) => post.counts[key] !== undefined)
-    .map((key) => amount(post.counts[key]) + ' ' + metricNames[key]);
+    .map(
+      (key) =>
+        amount(post.counts[key]) +
+        ' ' +
+        (post.counts[key] === 1 ? metricNames[key].slice(0, -1) : metricNames[key]),
+    );
   result.append(el('small', figures.join(' · ') || 'No counts'));
   row.append(main, result);
   return row;
@@ -102,6 +107,7 @@ export function contentPanel(
     area.append(advice);
     if (empty) {
       accounts(report, true);
+      keyed(report);
       manual(report, false);
       return;
     }
@@ -115,6 +121,7 @@ export function contentPanel(
         ['30', 'Last 30 days'],
         ['90', 'Last 90 days'],
         ['365', 'Last 12 months'],
+        ['3650', 'Everything'],
       ],
       String(period),
     );
@@ -136,7 +143,7 @@ export function contentPanel(
         meter.value = p.multiple;
         meter.setAttribute('aria-hidden', 'true');
         line.append(
-          el('span', (p.kind === 'topic' ? '#' : '') + p.name),
+          el('span', (p.kind === 'topic' ? '#' : p.kind === 'weekday' ? 'On ' : '') + p.name),
           meter,
           el('b', times(p.multiple)),
           el('small', p.posts + ' posts'),
@@ -156,9 +163,31 @@ export function contentPanel(
             '. This is the median of posts at least seven days old. Each platform is compared only with itself.',
         ),
       );
+    reach(report);
     posts(report);
     accounts(report, false);
+    keyed(report);
     manual(report, false);
+  }
+  function reach(report) {
+    const known = report.accounts.filter((a) => a.audience);
+    if (!known.length) return;
+    area.append(el('h3', 'Followers and subscribers'));
+    for (const { label, name, handle, audience } of known) {
+      const row = el('div', '', 'metric-row');
+      const change = audience.since && audience.value - audience.since.value;
+      row.append(
+        el('strong', label + ' · ' + (name ?? handle)),
+        el('span', amount(audience.value)),
+        el(
+          'small',
+          audience.since
+            ? (change > 0 ? '+' : '') + amount(change) + ' since ' + shortDate(audience.since.day)
+            : 'First reading. Changes show from tomorrow.',
+        ),
+      );
+      area.append(row);
+    }
   }
   function posts(report) {
     const heading = el('div', '', 'growthHeading');
@@ -226,6 +255,9 @@ export function contentPanel(
     fill();
     area.append(list);
     if (report.omitted) area.append(hint(report.omitted + ' older posts are not listed.'));
+    button(area, 'Download all posts (CSV)', async () =>
+      download('riscontro-posts.csv', (await api('content-file')).csv, 'text/csv'),
+    );
   }
   function accounts(report, open) {
     const section = box(area, 'Where you publish (' + report.accounts.length + ')');
@@ -267,10 +299,11 @@ export function contentPanel(
     section.append(
       hint('We read public posts once a day. No password is needed and nothing is ever posted.'),
     );
-    if (report.keyed.length) keyed(section, report);
   }
-  function keyed(parent, report) {
-    const section = box(parent, 'Connect a newsletter or podcast tool');
+  function keyed(report) {
+    if (!report.keyed.length) return;
+    const section = box(area, 'Connect a newsletter or podcast tool');
+    section.className = 'content-section';
     const add = form(section, 'Test and connect', (v) =>
       act('content-key', { platform: v.platform, key: v.key }, ({ accounts }) =>
         accounts.map(({ name, checked }) => outcome({ checked }, name)).join(' '),

@@ -5,6 +5,7 @@ import { RiscontroError, invariant } from '../errors.js';
 import {
   checkAccount,
   contentAccounts,
+  contentCsv,
   followAccount,
   followKeyed,
   importPosts,
@@ -72,7 +73,9 @@ export async function contentCommand(
   switch (action) {
     case 'content': {
       const { days } = read(
-        z.strictObject({ days: z.union([z.literal(30), z.literal(90), z.literal(365)]) }),
+        z.strictObject({
+          days: z.union([z.literal(30), z.literal(90), z.literal(365), z.literal(3650)]),
+        }),
         value,
       );
       const report = contentReport(db, id, now, days);
@@ -135,6 +138,8 @@ export async function contentCommand(
       }
       return { accounts: results };
     }
+    case 'content-file':
+      return { csv: contentCsv(db, id) };
     case 'content-check': {
       if (prefs(users, id).stop)
         throw new RiscontroError('CONFIG', 'Allow connections in Settings first.');
