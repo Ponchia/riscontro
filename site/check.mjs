@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, readdir, lstat } from 'node:fs/promises';
 import { examples } from './example.mjs';
+import { contentExample } from './content.mjs';
 import { parseConfig } from '../dist/config.js';
 import { jobs } from '../dist/sync.js';
 const dir = new URL('../artifacts/riscontro/', import.meta.url);
@@ -78,7 +79,7 @@ for (const path of ['README.md', 'docs/quickstart.md', 'docs/agent-review.md']) 
 const root = 'https://ponchia.github.io/riscontro/';
 assert.equal(pkg.homepage, root);
 assert.equal(server.websiteUrl, root + 'mcp/');
-const routes = ['', 'sources/', 'cli/', 'mcp/', 'release-review/', 'discussions/'];
+const routes = ['', 'content/', 'sources/', 'cli/', 'mcp/', 'release-review/', 'discussions/'];
 const canonical = routes.map((page) => root + page);
 const files = routes
   .map((route) => route + 'index.html')
@@ -144,6 +145,13 @@ for (const slug of routes) {
 }
 assert.equal(titles.size, routes.length);
 assert.equal(descriptions.size, routes.length);
+const sample = contentExample();
+assert.deepEqual(sample.best.map((p) => [p.title, p.multiple]).slice(0, 2), [
+  ['Day rate or fixed fee?', 2.8],
+  ['How I raised my prices', 2.3],
+]);
+assert.ok(!sample.best.some((p) => p.title === 'What I check before signing'));
+assert.match(await read('content/index.html'), /newer than the npm release/);
 const demo = await examples();
 assert.deepEqual(
   demo.map((x) => [x.before.value, x.after.value, x.delta]),

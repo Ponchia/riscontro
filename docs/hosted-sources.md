@@ -6,6 +6,36 @@ Use the [hosted pilot](hosted.md#operator-setup) from a source build.
 All optional integrations start off. This guide describes a single Node
 installation with SQLite. The public website runs none of these jobs.
 
+## Connect your own accounts
+
+Open **Sources**, then **Add your own account**. This appears when the
+operator has set an encryption key. Riscontro tests the key once and stores
+nothing if the service refuses it.
+
+| Service          | What to create                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Google Analytics | Choose **Connect Google Analytics**, allow read access and pick the property for this website |
+| Plausible        | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
+| Umami Cloud      | API key and website ID. Website workspaces only.                                              |
+| Stripe           | Restricted key with read access to balance transactions. Full secret keys are refused.        |
+| Mailchimp        | API key and the ID of one sent campaign                                                       |
+| Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
+
+Keys are encrypted for one workspace and never shown again. **Forget key**
+deletes the stored copy and stops the checks. Saved readings stay. Revoke the
+key at the service as well. Google Analytics and Search Console use separate
+consent, but removing access in your Google account ends both.
+
+**Stop all connections and sharing** deletes the keys and followed accounts
+too. Workspace exports never contain keys.
+
+Operators set `vaultKey` in the private services file, a random value of at
+least 32 characters kept outside the database backup. `google.vaultKey` is
+used when it is missing. Changing the value makes saved keys unreadable, and
+owners must add them again. Google Analytics also needs the Analytics Data
+API, the Analytics Admin API and the `analytics.readonly` scope enabled for
+the same OAuth client.
+
 ## Start with one question
 
 A practice wants to know whether a new booking button helped. In

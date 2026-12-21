@@ -22,7 +22,7 @@
         <p class="tag">Private workspace</p>
         <h1>Welcome to Riscontro</h1>
         <p id="welcome">
-          See what changed last week and decide what to try next. Use your invited email to create
+          See what worked last week and decide what to do next. Use your invited email to create
           your account or sign in.
         </p>
         <form id="request">
@@ -52,15 +52,36 @@
       <section hidden id="setup" class="intro">
         <p class="tag">Your first workspace</p>
         <h1>What do you want to grow?</h1>
-        <p>
-          Start with a website or a project. You can add another workspace and connect the two
-          later.
-        </p>
+        <p>Pick the closest match. You can add the others later as separate workspaces.</p>
         <div class="choices">
-          <button id="siteChoice" aria-pressed="true">Business website</button
-          ><button id="codeChoice" aria-pressed="false">Open-source project</button>
+          <button type="button" id="creatorChoice" aria-pressed="true">Expert or creator</button
+          ><button type="button" id="siteChoice" aria-pressed="false">Business website</button
+          ><button type="button" id="codeChoice" aria-pressed="false">Open-source project</button>
         </div>
-        <form id="website">
+        <form id="creator">
+          <p>
+            For consultants, teachers, writers, podcasters and anyone who shares what they know.
+          </p>
+          <label
+            >Your name or brand<input name="name" required maxlength="80" autocomplete="off"
+          /></label>
+          <label
+            >What should your content lead to?<select name="goal">
+              <option value="enquiries">Enquiries</option>
+              <option value="bookings">Bookings</option>
+              <option value="signups">Signups</option>
+              <option value="orders">Orders</option>
+              <option value="calls">Phone calls</option>
+            </select></label
+          >
+          <div id="firstAccount"></div>
+          <p class="hint">
+            You can leave the account blank and add it later. LinkedIn, Instagram and newsletters
+            come next, by form or CSV.
+          </p>
+          <button>Create my workspace</button>
+        </form>
+        <form id="website" hidden>
           <label
             >Website address<input
               name="host"
@@ -98,119 +119,226 @@
         <p class="tag" id="period"></p>
         <h1 id="heading"></h1>
         <div id="workspaceTools"></div>
-        <div id="business" hidden>
-          <div class="grid">
-            <section class="card">
-              <p class="tag">Visits</p>
-              <p class="total" id="visits"></p>
-              <p id="visitsChange"></p>
-            </section>
-            <section class="card">
-              <p class="tag" id="goal"></p>
-              <p class="total" id="outcomes"></p>
-              <p id="outcomesChange"></p>
-            </section>
-            <section class="card advice">
-              <p class="tag" id="adviceLabel">One thing to try</p>
-              <p id="suggestion"></p>
-            </section>
-          </div>
-          <p class="hint" id="basis"></p>
-          <p id="followup" hidden></p>
-          <section class="card" id="growth" aria-labelledby="growthTitle">
-            <div class="growthHeading">
-              <h2 id="growthTitle" tabindex="-1">Growth actions</h2>
-              <button type="button" class="link" id="editDiscovery">
-                Add search or listing counts
-              </button>
+        <div data-page="overview">
+          <div id="business" hidden>
+            <div class="grid">
+              <section class="card">
+                <p class="tag" id="visitsTag">Visits</p>
+                <p class="total" id="visits"></p>
+                <p id="visitsChange"></p>
+              </section>
+              <section class="card">
+                <p class="tag" id="goal"></p>
+                <p class="total" id="outcomes"></p>
+                <p id="outcomesChange"></p>
+              </section>
+              <section class="card advice" id="advice">
+                <p class="tag" id="adviceLabel">One thing to try</p>
+                <p id="suggestion"></p>
+              </section>
             </div>
-            <div id="discoveryStats"></div>
-            <a id="manageDiscovery" href="#connectionsTitle" hidden
-              >Manage automatic search counts</a
-            >
-            <div id="steps"></div>
-            <p class="hint" id="growthNote"></p>
-            <details id="savedChanges" hidden>
-              <summary>Past results</summary>
-              <p class="hint">
-                The last 12 completed reviews retain the numbers you saw at the time. Later edits do
-                not change them.
-              </p>
-              <div id="actionHistory"></div>
-            </details>
-          </section>
-          <section class="card" id="landingPanel" aria-labelledby="landingTitle" hidden>
-            <h2 id="landingTitle" tabindex="-1">Where you share your pages</h2>
-            <p>
-              Compare the pages you share or different language editions of one page. Views include
-              traffic from all sources.
-            </p>
-            <div id="landingRows"></div>
-            <details id="addLanding">
-              <summary>Track a dedicated page</summary>
-              <form id="landing">
+            <p class="hint" id="basis"></p>
+            <p id="followup" hidden></p>
+            <section class="card" id="shared" aria-labelledby="sharedTitle" hidden>
+              <div class="growthHeading">
+                <h2 id="sharedTitle">What worked lately</h2>
+                <button type="button" class="link" id="openContent">See all content</button>
+              </div>
+              <div id="sharedRows"></div>
+            </section>
+            <section class="card" id="growth" aria-labelledby="growthTitle">
+              <div class="growthHeading">
+                <h2 id="growthTitle" tabindex="-1">Growth actions</h2>
+                <button type="button" class="link" id="editDiscovery">
+                  Add search or listing counts
+                </button>
+              </div>
+              <div id="discoveryStats"></div>
+              <a id="manageDiscovery" href="#connections" hidden>Manage automatic search counts</a>
+              <div id="steps"></div>
+              <p class="hint" id="growthNote"></p>
+              <details id="savedChanges" hidden>
+                <summary>Past results</summary>
                 <p class="hint">
-                  Choose a public page already on your site, such as /local for your business
-                  listing. Use its exact path, including any final slash. Leave out personal
+                  The last 12 completed reviews retain the numbers you saw at the time. Later edits
+                  do not change them.
+                </p>
+                <div id="actionHistory"></div>
+              </details>
+            </section>
+            <section class="card" id="landingPanel" aria-labelledby="landingTitle" hidden>
+              <h2 id="landingTitle" tabindex="-1">Where you share your pages</h2>
+              <p>
+                Compare the pages you share or different language editions of one page. Views
+                include traffic from all sources.
+              </p>
+              <div id="landingRows"></div>
+              <details id="addLanding">
+                <summary>Track a dedicated page</summary>
+                <form id="landing">
+                  <p class="hint">
+                    Choose a public page already on your site, such as /local for your business
+                    listing. Use its exact path, including any final slash. Leave out personal
+                    details.
+                  </p>
+                  <label
+                    >Where you shared it
+                    <select name="channel">
+                      <option>Business listing</option>
+                      <option>LinkedIn</option>
+                      <option>Newsletter</option>
+                      <option>QR code</option>
+                      <option>Instagram</option>
+                      <option>Community</option>
+                      <option>Italian edition</option>
+                      <option>English edition</option>
+                      <option>German edition</option>
+                      <option>French edition</option>
+                    </select>
+                  </label>
+                  <label
+                    >Page path<input name="path" maxlength="160" placeholder="/local" required
+                  /></label>
+                  <button>Track page</button>
+                </form>
+              </details>
+              <p class="hint">
+                Track up to three pages. Riscontro reads existing Cloudflare data. It doesn’t create
+                pages or count listing clicks. A pageview can come from anyone who opens the page.
+              </p>
+            </section>
+            <section class="card trend">
+              <div>
+                <h2>Four-week review</h2>
+                <p id="trendDates"></p>
+                <div id="trendRows"></div>
+                <p class="hint">
+                  The eight weeks run from oldest to newest. The last four are shaded green. Select
+                  a week to edit it.
+                </p>
+              </div>
+              <div>
+                <h2>Weekly target</h2>
+                <p id="targetSummary"></p>
+                <form id="targetForm">
+                  <label
+                    ><span id="targetLabel"></span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="1000000000"
+                      inputmode="numeric"
+                      name="target"
+                      required
+                    />
+                  </label>
+                  <button>Save target</button>
+                  <button type="button" class="link" id="removeTarget" hidden>Remove target</button>
+                </form>
+              </div>
+            </section>
+            <div id="breakdowns" class="grid"></div>
+            <div class="columns">
+              <section class="card">
+                <h2>Weekly check-in</h2>
+                <p>
+                  Enter totals only. Leave unknowns blank. Never enter names or individual customer
                   details.
                 </p>
+                <form id="checkin">
+                  <label>Week starting Monday<select name="from" id="weeks"></select></label>
+                  <label id="visitLabel"
+                    >Website visits<input
+                      type="number"
+                      name="visits"
+                      min="0"
+                      max="1000000000"
+                      inputmode="numeric"
+                  /></label>
+                  <label
+                    ><span id="goalLabel"></span
+                    ><input
+                      name="outcomes"
+                      type="number"
+                      min="0"
+                      max="1000000000"
+                      inputmode="numeric"
+                  /></label>
+                  <details id="discoveryFields">
+                    <summary>Search and local discovery</summary>
+                    <p class="hint">
+                      Use the same search report and business listing each week. Leave unknowns
+                      blank. Clicks and visits are separate measures.
+                    </p>
+                    <label
+                      >Search impressions<input
+                        type="number"
+                        min="0"
+                        max="1000000000"
+                        inputmode="numeric"
+                        name="impressions"
+                    /></label>
+                    <label
+                      >Search clicks<input
+                        type="number"
+                        min="0"
+                        max="1000000000"
+                        inputmode="numeric"
+                        name="clicks"
+                    /></label>
+                    <label
+                      >Website clicks from listing<input
+                        type="number"
+                        min="0"
+                        max="1000000000"
+                        inputmode="numeric"
+                        name="listing_clicks"
+                    /></label>
+                  </details>
+                  <label
+                    >What changed that week?
+                    <select name="action" id="action"></select
+                  ></label>
+                  <button id="saveWeek">Save week</button>
+                </form>
+              </section>
+              <section class="card">
+                <h2>Recent weeks</h2>
                 <label
-                  >Where you shared it
-                  <select name="channel">
-                    <option>Business listing</option>
-                    <option>LinkedIn</option>
-                    <option>Newsletter</option>
-                    <option>QR code</option>
-                    <option>Instagram</option>
-                    <option>Community</option>
-                    <option>Italian edition</option>
-                    <option>English edition</option>
-                    <option>German edition</option>
-                    <option>French edition</option>
-                  </select>
-                </label>
-                <label
-                  >Page path<input name="path" maxlength="160" placeholder="/local" required
-                /></label>
-                <button>Track page</button>
-              </form>
-            </details>
-            <p class="hint">
-              Track up to three pages. Riscontro reads existing Cloudflare data. It doesn’t create
-              pages or count listing clicks. A pageview can come from anyone who opens the page.
-            </p>
-          </section>
-          <section class="card trend">
-            <div>
-              <h2>Four-week review</h2>
-              <p id="trendDates"></p>
-              <div id="trendRows"></div>
-              <p class="hint">
-                The eight weeks run from oldest to newest. The last four are shaded green. Select a
-                week to edit it.
-              </p>
+                  >History shown<select id="historyLength">
+                    <option value="12">12 weeks</option>
+                    <option value="26">26 weeks</option>
+                    <option value="52">52 weeks</option>
+                  </select></label
+                >
+                <p>
+                  Each row starts on Monday. A dash means no complete reading. Bars compare weeks
+                  within each column.
+                </p>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Starting</th>
+                      <th id="visitsColumn">Visits</th>
+                      <th id="goalColumn"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="history"></tbody>
+                </table>
+                <button type="button" class="link" id="exportWeeks">Download weeks as CSV</button>
+                <p class="hint">The download includes the weeks shown.</p>
+              </section>
             </div>
-            <div>
-              <h2>Weekly target</h2>
-              <p id="targetSummary"></p>
-              <form id="targetForm">
-                <label
-                  ><span id="targetLabel"></span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="1000000000"
-                    inputmode="numeric"
-                    name="target"
-                    required
-                  />
-                </label>
-                <button>Save target</button>
-                <button type="button" class="link" id="removeTarget" hidden>Remove target</button>
-              </form>
-            </div>
-          </section>
-          <div id="breakdowns" class="grid"></div>
+          </div>
+          <div id="collection" class="card">
+            <h2>Automatic collection</h2>
+            <p id="progress"></p>
+            <a class="button" href="/">Open dashboard ↗</a
+            ><button type="button" id="refresh" class="link">Check progress</button>
+            <div id="signals"></div>
+          </div>
+        </div>
+        <div data-page="imports">
           <details class="card" id="imports">
             <summary>Import past weeks</summary>
             <p id="importHint"></p>
@@ -244,134 +372,40 @@
               <button type="button" id="cancelWeeks" class="link">Cancel</button>
             </div>
           </details>
-          <div class="columns">
-            <section class="card">
-              <h2>Weekly check-in</h2>
-              <p>
-                Enter totals only. Leave unknowns blank. Never enter names or individual customer
-                details.
-              </p>
-              <form id="checkin">
-                <label>Week starting Monday<select name="from" id="weeks"></select></label>
-                <label id="visitLabel"
-                  >Website visits<input
-                    type="number"
-                    name="visits"
-                    min="0"
-                    max="1000000000"
-                    inputmode="numeric"
-                /></label>
-                <label
-                  ><span id="goalLabel"></span
-                  ><input
-                    name="outcomes"
-                    type="number"
-                    min="0"
-                    max="1000000000"
-                    inputmode="numeric"
-                /></label>
-                <details id="discoveryFields">
-                  <summary>Search and local discovery</summary>
-                  <p class="hint">
-                    Use the same search report and business listing each week. Leave unknowns blank.
-                    Clicks and visits are separate measures.
-                  </p>
-                  <label
-                    >Search impressions<input
-                      type="number"
-                      min="0"
-                      max="1000000000"
-                      inputmode="numeric"
-                      name="impressions"
-                  /></label>
-                  <label
-                    >Search clicks<input
-                      type="number"
-                      min="0"
-                      max="1000000000"
-                      inputmode="numeric"
-                      name="clicks"
-                  /></label>
-                  <label
-                    >Website clicks from listing<input
-                      type="number"
-                      min="0"
-                      max="1000000000"
-                      inputmode="numeric"
-                      name="listing_clicks"
-                  /></label>
-                </details>
-                <label
-                  >What changed that week?
-                  <select name="action" id="action"></select
-                ></label>
-                <button id="saveWeek">Save week</button>
-              </form>
-            </section>
-            <section class="card">
-              <h2>Recent weeks</h2>
-              <label
-                >History shown<select id="historyLength">
-                  <option value="12">12 weeks</option>
-                  <option value="26">26 weeks</option>
-                  <option value="52">52 weeks</option>
-                </select></label
+        </div>
+        <div data-page="connections">
+          <section id="connections" class="card" hidden aria-labelledby="connectionsTitle">
+            <div class="growthHeading">
+              <h2 id="connectionsTitle" tabindex="-1">Search connection</h2>
+              <button type="button" class="link" id="checkDiscovery">Refresh status</button>
+            </div>
+            <p>
+              Fill gaps from the last 12 complete weeks. Check daily for new totals. Your saved
+              numbers stay in place, even if you disconnect.
+            </p>
+            <div id="sourceRows"></div>
+          </section>
+        </div>
+        <div data-page="settings">
+          <section class="card">
+            <h2>Stay up to date</h2>
+            <p id="recipient"></p>
+            <form id="preferences">
+              <label class="toggle"
+                ><input type="checkbox" name="weekly" />Email my weekly review</label
               >
-              <p>
-                Each row starts on Monday. A dash means no complete reading. Bars compare weeks
-                within each column.
-              </p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Starting</th>
-                    <th>Visits</th>
-                    <th id="goalColumn"></th>
-                  </tr>
-                </thead>
-                <tbody id="history"></tbody>
-              </table>
-              <button type="button" class="link" id="exportWeeks">Download weeks as CSV</button>
-              <p class="hint">The download includes the weeks shown.</p>
-            </section>
-          </div>
+              <label class="toggle" id="alertLabel"
+                ><input type="checkbox" name="alerts" />Email me when the numbers change
+                unusually</label
+              >
+              <label class="toggle"
+                ><input type="checkbox" name="paused" />Pause background checks and review
+                emails</label
+              >
+              <button>Save preferences</button>
+            </form>
+          </section>
         </div>
-        <section id="connections" class="card" hidden aria-labelledby="connectionsTitle">
-          <div class="growthHeading">
-            <h2 id="connectionsTitle" tabindex="-1">Search connection</h2>
-            <button type="button" class="link" id="checkDiscovery">Refresh status</button>
-          </div>
-          <p>
-            Fill gaps from the last 12 complete weeks. Check daily for new totals. Your saved
-            numbers stay in place, even if you disconnect.
-          </p>
-          <div id="sourceRows"></div>
-        </section>
-        <div id="collection" class="card">
-          <h2>Automatic collection</h2>
-          <p id="progress"></p>
-          <a class="button" href="/">Open dashboard ↗</a
-          ><button type="button" id="refresh" class="link">Check progress</button>
-          <div id="signals"></div>
-        </div>
-        <section class="card">
-          <h2>Stay up to date</h2>
-          <p id="recipient"></p>
-          <form id="preferences">
-            <label class="toggle"
-              ><input type="checkbox" name="weekly" />Email my weekly review</label
-            >
-            <label class="toggle" id="alertLabel"
-              ><input type="checkbox" name="alerts" />Email me when the numbers change
-              unusually</label
-            >
-            <label class="toggle"
-              ><input type="checkbox" name="paused" />Pause background checks and review
-              emails</label
-            >
-            <button>Save preferences</button>
-          </form>
-        </section>
       </section>
     </main>
   </body>

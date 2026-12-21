@@ -1,0 +1,559 @@
+import { RiscontroError, invariant } from '../errors.js';
+import { retryAfterSeconds } from '../retry-after.js';
+import type { Fetcher } from '../http.js';
+import { array, number, object, text } from '../validation.js';
+import { day } from '../time.js';
+
+export const contentMetrics = ['views', 'likes', 'comments', 'shares', 'clicks'] as const;
+export type ContentMetric = (typeof contentMetrics)[number];
+export type Counts = Partial<Record<ContentMetric, number>>;
+export interface Post {
+  /** Stable within one platform. Never derived from the title. */
+  key: string;
+  url: string;
+  title: string;
+  format: string;
+  topic: string;
+  published: string;
+  counts: Counts;
+}
+export interface Platform {
+  label: string;
+  /** What the owner types, in their words. */
+  handle: string;
+  example: string;
+  /** Platforms without counts still show when something was published. */
+  counts: readonly ContentMetric[];
+  parse(input: string): string | undefined;
+  read(handle: string, get: Get): Promise<Post[]>;
+}
+type Get = (url: string) => Promise<string>;
+
+const maximumBytes = 3 * 1024 * 1024;
+const maximumPosts = 50;
+const mastodonServers = [
+  'mastodon.social',
+  'mastodon.online',
+  'mstdn.social',
+  'mas.to',
+  'hachyderm.io',
+  'fosstodon.org',
+  'infosec.exchange',
+];
+const fixedHosts = new Set([
+  'www.youtube.com',
+  'public.api.bsky.app',
+  'dev.to',
+  'medium.com',
+  'itunes.apple.com',
+  'hn.algolia.com',
+  ...mastodonServers,
+]);
+const substack = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com$/;
+
+/** Every destination is a fixed platform host. An owner's handle never selects another origin. */
+function permitted(url: string) {
+  const target = new URL(url);
+  invariant(
+    target.protocol === 'https:' &&
+      !target.port &&
+      !target.username &&
+      !target.password &&
+      !target.hash &&
+      (fixedHosts.has(target.hostname) || substack.test(target.hostname)),
+    'Unapproved content source.',
+  );
+}
+
+export function contentTransport(fetcher: Fetcher = fetch): Get {
+  return async (url) => {
+    permitted(url);
+    let response: Response;
+    try {
+      response = await fetcher(url, {
+        redirect: 'manual',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new RiscontroError('NETWORK', 'Could not reach this platform.', true);
+    }
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new RiscontroError(
+        'REDIRECT',
+        'This account redirects to another address. Import a CSV instead.',
+      );
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      // Bluesky and Mastodon answer an unknown handle with 400 or 404.
+      if ([400, 404, 410].includes(response.status))
+        throw new RiscontroError('NOT_FOUND', 'No public account with this name.');
+      const wait = retryAfterSeconds(response.headers, Date.now(), false);
+      throw new RiscontroError(
+        response.status === 429 ? 'RATE_LIMIT' : 'UNAVAILABLE',
+        'The platform is not answering right now.',
+        true,
+        wait,
+      );
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = response.body?.getReader();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maximumBytes) {
+        await reader.cancel();
+        throw new RiscontroError('ROW_LIMIT', 'This feed is too large to read.');
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  };
+}
+
+const names: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+};
+/** One pass only, so an encoded entity cannot decode twice into markup. */
+function decode(value: string) {
+  return value.replace(
+    /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,6}));/gi,
+    (all, dec, hex, name) => {
+      if (name) return names[String(name).toLowerCase()] ?? all;
+      const point = dec ? Number(dec) : parseInt(hex, 16);
+      return point > 31 && point <= 0x10ffff ? String.fromCodePoint(point) : ' ';
+    },
+  );
+}
+/** Titles are the owner's own words. Keep one short plain line and no markup. */
+export function plainTitle(value: string, fallback = 'Untitled') {
+  const clean = value
+    .replace(/<[^<>]{0,2000}>/g, ' ')
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const points = [...clean];
+  return points.length > 140 ? points.slice(0, 139).join('').trimEnd() + '…' : clean || fallback;
+}
+function between(block: string, name: string) {
+  const open = new RegExp('<' + name + '(?:\\s[^>]{0,500})?>').exec(block);
+  if (!open) return '';
+  const start = open.index + open[0].length;
+  const end = block.indexOf('</' + name + '>', start);
+  if (end < 0) return '';
+  const raw = block.slice(start, end).trim();
+  return raw.startsWith('<![CDATA[') && raw.endsWith(']]>') ? raw.slice(9, -3) : decode(raw);
+}
+function blocks(xml: string, name: string) {
+  const found: string[] = [];
+  let at = 0;
+  while (found.length < maximumPosts) {
+    const start = xml.indexOf('<' + name, at);
+    if (start < 0) break;
+    const after = xml[start + name.length + 1];
+    const end = xml.indexOf('</' + name + '>', start);
+    if (end < 0) break;
+    if (after === '>' || after === ' ' || after === '\n') found.push(xml.slice(start, end));
+    at = end + name.length + 3;
+  }
+  return found;
+}
+function published(value: unknown) {
+  const stamp = Date.parse(typeof value === 'string' ? value : '');
+  invariant(Number.isFinite(stamp), 'Missing publication date.');
+  return day(new Date(stamp).toISOString().slice(0, 10));
+}
+const tracking =
+  /^(?:utm_.*|fbclid|gclid|igshid|igsh|mc_[a-z]+|si|source|ref|ref_src|trk.*|rcm|s|t)$/i;
+/** A public https link without tracking parameters or a fragment. Others can identify the post. */
+export function publicLink(value: string) {
+  const url = URL.parse(value);
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    url.port ||
+    url.username ||
+    url.password ||
+    !url.hostname.includes('.')
+  )
+    return;
+  for (const name of [...url.searchParams.keys()])
+    if (tracking.test(name)) url.searchParams.delete(name);
+  const link = url.origin + url.pathname + url.search;
+  return link.length <= 500 ? link : undefined;
+}
+const hashtag = (value: string) => value.match(/(?:^|\s)#([\p{L}][\p{L}\p{N}_]{1,39})/u)?.[1] ?? '';
+const topicName = (value: unknown) =>
+  typeof value === 'string' ? plainTitle(value, '').toLowerCase().slice(0, 40) : '';
+const json = (value: string) => {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    throw new RiscontroError('SCHEMA', 'The platform returned an unreadable answer.');
+  }
+};
+const count = (value: unknown) => number(value, 'count', true);
+/** Titles may contain line breaks. plainTitle removes them, so do not refuse the whole account. */
+const words = (value: unknown) => {
+  invariant(typeof value === 'string', 'Missing title.');
+  return value;
+};
+
+function feedPosts(xml: string): Post[] {
+  invariant(/<(?:rss|feed)[\s>]/.test(xml.slice(0, 2000)), 'Expected a feed.');
+  return blocks(xml, 'item').flatMap((item) => {
+    const url = publicLink(between(item, 'link').trim());
+    if (!url) return [];
+    return [
+      {
+        key: url,
+        url,
+        title: plainTitle(between(item, 'title')),
+        format:
+          item.includes('<enclosure') && item.includes('type="audio/') ? 'episode' : 'article',
+        topic: topicName(between(item, 'category')),
+        published: published(between(item, 'pubDate')),
+        counts: {},
+      },
+    ];
+  });
+}
+
+const handleFrom = (input: string, prefixes: string[]) => {
+  let value = input
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '');
+  for (const prefix of prefixes)
+    if (value.toLowerCase().startsWith(prefix)) value = value.slice(prefix.length);
+  return value.replace(/^@/, '').split(/[/?#]/)[0]!;
+};
+
+export const platforms = {
+  youtube: {
+    label: 'YouTube',
+    handle: 'Channel ID',
+    example: 'UCxxxxxxxxxxxxxxxxxxxxxx',
+    counts: ['views', 'likes'],
+    parse(input) {
+      const id = handleFrom(input, ['youtube.com/channel/', 'm.youtube.com/channel/']);
+      return /^UC[A-Za-z0-9_-]{22}$/.test(id) ? id : undefined;
+    },
+    async read(handle, get) {
+      const xml = await get('https://www.youtube.com/feeds/videos.xml?channel_id=' + handle);
+      invariant(xml.includes('<feed'), 'Expected a channel feed.');
+      return blocks(xml, 'entry').map((entry) => {
+        const id = between(entry, 'yt:videoId');
+        invariant(/^[A-Za-z0-9_-]{11}$/.test(id), 'Unexpected video.');
+        const views = /<media:statistics views="(\d{1,15})"/.exec(entry)?.[1];
+        const likes = /<media:starRating count="(\d{1,15})"/.exec(entry)?.[1];
+        const link = /<link rel="alternate" href="([^"]{1,300})"/.exec(entry)?.[1] ?? '';
+        const short = link.includes('/shorts/');
+        return {
+          key: id,
+          url: 'https://www.youtube.com/' + (short ? 'shorts/' : 'watch?v=') + id,
+          title: plainTitle(between(entry, 'title')),
+          format: short ? 'short video' : 'video',
+          topic: hashtag(between(entry, 'title')).toLowerCase(),
+          published: published(between(entry, 'published')),
+          counts: {
+            ...(views === undefined ? {} : { views: Number(views) }),
+            ...(likes === undefined ? {} : { likes: Number(likes) }),
+          },
+        };
+      });
+    },
+  },
+  bluesky: {
+    label: 'Bluesky',
+    handle: 'Handle',
+    example: 'name.bsky.social',
+    counts: ['likes', 'comments', 'shares'],
+    parse(input) {
+      const name = handleFrom(input, ['bsky.app/profile/']).toLowerCase();
+      return /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(name) &&
+        name.length <= 253
+        ? name
+        : undefined;
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            'https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?' +
+              new URLSearchParams({
+                actor: handle,
+                filter: 'posts_no_replies',
+                limit: String(maximumPosts),
+              }),
+          ),
+        ),
+      );
+      return array(data.feed).flatMap((row) => {
+        const entry = object(row);
+        // A repost carries a reason. Somebody else wrote it.
+        if (entry.reason !== undefined) return [];
+        const post = object(entry.post),
+          record = object(post.record);
+        const id =
+          /^at:\/\/did:[a-z]+:[a-zA-Z0-9.:_-]+\/app\.bsky\.feed\.post\/([a-z0-9]{1,32})$/.exec(
+            text(post.uri),
+          )?.[1];
+        invariant(id, 'Unexpected post.');
+        const body = typeof record.text === 'string' ? record.text : '';
+        return [
+          {
+            key: id,
+            url: 'https://bsky.app/profile/' + handle + '/post/' + id,
+            title: plainTitle(body, 'Post without text'),
+            format: 'post',
+            topic: hashtag(body).toLowerCase(),
+            published: published(record.createdAt),
+            counts: {
+              likes: count(post.likeCount),
+              comments: count(post.replyCount),
+              shares: count(post.repostCount),
+            },
+          },
+        ];
+      });
+    },
+  },
+  mastodon: {
+    label: 'Mastodon',
+    handle: 'Full address',
+    example: 'name@mastodon.social',
+    counts: ['likes', 'comments', 'shares'],
+    parse(input) {
+      const value = input.trim();
+      const link = /^https:\/\/([a-z0-9.-]+)\/@([A-Za-z0-9_]{1,30})\/?$/.exec(value);
+      const [name, server] = link
+        ? [link[2]!, link[1]!]
+        : (value.replace(/^@/, '').split('@') as [string, string | undefined]);
+      return server &&
+        /^[A-Za-z0-9_]{1,30}$/.test(name) &&
+        mastodonServers.includes(server.toLowerCase())
+        ? name + '@' + server.toLowerCase()
+        : undefined;
+    },
+    async read(handle, get) {
+      const [name, server] = handle.split('@') as [string, string];
+      const base = 'https://' + server + '/api/v1/accounts/';
+      const id = text(object(json(await get(base + 'lookup?acct=' + name))).id);
+      invariant(/^\d{1,24}$/.test(id), 'Unexpected account.');
+      const rows = array(
+        json(await get(base + id + '/statuses?limit=40&exclude_replies=true&exclude_reblogs=true')),
+      );
+      return rows.flatMap((row) => {
+        const post = object(row);
+        if (post.visibility !== 'public') return [];
+        const status = text(post.id);
+        invariant(/^\d{1,24}$/.test(status), 'Unexpected post.');
+        const body = typeof post.content === 'string' ? post.content : '';
+        const tag = Array.isArray(post.tags) && post.tags.length ? object(post.tags[0]).name : '';
+        return [
+          {
+            key: status,
+            url: 'https://' + server + '/@' + name + '/' + status,
+            title: plainTitle(
+              // Block tags separate words. Inline tags split hashtags and links.
+              decode(body.replace(/<(?:br|\/p)[^<>]{0,50}>/g, ' ').replace(/<[^<>]{0,2000}>/g, '')),
+              'Post without text',
+            ),
+            format: 'post',
+            topic: topicName(tag),
+            published: published(post.created_at),
+            counts: {
+              likes: count(post.favourites_count),
+              comments: count(post.replies_count),
+              shares: count(post.reblogs_count),
+            },
+          },
+        ];
+      });
+    },
+  },
+  substack: {
+    label: 'Substack',
+    handle: 'Publication name',
+    example: 'yourname',
+    counts: [],
+    parse(input) {
+      const name = handleFrom(input, [])
+        .toLowerCase()
+        .replace(/\.substack\.com$/, '');
+      return substack.test(name + '.substack.com') ? name : undefined;
+    },
+    read: async (handle, get) => feedPosts(await get('https://' + handle + '.substack.com/feed')),
+  },
+  medium: {
+    label: 'Medium',
+    handle: 'Username',
+    example: '@yourname',
+    counts: [],
+    parse(input) {
+      const name = handleFrom(input, ['medium.com/']);
+      return /^[A-Za-z0-9._-]{1,60}$/.test(name) ? name : undefined;
+    },
+    read: async (handle, get) => feedPosts(await get('https://medium.com/feed/@' + handle)),
+  },
+  devto: {
+    label: 'DEV',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['likes', 'comments'],
+    parse(input) {
+      const name = handleFrom(input, ['dev.to/']);
+      return /^[A-Za-z0-9_]{1,40}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const rows = array(
+        json(await get('https://dev.to/api/articles?username=' + handle + '&per_page=50')),
+      );
+      return rows.map((row) => {
+        const post = object(row);
+        const url = publicLink(text(post.url));
+        invariant(url && url.startsWith('https://dev.to/'), 'Unexpected article.');
+        return {
+          key: String(count(post.id)),
+          url,
+          title: plainTitle(words(post.title)),
+          format: 'article',
+          topic: Array.isArray(post.tag_list) ? topicName(post.tag_list[0]) : '',
+          published: published(post.published_timestamp),
+          counts: {
+            likes: count(post.public_reactions_count),
+            comments: count(post.comments_count),
+          },
+        };
+      });
+    },
+  },
+  podcast: {
+    label: 'Podcast',
+    handle: 'Apple Podcasts link or number',
+    example: 'id1000000001',
+    counts: [],
+    parse(input) {
+      const id =
+        /^https:\/\/podcasts\.apple\.com\/[^?#]*\/id(\d{4,12})(?:[?#]|$)/.exec(input.trim())?.[1] ??
+        /^(?:id)?(\d{4,12})$/.exec(input.trim())?.[1];
+      return id;
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            'https://itunes.apple.com/lookup?id=' + handle + '&entity=podcastEpisode&limit=50',
+          ),
+        ),
+      );
+      const rows = array(data.results).map((row) => object(row));
+      if (!rows.length)
+        throw new RiscontroError('NOT_FOUND', 'No public podcast with this number.');
+      return rows
+        .filter((row) => row.wrapperType === 'podcastEpisode')
+        .map((row) => {
+          const id = String(count(row.trackId));
+          return {
+            key: id,
+            url: 'https://podcasts.apple.com/podcast/id' + handle + '?i=' + id,
+            title: plainTitle(words(row.trackName)),
+            format: 'episode',
+            topic: '',
+            published: published(row.releaseDate),
+            counts: {},
+          };
+        });
+    },
+  },
+  hackernews: {
+    label: 'Hacker News',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['likes', 'comments'],
+    parse(input) {
+      const value = input.trim().replace(/^https:\/\/news\.ycombinator\.com\/user\?id=/, '');
+      return /^[A-Za-z0-9_-]{2,15}$/.test(value) ? value : undefined;
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            'https://hn.algolia.com/api/v1/search_by_date?tags=story,author_' +
+              handle +
+              '&hitsPerPage=50',
+          ),
+        ),
+      );
+      return array(data.hits).map((row) => {
+        const post = object(row),
+          id = text(post.objectID);
+        invariant(/^\d{1,12}$/.test(id) && post.author === handle, 'Unexpected story.');
+        return {
+          key: id,
+          url: 'https://news.ycombinator.com/item?id=' + id,
+          title: plainTitle(words(post.title)),
+          format: 'post',
+          topic: '',
+          published: published(post.created_at),
+          counts: { likes: count(post.points ?? 0), comments: count(post.num_comments ?? 0) },
+        };
+      });
+    },
+  },
+} satisfies Record<string, Platform>;
+export type PlatformId = keyof typeof platforms;
+export const platformIds = Object.keys(platforms) as PlatformId[];
+export const isPlatform = (value: string): value is PlatformId => Object.hasOwn(platforms, value);
+
+/** No reliable public read exists for these. Their own exports or a typed count do. */
+export const manualPlatforms: Record<string, string> = {
+  linkedin: 'LinkedIn',
+  x: 'X',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+  facebook: 'Facebook',
+  threads: 'Threads',
+  newsletter: 'Newsletter',
+  talk: 'Talk or workshop',
+  course: 'Course',
+  blog: 'Blog',
+  reddit: 'Reddit',
+  other: 'Other',
+};
+export const platformLabel = (id: string) =>
+  isPlatform(id) ? platforms[id].label : (manualPlatforms[id] ?? 'Other');
+export function parseHandle(platform: string, input: string) {
+  invariant(isPlatform(platform), 'Choose a supported platform.');
+  const handle = input.length <= 300 ? platforms[platform].parse(input) : undefined;
+  if (!handle)
+    throw new RiscontroError(
+      'CONFIG',
+      platforms[platform].label +
+        ' needs a ' +
+        platforms[platform].handle.toLowerCase() +
+        ', for example ' +
+        platforms[platform].example +
+        '.' +
+        (platform === 'youtube'
+          ? ' On your channel page open More, then Share channel and Copy channel ID.'
+          : '') +
+        (platform === 'mastodon' ? ' Supported servers: ' + mastodonServers.join(', ') + '.' : ''),
+    );
+  return handle;
+}
+export async function readPlatform(platform: PlatformId, handle: string, fetcher?: Fetcher) {
+  const posts = await platforms[platform].read(handle, contentTransport(fetcher));
+  return [...new Map(posts.slice(0, maximumPosts).map((post) => [post.key, post])).values()];
+}

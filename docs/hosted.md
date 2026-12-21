@@ -9,6 +9,23 @@ created by installing Riscontro. See [hosted connections and workspace
 controls](hosted-sources.md) for daily imports, multiple workspaces,
 guest reports, account removal and optional registration and billing.
 
+## Find your way around
+
+| Section  | What you do there                                                         |
+| -------- | ------------------------------------------------------------------------- |
+| Home     | Weekly results and check-in, plus Trends, Acquisition and Portfolio       |
+| Content  | Compare what you publish, follow accounts and add posts                   |
+| Sources  | Connect services, import CSV files and past weeks, and tag campaign links |
+| Settings | Email, language, more workspaces, sharing and account data                |
+
+## For an expert or creator
+
+Choose **Expert or creator**, enter a name and pick one result, such as
+enquiries. Add a public account or leave it for later. See
+[compare what you publish](content.md) for platforms, CSV columns and the
+comparison rules. A creator workspace has no website visits. Add your site as
+a second workspace if you want both.
+
 ## For a website owner
 
 1. Open the private address your operator gives you. Enter the invited
@@ -20,7 +37,8 @@ guest reports, account removal and optional registration and billing.
    earlier weeks stay comparable. Add another site or project in **Workspaces**.
 3. You can start with a weekly check-in. If the operator has connected
    Cloudflare for this exact site, you can choose automatic collection
-   during setup. You never need to paste an analytics key into a form.
+   during setup. Your own analytics account is optional and can be added
+   later under **Sources**.
 4. Pick a completed Monday–Sunday week. Enter weekly totals, including zero
    when you know nothing happened. Leave unknown fields blank. Updating a
    week replaces the entire entry. Keep the definition consistent, for

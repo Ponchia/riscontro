@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- Compare each post, video, article, episode or newsletter with your usual
+  result on the same platform. Follow public YouTube, Bluesky, Mastodon, DEV,
+  Hacker News, Substack, Medium and podcast accounts. Add LinkedIn,
+  Instagram, newsletters and others by form or CSV. See
+  [compare what you publish](docs/content.md).
+- Add an Expert or creator workspace that shows weekly enquiries, bookings
+  or signups beside what you published.
+- Let owners connect Google Analytics, Plausible, Umami Cloud, Stripe,
+  Mailchimp and Slack themselves. Keys are tested once and stored encrypted.
+- Group the hosted workspace into Home, Content, Sources and Settings, with
+  page addresses that work with the browser's back button.
+- Start `brief` and project pages with the numbers. Include a first snapshot
+  taken after the reporting period, with its own date.
+- Create GitHub configurations without a token and collect 30 days, so the
+  first report has data. Add `riscontro help COMMAND` and spelling suggestions.
+- Use one logo across the site, the dashboard and the hosted workspace.
+
 - Keep all 52 completed reporting weeks available throughout the week.
   Show missing dates in Trends and Acquisition. Preview manual or CSV
   additions without replacing any saved reading.

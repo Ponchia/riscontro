@@ -12,6 +12,7 @@ import { saveCheckin, importWeeks, saveTarget, transaction, saveLanding } from '
 import { changeChoice, finishReview } from './actions.js';
 import { discoveryStatus, setDiscovery } from './discovery.js';
 import { command, portal } from './portal.js';
+import { contentAction, platformChoices } from './content.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
 import { eventHook, billingHook, linkedinHook } from './hooks.js';
 import type { Fetcher } from '../http.js';
@@ -65,6 +66,12 @@ export class HostedService {
         return secure(
           error(409, 'This week has changed. Reload the page before editing it again.'),
         );
+      if (
+        e instanceof RiscontroError &&
+        e.code === 'CONFIG' &&
+        new URL(request.url).pathname === '/account/setup'
+      )
+        return secure(error(400, e.message));
       if (e instanceof RiscontroError && ['CONFIG', 'SCHEMA'].includes(e.code))
         return secure(
           error(400, 'Check the source, address and weekly totals. No changes were accepted.'),
@@ -142,7 +149,7 @@ export class HostedService {
       if (
         path === '/account/tools' ||
         (path === '/account/totals' &&
-          ['audit', 'import', 'package-history', 'repair'].includes(
+          ['audit', 'import', 'package-history', 'repair', 'content-import'].includes(
             String((input as { action?: unknown })?.action),
           ))
       ) {
@@ -160,6 +167,16 @@ export class HostedService {
             ),
           );
         } catch (e) {
+          const requested = (input as { action?: unknown })?.action;
+          // These messages are ours and tell the owner what to correct.
+          if (
+            e instanceof RiscontroError &&
+            (contentAction(requested) ||
+              requested === 'key' ||
+              requested === 'ga-property' ||
+              (requested === 'create' && e.code === 'CONFIG'))
+          )
+            return error(400, e.message);
           if (
             e instanceof RiscontroError &&
             e.code === 'SCHEMA' &&
@@ -192,7 +209,7 @@ export class HostedService {
           return error(503, 'Could not complete this action. Check the connection and try again.');
         }
       }
-      if (path === '/account/setup') await provision(this.root, this.users, owner, input);
+      if (path === '/account/setup') await provision(this.root, this.users, owner, input, now);
       else if (path === '/account/discovery' && owner.kind === 'website') {
         if (reportingPrefs(this.users, owner.id).stop)
           return error(409, 'Allow connections in Settings first.');
@@ -344,6 +361,7 @@ export class HostedService {
       csrf: csrf(session + owner.id),
       email: this.users.address(owner.id),
       portal: kind ? await portal(this.root, this.users, owner, now) : undefined,
+      platforms: platformChoices,
       kind,
       goal,
       host,

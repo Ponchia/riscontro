@@ -46,6 +46,8 @@ try {
     'web/insights.js',
     'web/acquisition.js',
     'web/repair.js',
+    'web/content.js',
+    'web/content-csv.js',
     'web/weekly-csv.js',
     'web/hosted.css',
     'dist/index.js',
@@ -99,7 +101,7 @@ try {
   );
   for (const key of ['projectBrief', 'csvReport', 'planCollection'])
     if (!exports.includes(key)) throw Error('Missing installed API: ' + key);
-  const help = run(process.execPath, [join(installed, 'dist/cli.js'), '--help'], dir);
+  const help = run(process.execPath, [join(installed, 'dist/cli.js'), 'help', 'all'], dir);
   for (const command of ['riscontro plan', 'riscontro brief', 'riscontro backfill'])
     if (!help.includes(command)) throw Error('Installed CLI help is incomplete.');
   // Users run the npm bin link, not dist/cli.js: it must execute, not exit silently.

@@ -14,12 +14,27 @@ export interface Finding {
   message: string;
   evidence: Record<string, string | number | null>;
 }
+/** A reading as its card reports it. Missing readings are listed by `findings`. */
+export interface BriefNumber {
+  resourceId: string;
+  metric: string;
+  label: string;
+  unit: string;
+  value: number;
+  absoluteChange: number | null;
+  period: { from: string; to: string };
+  observedDays: number;
+  expectedDays: number;
+  complete: boolean;
+}
 export interface Brief {
   schemaVersion: 1;
   project: ProjectReport['project'];
   window: ProjectReport['window'];
   generatedAt: string;
   demo: boolean;
+  numbers: BriefNumber[];
+  omittedNumbers: number;
   findings: Finding[];
   omittedFindings: number;
   annotations: ProjectReport['annotations'];
@@ -83,8 +98,50 @@ export function discussionBrief(report: ProjectReport) {
 }
 
 const display = (n: number) => (Number.isInteger(n) ? String(n) : Number(n.toFixed(4)).toString());
+function briefNumbers(report: ProjectReport, latest?: ProjectReport): BriefNumber[] {
+  const cards = report.cards.filter((card) => card.value !== null);
+  const covered = new Set(cards.map((card) => card.resourceId + '|' + card.metric));
+  // The first snapshot often falls on the day after the period. It keeps its own date.
+  for (const card of latest?.cards ?? [])
+    if (
+      card.aggregation === 'latest' &&
+      card.value !== null &&
+      !covered.has(card.resourceId + '|' + card.metric)
+    )
+      cards.push({ ...card, comparison: { ...card.comparison, absoluteChange: null } });
+  // One series per metric leads. A source with many labelled series cannot crowd out the rest.
+  const seen = new Set<string>(),
+    first: typeof cards = [],
+    rest: typeof cards = [];
+  for (const card of cards) {
+    const key = card.resourceId + '|' + card.metric;
+    (seen.has(key) ? rest : first).push(card);
+    seen.add(key);
+  }
+  return [...first, ...rest].map((card) => ({
+    resourceId: card.resourceId,
+    metric: card.metric,
+    label: card.label,
+    unit: card.unit,
+    value: card.value!,
+    absoluteChange: supportedChange(card, report.window) ? card.comparison.absoluteChange : null,
+    period:
+      card.aggregation === 'latest' && card.latestPeriod
+        ? { from: card.latestPeriod.from, to: card.latestPeriod.to }
+        : { from: report.window.from, to: report.window.to },
+    observedDays: card.coverage.observedDays,
+    expectedDays: card.coverage.expectedDays,
+    complete: card.coverage.status === 'complete',
+  }));
+}
 /** Deterministic evidence summaries. No LLM, identity attribution or causal claims. */
-export function projectBrief(report: ProjectReport, maximum = 20, graph?: ProjectGraph): Brief {
+export function projectBrief(
+  report: ProjectReport,
+  maximum = 20,
+  graph?: ProjectGraph,
+  /** A report that also covers today. Supplies snapshots taken after the period ended. */
+  latest?: ProjectReport,
+): Brief {
   if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 100)
     throw new RangeError('Brief limit must be between 1 and 100.');
   const findings: Finding[] = [];
@@ -167,6 +224,7 @@ export function projectBrief(report: ProjectReport, maximum = 20, graph?: Projec
         comparableSeries: report.cards.filter((c) => c.comparison.absoluteChange !== null).length,
       },
     });
+  const numbers = briefNumbers(report, latest);
   const discussions = discussionBrief(report);
   const referrals = socialReferrals(report, discussions?.sources);
   return {
@@ -175,6 +233,8 @@ export function projectBrief(report: ProjectReport, maximum = 20, graph?: Projec
     window: report.window,
     generatedAt: report.generatedAt,
     demo: report.demo,
+    numbers: numbers.slice(0, 12),
+    omittedNumbers: Math.max(0, numbers.length - 12),
     findings: findings.slice(0, maximum),
     omittedFindings: Math.max(0, findings.length - maximum),
     annotations: report.annotations.filter((a) => !a.id.startsWith('mention:')),
@@ -203,8 +263,38 @@ export function markdownBrief(brief: Brief): string {
     '',
     `${brief.window.from} → ${brief.window.to}${brief.demo ? ' · SYNTHETIC DEMO' : ''}`,
     '',
-    brief.limitation,
-    '',
+    ...(brief.numbers.length
+      ? [
+          '## Numbers',
+          ...brief.numbers.map((n) => {
+            const oneDay = n.period.from === n.period.to;
+            return (
+              '- ' +
+              prose(n.resourceId + ' · ' + n.label) +
+              ': **' +
+              n.value.toLocaleString('en-US', { maximumFractionDigits: 4 }) +
+              '**' +
+              (oneDay ? ' on ' + n.period.to : '') +
+              (!oneDay && !n.complete
+                ? ' from ' + n.observedDays + ' of ' + n.expectedDays + ' days'
+                : '') +
+              (n.absoluteChange
+                ? ' (' +
+                  (n.absoluteChange > 0 ? '+' : '−') +
+                  Math.abs(n.absoluteChange).toLocaleString('en-US', {
+                    maximumFractionDigits: 4,
+                  }) +
+                  ')'
+                : '')
+            );
+          }),
+          ...(brief.omittedNumbers
+            ? ['', `${brief.omittedNumbers} more readings are in the full project report.`]
+            : []),
+          '',
+          '## What the data shows',
+        ]
+      : []),
     ...brief.findings.map((f) => `- ${prose(f.message)}`),
     ...(brief.omittedFindings
       ? [
@@ -212,6 +302,8 @@ export function markdownBrief(brief: Brief): string {
           `${brief.omittedFindings} additional findings omitted; inspect the full project report.`,
         ]
       : []),
+    '',
+    brief.limitation,
     ...(brief.investigation.findings.length
       ? [
           '',

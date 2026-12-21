@@ -2,11 +2,11 @@
 <rect width="1200" height="630" fill="#f8f7ef"/>
 <g fill="#132f2b" font-family="Liberation Serif">
   <text x="74" y="106" font-size="54" font-weight="bold">Riscontro</text>
-  <text x="71" y="288" font-size="82">What changed</text>
-  <text x="71" y="383" font-size="82" font-style="italic" fill="#006654">after you shipped?</text>
+  <text x="71" y="288" font-size="82">See which of your</text>
+  <text x="71" y="383" font-size="82" font-style="italic" fill="#006654">posts worked.</text>
 </g>
 <g fill="#006654" font-family="Liberation Mono" font-size="26">
-  <text x="76" y="539">Local project analytics  /  CLI + MCP</text>
+  <text x="76" y="539">Posts, websites and releases  /  Private</text>
 </g>
 <path d="M75 143 H1125 M75 474 H1125" stroke="#bbc9c1" stroke-width="2"/>
 <path d="M744 404 H1124 M744 313 H1124 M744 222 H1124" stroke="#bbc9c1" stroke-dasharray="5 6" stroke-width="2"/>

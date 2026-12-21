@@ -1,0 +1,274 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import {
+  checkAccount,
+  contentAccounts,
+  contentSchema,
+  followAccount,
+  importPosts,
+  libraryItems,
+  setTopic,
+  unfollowAccount,
+} from '../src/content/library.js';
+import {
+  contentTransport,
+  parseHandle,
+  platformIds,
+  readPlatform,
+} from '../src/content/platforms.js';
+import { contentReport } from '../src/content/report.js';
+import { contentRows, contentTemplate } from '../web/content-csv.js';
+
+const now = new Date('2026-07-20T12:00:00Z');
+const at = (days: number) => new Date(+now + days * 86400000);
+const library = () => {
+  const db = new DatabaseSync(':memory:');
+  contentSchema(db);
+  return db;
+};
+const answer = (body: unknown) => async () =>
+  new Response(typeof body === 'string' ? body : JSON.stringify(body));
+const video = (id: string, title: string, published: string, views: number, likes = 3) =>
+  `<entry><yt:videoId>${id}</yt:videoId><title>${title}</title><link rel="alternate" href="https://www.youtube.com/watch?v=${id}"/><published>${published}T10:00:00+00:00</published><media:starRating count="${likes}" average="5"/><media:statistics views="${views}"/></entry>`;
+const channel = 'UC' + 'a'.repeat(22);
+const feed = (...entries: string[]) => '<?xml version="1.0"?><feed>' + entries.join('') + '</feed>';
+
+test('platform readers keep public counts, own posts and plain titles only', async () => {
+  const [clip] = await readPlatform(
+    'youtube',
+    channel,
+    answer(
+      feed(
+        video('abcdefghijk', 'Prices &amp; &lt;b&gt;fees&lt;/b&gt; #Pricing', '2026-07-01', 120),
+      ),
+    ),
+  );
+  assert.deepEqual(clip, {
+    key: 'abcdefghijk',
+    url: 'https://www.youtube.com/watch?v=abcdefghijk',
+    title: 'Prices & fees #Pricing',
+    format: 'video',
+    topic: 'pricing',
+    published: '2026-07-01',
+    counts: { views: 120, likes: 3 },
+  });
+  const post = (id: string, extra = {}) => ({
+    post: {
+      uri: 'at://did:plc:abc/app.bsky.feed.post/' + id,
+      record: { text: 'Line one\nline two', createdAt: '2026-07-02T09:00:00Z' },
+      likeCount: 4,
+      replyCount: 0,
+      repostCount: 1,
+    },
+    ...extra,
+  });
+  const posts = await readPlatform(
+    'bluesky',
+    'name.example',
+    answer({ feed: [post('3abc'), post('3xyz', { reason: { by: 'someone' } })] }),
+  );
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0]!.title, 'Line one line two');
+  assert.deepEqual(posts[0]!.counts, { likes: 4, comments: 0, shares: 1 });
+  const [episode] = await readPlatform(
+    'substack',
+    'letters',
+    answer(
+      '<rss><channel><item><title><![CDATA[A <i>quiet</i> week]]></title><link>https://letters.substack.com/p/week?utm_source=x</link><pubDate>Fri, 03 Jul 2026 08:00:00 GMT</pubDate></item></channel></rss>',
+    ),
+  );
+  assert.equal(episode!.title, 'A quiet week');
+  assert.equal(episode!.url, 'https://letters.substack.com/p/week');
+  assert.deepEqual(episode!.counts, {}); // No counts is not zero.
+});
+
+test('accounts cannot select another origin and redirects are refused', async () => {
+  let requests = 0;
+  const get = contentTransport(async () => {
+    requests++;
+    return new Response(null, { status: 302, headers: { location: 'http://127.0.0.1/' } });
+  });
+  for (const url of [
+    'http://dev.to/api',
+    'https://dev.to:8443/',
+    'https://user@dev.to/',
+    'https://127.0.0.1/',
+    'https://a.b.substack.com/feed',
+    'https://substack.com.example.org/feed',
+  ])
+    await assert.rejects(get(url), /Unapproved/);
+  assert.equal(requests, 0);
+  await assert.rejects(get('https://dev.to/api'), /redirects/);
+  for (const [platform, handle] of [
+    ['substack', 'evil.example.org/x'],
+    ['substack', 'a.b'],
+    ['mastodon', 'me@127.0.0.1'],
+    ['mastodon', 'me@unlisted.example'],
+    ['medium', 'x/../../y z'],
+    ['youtube', '@handle'],
+    ['bluesky', 'localhost'],
+    ['devto', 'a?b=c&d'],
+  ]) {
+    try {
+      const parsed = parseHandle(platform!, handle!);
+      assert.match(parsed, /^[A-Za-z0-9._@-]+$/);
+      assert.ok(!parsed.includes('/'));
+    } catch (error) {
+      assert.match((error as Error).message, /needs a/);
+    }
+  }
+  assert.throws(() => parseHandle('youtube', '@handle'), /Copy channel ID/);
+  assert.equal(parseHandle('mastodon', 'https://mastodon.social/@me'), 'me@mastodon.social');
+  assert.equal(platformIds.length, 8);
+});
+
+test('checks store changes only, keep history on failure and respect an owner’s topic', async () => {
+  const db = library();
+  followAccount(db, 'a', 'youtube', channel, now);
+  const [account] = contentAccounts(db, 'a');
+  const read = (views: number, title = 'Talk #news') =>
+    answer(feed(video('abcdefghijk', title, '2026-07-01', views)));
+  await checkAccount(db, 'a', account!, now, read(100));
+  const id = libraryItems(db, 'a', '2026-01-01')[0]!.id;
+  setTopic(db, 'a', id, 'Pricing');
+  await checkAccount(db, 'a', account!, at(1), read(100));
+  await checkAccount(db, 'a', account!, at(2), read(140));
+  const values = () =>
+    db
+      .prepare("SELECT day,value FROM content_readings WHERE metric='views' ORDER BY day")
+      .all()
+      .map((r) => [r.day, r.value]);
+  assert.deepEqual(values(), [
+    ['2026-07-20', 100],
+    ['2026-07-22', 140],
+  ]);
+  const before = libraryItems(db, 'a', '2026-01-01');
+  assert.equal(before[0]!.topic, 'pricing');
+  const limited = await checkAccount(
+    db,
+    'a',
+    account!,
+    at(3),
+    async () => new Response(null, { status: 429, headers: { 'retry-after': '259200' } }),
+  );
+  assert.equal(limited.status, 'failed');
+  assert.deepEqual(libraryItems(db, 'a', '2026-01-01'), before);
+  assert.ok(contentAccounts(db, 'a')[0]!.due >= +at(6)); // Longer than the daily check.
+  const broken = await checkAccount(
+    db,
+    'a',
+    account!,
+    at(7),
+    answer(feed(video('abcdefghijk', 'x', '2026-07-01', 1), video('bad', 'y', '2026-07-01', 1))),
+  );
+  assert.equal(broken.status, 'failed');
+  assert.deepEqual(libraryItems(db, 'a', '2026-01-01'), before);
+  // Another workspace has its own rows. Removing one leaves the other.
+  followAccount(db, 'b', 'youtube', channel, now);
+  await checkAccount(db, 'b', account!, now, read(5));
+  unfollowAccount(db, 'a', 'youtube', channel, true);
+  assert.equal(libraryItems(db, 'a', '2026-01-01').length, 0);
+  assert.equal(libraryItems(db, 'b', '2026-01-01').length, 1);
+});
+
+test('posts are compared with the usual result on their own platform, and only when settled', () => {
+  const db = library();
+  const row = (date: string, platform: string, title: string, views?: number, topic = '') => ({
+    date,
+    platform,
+    title,
+    topic,
+    ...(views === undefined ? {} : { views }),
+  });
+  importPosts(
+    db,
+    'a',
+    [
+      row('2026-07-01', 'linkedin', 'one', 100, 'pricing'),
+      row('2026-07-02', 'linkedin', 'two', 100),
+      row('2026-07-03', 'linkedin', 'three', 100),
+      row('2026-07-04', 'linkedin', 'standout', 300, 'pricing'),
+      row('2026-07-19', 'linkedin', 'fresh', 9000),
+      row('2026-07-05', 'newsletter', 'letter', 5000),
+      row('2026-07-06', 'talk', 'uncounted'),
+    ],
+    now,
+  );
+  const report = contentReport(db, 'a', now, 90);
+  const post = (title: string) => report.posts.find((p) => p.title === title)!;
+  assert.equal(post('standout').multiple, 3);
+  assert.deepEqual(
+    report.best.map((p) => p.title),
+    ['standout'],
+  );
+  assert.equal(post('fresh').settled, false);
+  assert.equal(post('fresh').multiple, null);
+  assert.equal(post('letter').multiple, null); // One letter has no usual result.
+  assert.deepEqual(post('uncounted').counts, {});
+  assert.equal(report.platforms.find((p) => p.platform === 'talk')!.metric, null);
+  assert.equal(report.platforms.find((p) => p.platform === 'linkedin')!.usual, 100);
+  assert.match(report.suggestion.title, /standout/);
+  assert.deepEqual(report.patterns, []); // Two posts do not make a pattern.
+  assert.doesNotMatch(JSON.stringify(report.suggestion), /because|caused/);
+  assert.match(contentReport(db, 'empty', now).suggestion.title, /Add the places/);
+});
+
+test('CSV rows are checked before import and a repeated import updates counts', () => {
+  const rows = contentRows(contentTemplate);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0]!.views, 1840);
+  assert.equal(rows[1]!.likes, undefined);
+  const db = library(),
+    later = new Date('2026-11-01T12:00:00Z');
+  assert.deepEqual(importPosts(db, 'a', rows, later), { added: 2, updated: 0 });
+  assert.deepEqual(importPosts(db, 'a', [{ ...rows[0], views: 2000 }], later), {
+    added: 0,
+    updated: 1,
+  });
+  assert.equal(
+    libraryItems(db, 'a', '2026-01-01').find((i) => i.platform === 'linkedin')!.counts.views,
+    2000,
+  );
+  assert.equal(contentRows('Date;Platform;Title;Impressions\n2026-07-01;X;"a;b";12')[0]!.views, 12);
+  assert.throws(() => contentRows('date,platform,title,views\n2026-07-01,x,a,"1,840"'), /Row 1/);
+  assert.throws(() => contentRows('date,title\n2026-07-01,a'), /platform column/);
+  for (const bad of [
+    { date: '2026-02-30', platform: 'x', title: 'a' },
+    { date: '2027-01-01', platform: 'x', title: 'a' },
+    { date: '2026-07-01', platform: 'unknown', title: 'a' },
+    { date: '2026-07-01', platform: 'x', title: 'a', url: 'javascript:alert(1)' },
+    { date: '2026-07-01', platform: 'x', title: 'a', views: -1 },
+  ])
+    assert.throws(() => importPosts(db, 'a', [bad], later), { code: 'SCHEMA' });
+  assert.equal(libraryItems(db, 'a', '2026-01-01').length, 2);
+});
+
+test('the content command keeps a private library and help stays specific', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'content-cli-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const run = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      ['--import', resolve('node_modules/tsx/dist/loader.mjs'), resolve('src/cli.ts'), ...args],
+      { cwd: dir, encoding: 'utf8' },
+    );
+  assert.match(run('content').stderr, /No content library yet/);
+  const demo = run('content', '--demo');
+  assert.equal(demo.status, 0, demo.stderr);
+  assert.match(demo.stdout, /SYNTHETIC/);
+  await writeFile(join(dir, 'posts.csv'), 'date,platform,title,views\n2026-01-05,x,Hello,12\n');
+  assert.match(run('content', 'import', '--input', 'posts.csv').stdout, /1 posts added/);
+  assert.equal((await stat(join(dir, '.riscontro/content.db'))).mode & 0o777, 0o600);
+  assert.equal(JSON.parse(run('content', '--days', '366', '--json').stdout).posts.length, 1);
+  const help = run('brief', '--help').stdout;
+  assert.match(help, /riscontro brief/);
+  assert.doesNotMatch(help, /riscontro sync/);
+  assert.match(run('help', 'all').stdout, /riscontro backfill/);
+  assert.match(run('reprot').stderr, /Did you mean riscontro report/);
+  assert.doesNotMatch(run('synthetic-secret-value').stderr, /synthetic-secret/);
+});

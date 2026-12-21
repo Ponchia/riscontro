@@ -7,6 +7,7 @@ Lifecycle: current
 | [Public preview](public-preview.md)                                 | Source publication, privacy boundaries and maturity                       |
 | [Quickstart](quickstart.md)                                         | Demo, private setup, offline planning and first reports                   |
 | [Project reviews](project-reviews.md)                               | Repository/package/site first review and optional conclusions             |
+| [Compare what you publish](content.md)                              | Posts, videos and newsletters against your usual result                   |
 | [Public discussions](discussions.md)                                | Track social mentions, developer articles and unanswered questions        |
 | [Impact and monitoring](growth.md)                                  | Campaigns, peers, engagement history, alerts and weekly reports           |
 | [Hosted workspace pilot](hosted.md)                                 | Website growth, public projects, email and browser onboarding             |

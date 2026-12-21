@@ -5,6 +5,7 @@ import { budgetDatabase } from '../collection-budget.js';
 import { checkPath } from '../installation.js';
 import { invariant } from '../errors.js';
 import type { Services, Tools } from './settings.js';
+import { contentSchema } from '../content/library.js';
 
 export type Mail = (to: string, subject: string, text: string) => Promise<void>;
 export type Grant = { host: string; accountId: string; siteTag: string; token: string };
@@ -25,7 +26,7 @@ export const idleDue = Number.MAX_SAFE_INTEGER;
 export interface Owner {
   email: string;
   id: string;
-  kind: 'website' | 'project' | null;
+  kind: 'website' | 'project' | 'creator' | null;
   host: string | null;
   source: 'manual' | 'cloudflare' | 'public' | null;
   goal: string | null;
@@ -36,6 +37,9 @@ export interface Owner {
   checked: number | null;
   due: number;
 }
+/** Workspaces with a weekly check-in and a business result. */
+export const hasWeeks = (owner: Pick<Owner, 'kind'>) =>
+  owner.kind === 'website' || owner.kind === 'creator';
 export function mailbox(s: string) {
   return (
     s.length <= 254 &&
@@ -83,6 +87,7 @@ export async function accounts(root: string) {
       CREATE TABLE IF NOT EXISTS favorites(workspace TEXT,source TEXT,url TEXT,until INTEGER,PRIMARY KEY(workspace,source,url)) STRICT;
       CREATE TABLE IF NOT EXISTS dismissed(workspace TEXT,source TEXT,url TEXT,until INTEGER,PRIMARY KEY(workspace,source,url)) STRICT;
       CREATE TABLE IF NOT EXISTS authorizations(workspace TEXT PRIMARY KEY,token TEXT,client TEXT) STRICT;
+      CREATE TABLE IF NOT EXISTS credentials(workspace TEXT,source TEXT,data TEXT NOT NULL,PRIMARY KEY(workspace,source)) STRICT;
       CREATE TABLE IF NOT EXISTS consent(workspace TEXT PRIMARY KEY,state TEXT,session TEXT,issued INTEGER,verifier TEXT) STRICT;
       CREATE TABLE IF NOT EXISTS removal(owner TEXT PRIMARY KEY,requested INTEGER) STRICT;
       CREATE TABLE IF NOT EXISTS deliveries(workspace TEXT,key TEXT,received INTEGER,PRIMARY KEY(workspace,key)) STRICT;
@@ -91,6 +96,7 @@ export async function accounts(root: string) {
       CREATE INDEX IF NOT EXISTS daily_range ON daily(workspace,day);
       CREATE INDEX IF NOT EXISTS daily_expiry ON daily(day);
     `);
+    contentSchema(db);
     return db;
   } catch (error) {
     db.close();
