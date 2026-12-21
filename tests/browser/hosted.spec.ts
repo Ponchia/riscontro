@@ -7,6 +7,7 @@ import { accounts, Accounts, type Invitation } from '../../src/hosted/accounts.j
 import { HostedService } from '../../src/hosted/service.js';
 import { HostedJobs } from '../../src/hosted/jobs.js';
 import { listenForReports } from '../../src/server.js';
+import { sheet } from '../export-files.js';
 
 test('invited business and project owners onboard from a phone without a CLI or a provider key', async ({
   page,
@@ -490,7 +491,46 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     );
     expect(settingsTab!.y).toBe(homeTab!.y); // One row on a small phone.
     expect(await width()).toBe(320);
-    await panel.getByText('LinkedIn, Instagram, newsletters and other places').click();
+    const places = 'LinkedIn, Instagram, newsletters and other places';
+    const upload = (name: string, data: Uint8Array | string) =>
+      panel
+        .getByLabel('Choose your export')
+        .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(data) });
+    await panel.getByText(places).click();
+    await upload(
+      'Content.xlsx',
+      sheet({
+        'TOP POSTS': [
+          ['Post URL', 'Post Publish Date', 'Impressions'],
+          [
+            'https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000001',
+            ago(9).slice(0, 10),
+            640,
+          ],
+        ],
+      }),
+    );
+    await expect(panel).toContainText('LinkedIn analytics: 1 post');
+    await expect(panel).toContainText('1 post without text in this file');
+    expect(await width()).toBe(320);
+    await button('Import 1 post').click();
+    await expect(panel).toContainText('1 new post, 0 updated.');
+    await expect(panel).toContainText('640 views');
+    await panel.getByText(places).click();
+    await upload(
+      'letters.csv',
+      'Betreff;Gesendet;Offen\nOktober;' + ago(12).slice(0, 10) + ';410\n',
+    );
+    await expect(panel).toContainText('We don’t know this file yet');
+    await panel.getByLabel('Platform', { exact: true }).first().selectOption('newsletter');
+    await panel.getByLabel('Published', { exact: true }).first().selectOption('1');
+    await panel.getByLabel('Views or opens').first().selectOption('2');
+    expect(await width()).toBe(320);
+    await button('Continue').click();
+    await button('Import 1 post').click();
+    await expect(panel).toContainText('410 views');
+    await panel.getByText(places).click();
+    await panel.getByText('Type in one post').click();
     await panel.getByLabel('Title or first line').fill('A post I typed in');
     await panel.getByLabel('Views or opens').fill('55');
     await button('Save post').click();

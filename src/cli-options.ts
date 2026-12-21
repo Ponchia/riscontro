@@ -31,7 +31,11 @@ const contracts: Readonly<Record<string, Contract>> = {
     maximum: 0,
     required: ['archive'],
   },
-  content: { options: ['db', 'demo', 'days', 'input', 'json'], minimum: 0, maximum: 3 },
+  content: {
+    options: ['db', 'demo', 'days', 'input', 'platform', 'columns', 'json'],
+    minimum: 0,
+    maximum: 3,
+  },
   init: {
     options: [
       'config',

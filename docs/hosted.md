@@ -330,9 +330,25 @@ access and future work. It retains the account and history.
 
 ## Recovery and limits
 
-Stop the service before copying the entire private directory, including
-hidden files, sidecars and the invitation list. Protect backups like live
-data. Restore into an empty owner-only directory with the matching build.
+Once a day the service copies every database into `.backups/YYYY-MM-DD` inside
+the private directory. SQLite makes each copy, so it is complete even while
+people are working. The day's folder appears only after every copy passed a
+check, and the latest seven days are kept. After a failure the older copies
+stay, the log shows a warning, and the service tries again an hour later.
+
+These copies are on the same disk, so also send the private directory to
+another machine. A file-level copy of a running service is safe to take when
+it includes `.backups`: use the databases from there, and the settings,
+invitations and `.removed` ledger from the copied directory itself.
+
+To restore:
+
+1. Copy the private directory into an empty owner-only directory without
+   `.accounts.db`, any other `*.db` file, or files ending in `-wal` or `-shm`.
+2. Copy the content of the chosen `.backups` day over it.
+3. Keep the newest `.removed` directory you have, then start the matching build.
+
+Protect backups like live data.
 Before reconnecting ingress or outbound traffic, verify permissions,
 invitations, site identities and session expiry. A stale backup may contain
 previously revoked grants or older delivery receipts. Restore with outbound
@@ -344,4 +360,5 @@ Keep incomplete setup directories for operator inspection. Reusing an
 existing directory during provisioning is refused. Preserve the current
 [deletion ledger](hosted-sources.md#account-removal-and-restore)
 independently of every backup and reapply it during recovery.
-Plan retention, owner removal and backup expiry before admitting real users.
+A removed account stays in the daily copies until they expire after seven days.
+Plan the expiry of copies on other machines before admitting real users.

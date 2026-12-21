@@ -4,7 +4,14 @@ import type { Fetcher } from '../http.js';
 import { array, number, object, text } from '../validation.js';
 import { day } from '../time.js';
 
-export const contentMetrics = ['views', 'likes', 'comments', 'shares', 'clicks'] as const;
+export const contentMetrics = [
+  'views',
+  'likes',
+  'comments',
+  'shares',
+  'clicks',
+  'engagements',
+] as const;
 export type ContentMetric = (typeof contentMetrics)[number];
 export type Counts = Partial<Record<ContentMetric, number>>;
 export interface Post {

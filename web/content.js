@@ -1,4 +1,4 @@
-import { contentRows, contentTemplate } from './content-csv.js';
+import { contentTemplate } from './content-csv.js';
 
 const metricNames = {
   views: 'views',
@@ -6,6 +6,7 @@ const metricNames = {
   comments: 'comments',
   shares: 'shares',
   clicks: 'clicks',
+  engagements: 'interactions',
 };
 const shortDate = (value) =>
   new Date(value + 'T12:00Z').toLocaleDateString('en-GB', {
@@ -14,6 +15,7 @@ const shortDate = (value) =>
     month: 'short',
   });
 const amount = (value) => value.toLocaleString();
+const many = (n, word = 'post') => amount(n) + ' ' + word + (n === 1 ? '' : 's');
 const times = (value) => value.toFixed(1).replace(/\.0$/, '') + '×';
 let period = 90,
   filter = '',
@@ -84,7 +86,7 @@ export function contentPanel(
       : checked.status === 'failed'
         ? label + ' added, but the check failed. ' + checked.message
         : checked.posts
-          ? label + ': ' + checked.posts + ' posts found.'
+          ? label + ': ' + many(checked.posts) + ' found.'
           : label + ' added. It has no public posts yet.';
 
   function draw(report) {
@@ -192,9 +194,10 @@ export function contentPanel(
         const row = postLine(el, post, report.platforms);
         const edit = box(row, 'Edit');
         edit.className = 'post-edit';
-        const topic = form(edit, 'Save topic', (v) =>
-          act('content-topic', { id: post.id, topic: v.topic }, 'Topic saved.'),
+        const topic = form(edit, 'Save', (v) =>
+          act('content-topic', { id: post.id, ...v }, 'Post saved.'),
         );
+        if (post.own) field(topic.f, 'Title', 'title', 'text', post.title).maxLength = 400;
         field(topic.f, 'Topic', 'topic', 'text', post.topic, true).maxLength = 60;
         topic.end();
         button(edit, 'Remove from library', () =>
@@ -265,16 +268,121 @@ export function contentPanel(
       hint('We read public posts once a day. No password is needed and nothing is ever posted.'),
     );
   }
+  function importer(section, report) {
+    const picker = field(section, 'Choose your export', 'posts', 'file', '', true);
+    picker.accept = '.csv,.xlsx,.zip,.tsv,text/csv';
+    const where = box(section, 'Where do I find the file?');
+    const list = el('ul');
+    for (const line of [
+      'LinkedIn: Analytics, then Posts, then Export. The file holds your 50 strongest posts of the period. A single post’s analytics page has its own export with more detail.',
+      'X: Analytics, then Content, then Download.',
+      'YouTube: Studio, then Analytics, then Advanced mode, then Export.',
+      'Instagram and Facebook: Meta Business Suite, then Insights, then Content, then Export. Choose lifetime totals.',
+      'Newsletters and other tools: download any list with dates and titles. You match its columns once.',
+    ])
+      list.append(el('li', line));
+    where.append(list);
+    // Most visits import nothing, so load the file reader only when a file is chosen.
+    let batches, importFields, readPosts;
+    const next = el('div', '', 'import-next');
+    next.setAttribute('aria-live', 'polite');
+    section.append(next);
+    let bytes;
+    const confirm = (found) => {
+      next.replaceChildren();
+      const untitled = found.rows.filter((row) => !row.title).length;
+      const skipped = Object.entries(found.skipped).map(([why, n]) => n + ' ' + why + ' left out');
+      next.append(
+        el('strong', found.source + ': ' + many(found.rows.length)),
+        el('p', [shortDate(found.from) + ' to ' + shortDate(found.to), ...skipped].join(' · ')),
+      );
+      if (untitled)
+        next.append(
+          hint(
+            many(untitled) +
+              ' without text in this file. The date and link are kept, and you can add a title under Edit.',
+          ),
+        );
+      const parts = batches(found.rows);
+      button(next, 'Import ' + many(found.rows.length), async () => {
+        let added = 0,
+          updated = 0;
+        for (const rows of parts) {
+          const saved = await api('content-import', rows);
+          added += saved.added;
+          updated += saved.updated;
+        }
+        changed();
+        await refresh(many(added, 'new post') + ', ' + amount(updated) + ' updated.');
+      });
+    };
+    const match = (about) => {
+      next.replaceChildren(
+        el('strong', 'We don’t know this file yet'),
+        el('p', 'Match its columns. We filled in what we could.'),
+      );
+      const m = form(next, 'Continue', async (v) => {
+        const places = {};
+        for (const key of importFields) if (v[key] !== '') places[key] = Number(v[key]);
+        confirm(
+          await readPosts(bytes, { sheet: about.sheet, platform: v.platform, columns: places }),
+        );
+      });
+      const fields = el('div', '', 'split');
+      m.f.append(fields);
+      field(fields, 'Platform', 'platform', Object.entries(report.manual));
+      const choices = about.headers.flatMap((name, i) =>
+        name ? [[String(i), about.example[i] ? name + ' · ' + about.example[i] : name]] : [],
+      );
+      const names = {
+        date: 'Published',
+        title: 'Title',
+        url: 'Link',
+        topic: 'Topic',
+        format: 'Format',
+        views: 'Views or opens',
+        likes: 'Likes',
+        comments: 'Comments',
+        shares: 'Shares',
+        clicks: 'Clicks',
+        engagements: 'All interactions',
+      };
+      for (const key of importFields)
+        field(
+          fields,
+          names[key],
+          key,
+          [['', 'Not in this file'], ...choices],
+          about.guess[key] === undefined ? '' : String(about.guess[key]),
+          true,
+        );
+      m.end();
+    };
+    picker.onchange = () =>
+      run(async () => {
+        next.replaceChildren();
+        const chosen = picker.files[0];
+        if (!chosen) return;
+        if (chosen.size > 8 * 1024 * 1024) throw Error('Choose a file up to 8 MB.');
+        ({ batches, importFields, readPosts } = await import('./content-import.js'));
+        bytes = new Uint8Array(await chosen.arrayBuffer());
+        const found = await readPosts(bytes);
+        if (found.rows) confirm(found);
+        else match(found);
+      });
+  }
   function manual(report, open) {
     const section = box(area, 'LinkedIn, Instagram, newsletters and other places');
     section.className = 'content-section';
     section.open = open;
     section.append(
       hint(
-        'These platforms don’t share your numbers publicly. Type them in or import a CSV. Importing a post again updates its counts.',
+        'These platforms don’t share your numbers publicly, but they let you download them. Choose the file here. Importing a post again updates its counts.',
       ),
     );
-    const one = form(section, 'Save post', async (v) => {
+    importer(section, report);
+    const typed = box(section, 'Type in one post');
+    const one = form(typed, 'Save post', async (v) => {
       const row = { date: v.date, platform: v.platform, title: v.title };
       for (const key of ['url', 'topic']) if (v[key].trim()) row[key] = v[key].trim();
       for (const key of Object.keys(metricNames)) if (v[key] !== '') row[key] = Number(v[key]);
@@ -301,15 +409,6 @@ export function contentPanel(
     }
     one.f.append(numbers);
     one.end();
-    const file = form(section, 'Import posts', async () => {
-      const chosen = picker.files[0];
-      if (chosen.size > 98304) throw Error('Choose a CSV up to 96 KiB.');
-      const rows = contentRows(await chosen.text());
-      await act('content-import', rows, (r) => r.added + ' new posts, ' + r.updated + ' updated.');
-    });
-    const picker = field(file.f, 'CSV file', 'posts', 'file');
-    picker.accept = '.csv,text/csv';
-    file.end();
     button(section, 'Get the CSV template', () =>
       download('posts.csv', contentTemplate, 'text/csv'),
     );
@@ -343,7 +442,7 @@ export function accountFields(target, available, { el, hint, field }, optional =
         : '') +
       (p.counts.length
         ? 'Includes ' + p.counts.join(', ') + '.'
-        : p.label + ' shares titles and dates, not counts. Add counts by CSV.');
+        : p.label + ' shares titles and dates, not counts. Import a file to add them.');
   };
   platform.onchange = update;
   update();

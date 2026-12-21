@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.js';
@@ -91,6 +93,8 @@ const hostedFiles = new Set([
   '/repair.js',
   '/content.js',
   '/content-csv.js',
+  '/content-import.js',
+  '/unzip.js',
   '/favicon.svg',
 ]);
 export function isHostedAsset(path: string) {
@@ -128,6 +132,38 @@ export async function asset(path: string) {
         ? 'image/svg+xml'
         : 'text/html';
   return new Response(content, { headers: { 'Content-Type': type + '; charset=utf-8' } });
+}
+
+const packed = new Map<string, { tag: string; br: Buffer; gzip: Buffer }>();
+/** The same public file for everyone: compressed once, then confirmed with a
+ * short 304. Private answers are never compressed or cached. */
+export async function packedAsset(path: string, request: Request) {
+  const plain = await asset(path);
+  if (plain.status !== 200) return plain;
+  let entry = packed.get(path);
+  if (!entry) {
+    const content = Buffer.from(await plain.clone().arrayBuffer());
+    entry = {
+      tag: createHash('sha256').update(content).digest('base64url').slice(0, 22),
+      br: brotliCompressSync(content),
+      gzip: gzipSync(content),
+    };
+    packed.set(path, entry);
+  }
+  const accepted = (request.headers.get('accept-encoding') ?? '')
+    .split(',')
+    .filter((part) => !/;\s*q=0(?:\.0*)?\s*$/.test(part))
+    .map((part) => part.split(';')[0]!.trim());
+  const encoding = (['br', 'gzip'] as const).find((name) => accepted.includes(name));
+  const headers = new Headers(plain.headers);
+  // Weak, because one tag covers every encoding of the file.
+  headers.set('ETag', 'W/"' + entry.tag + '"');
+  headers.set('Vary', 'Accept-Encoding');
+  if (request.headers.get('if-none-match') === headers.get('ETag'))
+    return new Response(null, { status: 304, headers });
+  if (!encoding) return new Response(plain.body, { headers });
+  headers.set('Content-Encoding', encoding);
+  return new Response(new Uint8Array(entry[encoding]), { headers });
 }
 
 type ReportRoute = {

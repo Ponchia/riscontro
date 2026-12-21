@@ -1,0 +1,229 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { contentSchema, importPosts, libraryItems, setTitle } from '../src/content/library.js';
+import { contentReport } from '../src/content/report.js';
+import { batches, readPosts, type Recognized, type Unknown } from '../web/content-import.js';
+import { unzip } from '../web/unzip.js';
+import { sheet, zip } from './export-files.js';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+const known = async (file: Uint8Array) => (await readPosts(file)) as Recognized;
+const activity = 'https://www.linkedin.com/feed/update/urn:li:activity:700000000000000000';
+
+test('a LinkedIn export joins both post tables and leaves missing counts unknown', async () => {
+  const slug =
+    'https://www.linkedin.com/posts/ada-example_three-pricing-mistakes-activity-7000000000000000002-AbCd';
+  const file = sheet({
+    DISCOVERY: [
+      ['Overall Performance', '11/21/2026 - 12/20/2026'],
+      ['Impressions', 4100],
+    ],
+    ENGAGEMENT: [
+      ['Date', 'Impressions', 'Engagements'],
+      ['11/21/2026', 100, 4],
+    ],
+    'TOP POSTS': [
+      ['Maximum of 50 posts available to include in this list'],
+      [
+        'Post URL',
+        'Post Publish Date',
+        'Engagements',
+        '',
+        'Post URL',
+        'Post Publish Date',
+        'Impressions',
+      ],
+      [activity + '1', '12/3/2026', 31, '', slug, '12/4/2026', '1,840'],
+      [slug, '12/4/2026', 9, '', activity + '3', '12/5/2026', 0],
+    ],
+  });
+  const found = await known(file);
+  assert.equal(found.source, 'LinkedIn analytics');
+  assert.deepEqual(found.rows, [
+    { date: '2026-12-03', platform: 'linkedin', title: '', url: activity + '1/', engagements: 31 },
+    {
+      date: '2026-12-04',
+      platform: 'linkedin',
+      title: 'Three pricing mistakes',
+      url: activity + '2/',
+      engagements: 9,
+      views: 1840,
+    },
+    { date: '2026-12-05', platform: 'linkedin', title: '', url: activity + '3/', views: 0 },
+  ]);
+  const db = new DatabaseSync(':memory:');
+  contentSchema(db);
+  const now = new Date('2026-12-21T12:00:00Z');
+  importPosts(db, 'a', found.rows, now);
+  const items = contentReport(db, 'a', now).posts;
+  assert.equal(items[2]!.title, 'LinkedIn post, 3 Dec 2026');
+  setTitle(db, 'a', items[2]!.id, 'Named by me');
+  // The next export still has no text and must not remove the chosen name.
+  assert.deepEqual(importPosts(db, 'a', found.rows, now), { added: 0, updated: 3 });
+  assert.equal(contentReport(db, 'a', now).posts[2]!.title, 'Named by me');
+  db.close();
+});
+test('one LinkedIn post, X, YouTube and Meta exports are recognized', async () => {
+  const single = await known(
+    sheet({
+      PERFORMANCE: [
+        ['Post URL', activity + '4'],
+        ['Post Date', '12/13/2026'],
+        ['Impressions', 500],
+        ['Reactions', '12'],
+        ['Reposts', '-'],
+      ],
+    }),
+  );
+  assert.deepEqual(single.rows, [
+    {
+      date: '2026-12-13',
+      platform: 'linkedin',
+      title: '',
+      url: activity + '4/',
+      views: 500,
+      likes: 12,
+    },
+  ]);
+  const x = await known(
+    bytes(
+      '\uFEFFPost id,Date,Post text,Post Link,Impressions,Likes,Engagements,Bookmarks,Shares,New follows,Replies,Reposts\n' +
+        '1,"Fri, Dec 4, 2026","Prices, plainly",https://x.com/a/status/1,900,20,41,1,0,0,3,5\n' +
+        '2,"Sat, Dec 5, 2026",@someone thanks,https://x.com/a/status/2,12,0,0,0,0,0,0,0\n',
+    ),
+  );
+  assert.deepEqual(x.skipped, { replies: 1 });
+  assert.deepEqual(x.rows, [
+    {
+      date: '2026-12-04',
+      platform: 'x',
+      title: 'Prices, plainly',
+      url: 'https://x.com/a/status/1',
+      views: 900,
+      likes: 20,
+      comments: 3,
+      shares: 5,
+      engagements: 41,
+    },
+  ]);
+  const studio =
+    'Content,Video title,Video publish time,Views,Watch time (hours)\nTotal,,,1300,9.5\nabcdefghijk,How to price,"Dec 6, 2026",1300,9.5\n';
+  const video = await known(
+    zip({ 'Chart data.csv': 'Date,Views\n2026-12-06,3\n', 'Table data.csv': studio }),
+  );
+  assert.equal(video.source, 'YouTube Studio');
+  assert.equal(video.rows[0]!.url, 'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.equal(video.rows[0]!.date, '2026-12-06');
+  await assert.rejects(
+    readPosts(bytes('Content,Video title,Views\nabcdefghijk,A,3\n')),
+    /publication dates/,
+  );
+  const meta = await known(
+    bytes(
+      'Post ID,Account username,Description,Publish time,Permalink,Post type,Date,Views,Reach,Likes,Shares,Follows,Comments,Saves\n' +
+        '1,ada,Studio day,03/15/2026 14:30,https://www.instagram.com/reel/abc/,IG reel,Lifetime,700,500,40,2,1,3,9\n',
+    ),
+  );
+  assert.deepEqual(meta.rows[0], {
+    date: '2026-03-15',
+    platform: 'instagram',
+    title: 'Studio day',
+    url: 'https://www.instagram.com/reel/abc/',
+    format: 'reel',
+    views: 700,
+    likes: 40,
+    comments: 3,
+    shares: 2,
+  });
+});
+test('unknown tables need matched columns, and unclear dates or numbers are refused', async () => {
+  const letter = 'Betreff;Gesendet;Geöffnet\nOktober;13.10.2026;1.234\nNovember;02.11.2026;\n';
+  const about = (await readPosts(bytes(letter))) as Unknown;
+  assert.deepEqual(about.headers, ['Betreff', 'Gesendet', 'Geöffnet']);
+  assert.equal(about.guess.title, 0);
+  const columns = { title: 0, date: 1, views: 2 };
+  assert.deepEqual((await readPosts(bytes(letter), { platform: 'newsletter', columns })).rows, [
+    { date: '2026-10-13', platform: 'newsletter', title: 'Oktober', views: 1234 },
+    { date: '2026-11-02', platform: 'newsletter', title: 'November' },
+  ]);
+  const map = (text: string) => readPosts(bytes(text), { platform: 'newsletter', columns });
+  await assert.rejects(map('a,b,c\nOne,3/4/2026,1\n'), /two ways/);
+  await assert.rejects(map('a,b,c\nOne,2026-03-04,1.2K\n'), /Row 2: views/);
+  await assert.rejects(map('a,b,c\nOne,4 March,1\n'), /day, month and year/);
+  await assert.rejects(readPosts(bytes('nothing here')), /no posts/);
+  const whole = sheet({ A: [['Post URL'], ['x']] });
+  await assert.rejects(readPosts(whole.slice(0, whole.length - 30)), /could not be opened/);
+  const bomb = unzip(zip({ 'a.csv': 'a'.repeat(25 * 1024 * 1024) }));
+  await assert.rejects(bomb.read('a.csv'), /too large/);
+});
+test('an import updates the post a followed account already holds', () => {
+  const db = new DatabaseSync(':memory:');
+  contentSchema(db);
+  const url = 'https://www.youtube.com/watch?v=abcdefghijk';
+  db.prepare('INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+    'a',
+    'f'.repeat(32),
+    'youtube',
+    'UC1',
+    url,
+    'Old',
+    'short video',
+    '',
+    '2026-12-06',
+    '2026-12-07',
+  );
+  const now = new Date('2026-12-21T12:00:00Z');
+  const row = { date: '2026-12-06', platform: 'youtube', title: 'New', url, comments: 4 };
+  assert.deepEqual(importPosts(db, 'a', [row], now), { added: 0, updated: 1 });
+  const [item] = libraryItems(db, 'a', '2026-01-01');
+  assert.equal(item!.format, 'short video');
+  assert.equal(item!.counts.comments, 4);
+  assert.throws(() => setTitle(db, 'a', item!.id, 'Mine'), /added yourself/);
+  db.close();
+});
+test('large files are split below the request limits', () => {
+  const rows = Array.from({ length: 450 }, (_, i) => ({
+    date: '2026-12-01',
+    platform: 'x',
+    title: 'ü'.repeat(i < 200 ? 140 : 5),
+  }));
+  const parts = batches(rows);
+  assert.equal(parts.flat().length, 450);
+  for (const part of parts) {
+    assert.ok(part.length <= 200);
+    assert.ok(Buffer.byteLength(JSON.stringify(part)) <= 80100);
+  }
+});
+test('the command imports a file with named columns', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'content-import-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(join(dir, 'letters.csv'), 'Betreff,Gesendet,Offen\nOktober,2026-01-13,12\n');
+  const run = (...args: string[]) =>
+    spawnSync(
+      process.execPath,
+      [
+        '--import',
+        resolve('node_modules/tsx/dist/loader.mjs'),
+        resolve('src/cli.ts'),
+        'content',
+        'import',
+        '--input',
+        'letters.csv',
+        ...args,
+      ],
+      { cwd: dir, encoding: 'utf8' },
+    );
+  assert.match(run().stderr, /Its columns are: Betreff, Gesendet, Offen/);
+  const saved = run(
+    '--platform',
+    'newsletter',
+    '--columns',
+    'title=Betreff,date=Gesendet,views=Offen',
+  );
+  assert.match(saved.stdout, /1 posts added/, saved.stderr);
+});

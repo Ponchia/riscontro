@@ -1,3 +1,4 @@
+import { dailyBackup } from './backup.js';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { idleDue, type Accounts, type Owner } from './accounts.js';
@@ -24,6 +25,7 @@ export class HostedJobs {
     readonly origin: string,
     readonly fetcher?: Fetcher,
   ) {}
+  private retryBackup = 0;
   // Each round holds a separate writer lock. Exiting releases the lock, not the spent budgets.
   async tick(now?: Date) {
     const lock = (await budgetDatabase(join(this.root, '.hosted-lock.db'), true))!;
@@ -39,9 +41,23 @@ export class HostedJobs {
         now ? () => +now : Date.now,
       );
       await contentRound(this.users, now ?? new Date(), this.fetcher);
+      await this.backup(now ?? new Date());
       return count;
     } finally {
       lock.close();
+    }
+  }
+  /** Runs under the job lock, so collectors and account removal cannot overlap it. */
+  private async backup(now: Date) {
+    if (+now < this.retryBackup) return;
+    try {
+      await dailyBackup(this.root, now);
+    } catch {
+      // A full disk would otherwise restart the whole copy every minute.
+      this.retryBackup = +now + 60 * minute;
+      console.warn(
+        'Daily backup failed. Check free space and private storage. Retrying in an hour.',
+      );
     }
   }
   private async round(now: Date) {

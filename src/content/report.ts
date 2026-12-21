@@ -15,6 +15,8 @@ export interface ReportedPost {
   label: string;
   url: string;
   title: string;
+  /** Added by the owner, so the title can be changed. */
+  own: boolean;
   format: string;
   topic: string;
   published: string;
@@ -58,6 +60,13 @@ const median = (values: number[]) => {
   const half = sorted.length >> 1;
   return sorted.length % 2 ? sorted[half]! : (sorted[half - 1]! + sorted[half]!) / 2;
 };
+const dated = (date: string) =>
+  new Date(date + 'T12:00Z').toLocaleDateString('en-GB', {
+    timeZone: 'UTC',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 const round = (value: number) => Math.round(value * 10) / 10;
 const monday = (date: string) => addDays(date, -((new Date(date + 'T00:00Z').getUTCDay() + 6) % 7));
 const settled = (item: LibraryItem) => item.seen >= addDays(item.published, settleDays);
@@ -104,8 +113,11 @@ export function contentReport(
       settled: ready.length,
     });
   }
-  const posts = items.map(({ handle: _, seen: __, ...item }, i) => ({
+  const posts = items.map(({ handle, seen: _, ...item }, i) => ({
     ...item,
+    title:
+      item.title || platformLabel(item.platform) + ' ' + item.format + ', ' + dated(item.published),
+    own: !handle,
     label: platformLabel(item.platform),
     multiple: multiples.has(item.id) ? round(multiples.get(item.id)!) : null,
     settled: settled(items[i]!),

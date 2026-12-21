@@ -1,5 +1,5 @@
 // Shared by the browser and the CLI. Runs before anything is sent or saved.
-const columns = {
+export const columns = {
   date: ['date', 'published', 'publication date', 'created date', 'send date', 'post date'],
   platform: ['platform', 'network', 'channel'],
   title: ['title', 'post title', 'subject', 'subject line', 'name', 'text'],
@@ -11,8 +11,9 @@ const columns = {
   comments: ['comments', 'replies'],
   shares: ['shares', 'reposts', 'retweets', 'forwards'],
   clicks: ['clicks', 'link clicks'],
+  engagements: ['engagements', 'interactions'],
 };
-const counts = ['views', 'likes', 'comments', 'shares', 'clicks'];
+export const counts = ['views', 'likes', 'comments', 'shares', 'clicks', 'engagements'];
 export const contentTemplate = [
   'date,platform,title,url,format,topic,views,likes,comments,shares,clicks',
   '2026-10-05,linkedin,Three pricing mistakes,https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000001/,post,pricing,1840,42,9,3,',
@@ -20,12 +21,11 @@ export const contentTemplate = [
   '',
 ].join('\r\n');
 
-function parse(text) {
-  const separator =
-    (text.split('\n', 1)[0].match(/;/g) ?? []).length >
-    (text.split('\n', 1)[0].match(/,/g) ?? []).length
-      ? ';'
-      : ',';
+export function parseCsv(text) {
+  const first = text.split('\n', 1)[0];
+  const separator = [',', ';', '\t']
+    .map((mark) => [mark, first.split(mark).length])
+    .reduce((a, b) => (b[1] > a[1] ? b : a))[0];
   const rows = [];
   let row = [],
     cell = '',
@@ -56,7 +56,7 @@ function parse(text) {
   return rows.filter((r) => r.some(Boolean));
 }
 export function contentRows(text) {
-  const [header, ...rows] = parse(text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
+  const [header, ...rows] = parseCsv(text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
   if (!header || !rows.length) throw Error('The file has no posts. Start from the template.');
   if (rows.length > 200) throw Error('Import up to 200 posts at a time.');
   const places = {};
