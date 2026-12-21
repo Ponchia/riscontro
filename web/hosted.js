@@ -866,6 +866,7 @@ async function load(message = '', resume) {
         model.platforms,
         { el: styled, hint: (t) => styled('p', t, 'hint'), field: setupField },
         true,
+        model.youtubeHandles,
       );
     if (availableSite) choose('website');
     field('website', 'automatic').checked = !!availableSite;

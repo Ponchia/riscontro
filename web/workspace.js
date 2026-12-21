@@ -102,6 +102,11 @@ const names = {
   forms: 'Contact forms',
   netlify: 'Netlify Forms',
   cal: 'Cal.com',
+  calcom: 'Cal.com bookings',
+  calendly: 'Calendly',
+  typeform: 'Typeform',
+  tally: 'Tally',
+  gumroad: 'Gumroad',
   dependents: 'Package dependents',
   health: 'Website health',
   mailchimp: 'Mailchimp',
@@ -170,8 +175,8 @@ export function workspace(model, request, load, run, resume) {
       },
     );
   const save = async (action, value, message) => {
-    await api(action, value);
-    await load(message);
+    const result = await api(action, value);
+    await load(typeof message === 'function' ? message(result) : message);
   };
   function button(parent, label, fn, style = 'link') {
     const b = el('button', label, style);
@@ -455,7 +460,10 @@ export function workspace(model, request, load, run, resume) {
           (s.source === 'matomo' && s.metric === 'visits')) &&
           model.source === 'manual') ||
         ((s.source === 'forms' || s.source === 'netlify') && s.metric === model.goal) ||
-        (s.source === 'cal' && model.goal === 'bookings' && s.metric === 'bookings') ||
+        (['cal', 'calcom', 'calendly'].includes(s.source) &&
+          model.goal === 'bookings' &&
+          s.metric === 'bookings') ||
+        (['typeform', 'tally', 'gumroad'].includes(s.source) && s.metric === model.goal) ||
         (s.source === 'plausible' && s.metric === 'goals');
       if (local && r && model.host && s.recentDays === 7 && usable) {
         const input = { source: s.source, metric: s.metric, tag: s.tag, from: r.window.from };
@@ -785,7 +793,12 @@ export function workspace(model, request, load, run, resume) {
       hint('We test the key once before saving it. It is encrypted and never shown again.'),
     );
     const add = form(section, 'Test and save', (v) =>
-      save('key', v, title(v.source) + ' connected. The first check is queued.'),
+      save('key', v, (result) =>
+        result.fills
+          ? title(v.source) +
+            ' connected. It fills weeks you have not entered yourself. Your own numbers stay.'
+          : title(v.source) + ' connected. The first check is queued.',
+      ),
     );
     const source = field(
       add.f,
@@ -800,7 +813,13 @@ export function workspace(model, request, load, run, resume) {
       umami: 'Create an API key in Umami Cloud. The website ID is in the website settings.',
       stripe:
         'Create a restricted key with read access to balance transactions only. Full secret keys are refused.',
-      mailchimp: 'Use an API key and the ID of one sent campaign.',
+      calcom: 'In Cal.com open Settings, then Security, and create an API key.',
+      calendly:
+        'In Calendly open Developer tools and create a personal access token. Allow only users:read and scheduled_events:read.',
+      typeform: 'In Typeform open your profile, then Personal tokens. Allow only Responses: Read.',
+      tally: 'In Tally open Settings, then API keys.',
+      gumroad:
+        'In Gumroad open Settings, then Advanced, create an application and generate a token.',
       slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
     };
     source.onchange = () => {
@@ -824,7 +843,17 @@ export function workspace(model, request, load, run, resume) {
         field(area, 'Goal name (optional)', 'goal', 'text', '', true).maxLength = 80;
       }
       if (source.value === 'umami') field(area, 'Website ID', 'website');
-      if (source.value === 'mailchimp') field(area, 'Campaign ID', 'campaign');
+      if (['typeform', 'tally'].includes(source.value)) field(area, 'Form link', 'form');
+      if (['calcom', 'tally', 'gumroad'].includes(source.value))
+        area.append(
+          hint(
+            'This kind of key can also make changes in ' +
+              title(source.value) +
+              '. We only read with it. Create one just for this, so you can remove it any time.',
+          ),
+        );
+      if (['calcom', 'calendly', 'typeform', 'tally', 'gumroad'].includes(source.value))
+        area.append(hint('We keep daily counts only. Names, answers and amounts are not stored.'));
     };
     source.onchange();
     add.end();
@@ -1216,7 +1245,7 @@ export function workspace(model, request, load, run, resume) {
         'orders',
         'calls',
       ]);
-      accountFields(creator, model.platforms, { el, hint, field }, true);
+      accountFields(creator, model.platforms, { el, hint, field }, true, model.youtubeHandles);
       field(business, 'New hostname', 'host', 'text', '', true);
       field(business, 'Business result', 'goal', [
         'bookings',

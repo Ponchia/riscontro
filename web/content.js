@@ -234,7 +234,7 @@ export function contentPanel(
     for (const account of report.accounts) {
       const row = el('div', '', 'metric-row');
       row.append(
-        el('strong', account.label + ' · ' + account.handle),
+        el('strong', account.label + ' · ' + (account.name ?? account.handle)),
         el(
           'small',
           account.issue && account.issue !== 'retry'
@@ -262,10 +262,46 @@ export function contentPanel(
         outcome(r, report.available.find((p) => p.id === v.platform).label),
       ),
     );
-    accountFields(add.f, report.available, { el, hint, field });
+    accountFields(add.f, report.available, { el, hint, field }, false, report.youtubeHandles);
     add.end();
     section.append(
       hint('We read public posts once a day. No password is needed and nothing is ever posted.'),
+    );
+    if (report.keyed.length) keyed(section, report);
+  }
+  function keyed(parent, report) {
+    const section = box(parent, 'Connect a newsletter or podcast tool');
+    const add = form(section, 'Test and connect', (v) =>
+      act('content-key', { platform: v.platform, key: v.key }, ({ accounts }) =>
+        accounts.map(({ name, checked }) => outcome({ checked }, name)).join(' '),
+      ),
+    );
+    const service = field(
+      add.f,
+      'Service',
+      'platform',
+      report.keyed.map((k) => [k.id, k.label]),
+    );
+    const key = field(add.f, 'API key', 'key', 'password');
+    key.autocomplete = 'off';
+    key.maxLength = 2000;
+    const guide = hint('');
+    add.f.append(guide);
+    service.onchange = () => {
+      const chosen = report.keyed.find((k) => k.id === service.value);
+      guide.textContent =
+        chosen.guide +
+        (chosen.full
+          ? ' This key could also make changes there. We only read with it, so create one just for this.'
+          : '');
+      key.value = '';
+    };
+    service.onchange();
+    add.end();
+    section.append(
+      hint(
+        'We test the key before saving it. It is stored encrypted, never shown again and deleted when you remove the account.',
+      ),
     );
   }
   function importer(section, report) {
@@ -416,7 +452,13 @@ export function contentPanel(
   area.append(hint('Reading your library…'));
   run(() => refresh());
 }
-export function accountFields(target, available, { el, hint, field }, optional = false) {
+export function accountFields(
+  target,
+  available,
+  { el, hint, field },
+  optional = false,
+  handles = false,
+) {
   const fields = el('div', '', 'split');
   target.append(fields);
   const platform = field(
@@ -433,11 +475,12 @@ export function accountFields(target, available, { el, hint, field }, optional =
   target.append(note);
   const update = () => {
     const p = available.find((entry) => entry.id === platform.value);
-    handle.placeholder = p.example;
+    const named = handles && p.id === 'youtube';
+    handle.placeholder = named ? '@yourname' : p.example;
     note.textContent =
-      p.handle +
+      (named ? 'Channel @name, link or ID' : p.handle) +
       '. ' +
-      (p.id === 'youtube'
+      (p.id === 'youtube' && !named
         ? 'On your channel page open More, then Share channel and Copy channel ID. '
         : '') +
       (p.counts.length

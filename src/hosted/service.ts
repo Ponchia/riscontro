@@ -12,7 +12,7 @@ import { saveCheckin, importWeeks, saveTarget, transaction, saveLanding } from '
 import { changeChoice, finishReview } from './actions.js';
 import { discoveryStatus, setDiscovery } from './discovery.js';
 import { command, portal } from './portal.js';
-import { contentAction, platformChoices } from './content.js';
+import { contentAction, platformChoices, withChannels } from './content.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
 import { eventHook, billingHook, linkedinHook } from './hooks.js';
 import type { Fetcher } from '../http.js';
@@ -214,7 +214,14 @@ export class HostedService {
           return error(503, 'Could not complete this action. Check the connection and try again.');
         }
       }
-      if (path === '/account/setup') await provision(this.root, this.users, owner, input, now);
+      if (path === '/account/setup')
+        await provision(
+          this.root,
+          this.users,
+          owner,
+          await withChannels(this.users, owner.id, input, now, this.fetcher),
+          now,
+        );
       else if (path === '/account/discovery' && owner.kind === 'website') {
         if (reportingPrefs(this.users, owner.id).stop)
           return error(409, 'Allow connections in Settings first.');
@@ -367,6 +374,7 @@ export class HostedService {
       email: this.users.address(owner.id),
       portal: kind ? await portal(this.root, this.users, owner, now) : undefined,
       platforms: platformChoices,
+      youtubeHandles: !!this.users.services.youtubeKey,
       kind,
       goal,
       host,

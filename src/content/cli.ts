@@ -14,11 +14,13 @@ import {
   contentAccounts,
   contentSchema,
   followAccount,
+  followKeyed,
   importPosts,
   unfollowAccount,
 } from './library.js';
 import { contentReport, type ContentReport } from './report.js';
 import { platformIds, platforms } from './platforms.js';
+import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms, type KeyedId } from './keyed.js';
 
 // One local library per database file. The hosted service uses workspace IDs here.
 const workspace = 'local';
@@ -50,7 +52,7 @@ export function formatContent(report: ContentReport, demo = false) {
     lines.push('', 'Better than usual');
     for (const post of report.best)
       lines.push(
-        '  ' + (post.multiple!.toFixed(1) + '×').padEnd(6) + post.label.padEnd(12) + post.title,
+        '  ' + (post.multiple!.toFixed(1) + '×').padEnd(6) + post.label.padEnd(16) + post.title,
       );
   }
   if (report.patterns.length) {
@@ -65,7 +67,7 @@ export function formatContent(report: ContentReport, demo = false) {
     for (const p of report.platforms)
       lines.push(
         '  ' +
-          p.label.padEnd(14) +
+          p.label.padEnd(16) +
           p.posts +
           (p.posts === 1 ? ' post' : ' posts') +
           (p.usual === null
@@ -104,6 +106,10 @@ function seed(db: DatabaseSync, now: Date) {
     now,
   );
 }
+
+const keyName = (platform: KeyedId) => platform.toUpperCase() + '_API_KEY';
+/** Read for this run only. The library file never holds a key. */
+const environmentKey = (platform: KeyedId) => process.env[keyName(platform)]?.trim() || undefined;
 
 /** A file we do not know needs its columns named, for example date=Sent,title=Subject. */
 async function recognize(bytes: Uint8Array, options: Options) {
@@ -179,11 +185,39 @@ export async function contentCli(
       }
       case 'add': {
         const [, platform, handle] = args;
+        if (platform && isKeyed(platform)) {
+          const secret = environmentKey(platform);
+          if (!secret)
+            throw new RiscontroError(
+              'CONFIG',
+              'Set ' + keyName(platform) + ' first. ' + keyedPlatforms[platform].guide,
+            );
+          const results = [];
+          for (const entry of await keyedAccounts(platform, secret, fetcher)) {
+            const saved = followKeyed(db, workspace, platform, entry, now);
+            const checked = await checkAccount(db, workspace, saved, now, fetcher, secret);
+            results.push({ name: entry.name, ...checked });
+          }
+          write(
+            { results },
+            results
+              .map(
+                (r) =>
+                  plain(r.name) +
+                  ': ' +
+                  (r.status === 'success' ? r.posts + ' posts found' : r.message),
+              )
+              .join('\n'),
+          );
+          return results.some((r) => r.status === 'failed') ? 2 : 0;
+        }
         if (!platform || !handle)
           throw new RiscontroError(
             'CONFIG',
             'Use riscontro content add PLATFORM ACCOUNT. Platforms: ' +
               platformIds.map((id) => id + ' (' + platforms[id].example + ')').join(', ') +
+              '. With your own key in the environment: ' +
+              keyedIds.join(', ') +
               '.',
           );
         const account = followAccount(db, workspace, platform, handle, now);
@@ -214,7 +248,16 @@ export async function contentCli(
           throw new RiscontroError('CONFIG', 'No accounts yet. Run riscontro content add first.');
         const results = [];
         for (const account of accounts)
-          results.push(await checkAccount(db, workspace, account, now, fetcher));
+          results.push(
+            await checkAccount(
+              db,
+              workspace,
+              account,
+              now,
+              fetcher,
+              isKeyed(account.platform) ? environmentKey(account.platform) : undefined,
+            ),
+          );
         write(
           { results },
           results

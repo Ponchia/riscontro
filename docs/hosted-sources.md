@@ -18,8 +18,23 @@ nothing if the service refuses it.
 | Plausible        | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
 | Umami Cloud      | API key and website ID. Website workspaces only.                                              |
 | Stripe           | Restricted key with read access to balance transactions. Full secret keys are refused.        |
-| Mailchimp        | API key and the ID of one sent campaign                                                       |
+| Cal.com          | API key. New bookings by the day they were made.                                              |
+| Calendly         | Personal access token with `users:read` and `scheduled_events:read`                           |
+| Typeform         | Personal token with Responses: Read, and the form link                                        |
+| Tally            | API key and the form link                                                                     |
+| Gumroad          | Access token of your own application. Sales without refunds.                                  |
 | Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
+
+Newsletter and podcast tools are connected under
+[Content](content.md#connect-a-newsletter-or-podcast-tool-with-your-own-key).
+
+Bookings, form answers and sales are kept as daily counts for the last 28 days
+and onwards. Names, answers and amounts are read past and never stored. When a
+source counts the result you chose at setup, it fills weeks you left blank.
+Weeks you typed in stay as they are, and **Sources** lists what is filled
+automatically. A list too long to read completely is refused instead of
+counted in part. These five follow the published references and were tested
+with synthetic answers, not yet with real accounts.
 
 Keys are encrypted for one workspace and never shown again. **Forget key**
 deletes the stored copy and stops the checks. Saved readings stay. Revoke the
@@ -32,7 +47,9 @@ too. Workspace exports never contain keys.
 Operators set `vaultKey` in the private services file, a random value of at
 least 32 characters kept outside the database backup. `google.vaultKey` is
 used when it is missing. Changing the value makes saved keys unreadable, and
-owners must add them again. Google Analytics also needs the Analytics Data
+owners must add them again. An optional `youtubeKey`, a free YouTube Data API
+key limited to that API, lets owners enter a channel @name instead of its ID.
+Google Analytics also needs the Analytics Data
 API, the Analytics Admin API and the `analytics.readonly` scope enabled for
 the same OAuth client.
 

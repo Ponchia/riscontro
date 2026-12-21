@@ -31,6 +31,8 @@ export interface Platform {
   example: string;
   /** Platforms without counts still show when something was published. */
   counts: readonly ContentMetric[];
+  /** Requests a server may make per day where the platform allows few without a key. */
+  daily?: number;
   parse(input: string): string | undefined;
   read(handle: string, get: Get): Promise<Post[]>;
 }
@@ -54,6 +56,9 @@ const fixedHosts = new Set([
   'medium.com',
   'itunes.apple.com',
   'hn.algolia.com',
+  'api.stackexchange.com',
+  'vimeo.com',
+  'speakerdeck.com',
   ...mastodonServers,
 ]);
 const substack = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com$/;
@@ -72,12 +77,33 @@ function permitted(url: string) {
   );
 }
 
-export function contentTransport(fetcher: Fetcher = fetch): Get {
+/** Only for an owner's own key. It goes to this one host and nowhere else. */
+export interface PrivateAccess {
+  host: string;
+  headers: Record<string, string>;
+  label: string;
+}
+export function contentTransport(fetcher: Fetcher = fetch, access?: PrivateAccess): Get {
   return async (url) => {
-    permitted(url);
+    if (access) {
+      const target = new URL(url);
+      invariant(
+        target.origin === 'https://' + access.host && !target.username && !target.password,
+        'Unapproved content source.',
+      );
+    } else permitted(url);
     let response: Response;
     try {
       response = await fetcher(url, {
+        ...(access
+          ? {
+              headers: {
+                Accept: 'application/json',
+                'User-Agent': 'Riscontro (+https://github.com/Ponchia/riscontro)',
+                ...access.headers,
+              },
+            }
+          : {}),
         redirect: 'manual',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
@@ -93,7 +119,15 @@ export function contentTransport(fetcher: Fetcher = fetch): Get {
         'This account redirects to another address. Import a CSV instead.',
       );
     }
-    if (!response.ok) {
+    if (access && (response.status === 401 || response.status === 403)) {
+      await response.body?.cancel();
+      throw new RiscontroError(
+        'AUTH',
+        access.label + ' refused this key. Check that it is active and may read this data.',
+      );
+    }
+    // 202 means that the counts are still being prepared.
+    if (!response.ok || (access && response.status === 202)) {
       await response.body?.cancel();
       // Bluesky and Mastodon answer an unknown handle with 400 or 404.
       if ([400, 404, 410].includes(response.status))
@@ -175,7 +209,7 @@ function blocks(xml: string, name: string) {
   }
   return found;
 }
-function published(value: unknown) {
+export function published(value: unknown) {
   const stamp = Date.parse(typeof value === 'string' ? value : '');
   invariant(Number.isFinite(stamp), 'Missing publication date.');
   return day(new Date(stamp).toISOString().slice(0, 10));
@@ -202,14 +236,21 @@ export function publicLink(value: string) {
 const hashtag = (value: string) => value.match(/(?:^|\s)#([\p{L}][\p{L}\p{N}_]{1,39})/u)?.[1] ?? '';
 const topicName = (value: unknown) =>
   typeof value === 'string' ? plainTitle(value, '').toLowerCase().slice(0, 40) : '';
-const json = (value: string) => {
+export const json = (value: string) => {
   try {
     return JSON.parse(value) as unknown;
   } catch {
     throw new RiscontroError('SCHEMA', 'The platform returned an unreadable answer.');
   }
 };
-const count = (value: unknown) => number(value, 'count', true);
+export const count = (value: unknown) => number(value, 'count', true);
+/** Leaves out what the platform hides. */
+export const known = (counts: Record<string, unknown>): Counts =>
+  Object.fromEntries(
+    Object.entries(counts).flatMap(([key, value]) =>
+      value === undefined || value === null ? [] : [[key, count(value)]],
+    ),
+  );
 /** Titles may contain line breaks. plainTitle removes them, so do not refuse the whole account. */
 const words = (value: unknown) => {
   invariant(typeof value === 'string', 'Missing title.');
@@ -245,6 +286,9 @@ const handleFrom = (input: string, prefixes: string[]) => {
     if (value.toLowerCase().startsWith(prefix)) value = value.slice(prefix.length);
   return value.replace(/^@/, '').split(/[/?#]/)[0]!;
 };
+
+/** Answer number, title, score, comments, date and tags. No names or bodies. */
+const stackFields = '!)r(4-N)3gsMeVWt.OoiVzgg';
 
 export const platforms = {
   youtube: {
@@ -519,6 +563,117 @@ export const platforms = {
       });
     },
   },
+  stackoverflow: {
+    label: 'Stack Overflow',
+    handle: 'Profile link or user number',
+    example: '22656',
+    counts: ['likes', 'comments'],
+    // Without a key the API answers 300 requests a day for one address.
+    daily: 250,
+    parse(input) {
+      const id = handleFrom(input, ['stackoverflow.com/users/']);
+      return /^[1-9]\d{0,9}$/.test(id) ? id : undefined;
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            'https://api.stackexchange.com/2.3/users/' +
+              handle +
+              '/answers?' +
+              new URLSearchParams({
+                site: 'stackoverflow',
+                order: 'desc',
+                sort: 'creation',
+                pagesize: String(maximumPosts),
+                filter: stackFields,
+              }),
+          ),
+        ),
+      );
+      return array(data.items).map((row) => {
+        const post = object(row),
+          id = String(count(post.answer_id)),
+          score = Number(post.score);
+        invariant(Number.isSafeInteger(score), 'Unexpected score.');
+        return {
+          key: id,
+          url: 'https://stackoverflow.com/a/' + id,
+          title: plainTitle(decode(words(post.title))),
+          format: 'answer',
+          topic: Array.isArray(post.tags) && post.tags.length ? topicName(post.tags[0]) : '',
+          published: published(new Date(count(post.creation_date) * 1000).toISOString()),
+          // A score below zero is not a number of likes.
+          counts: known({
+            likes: score < 0 ? undefined : score,
+            comments: post.comment_count,
+          }),
+        };
+      });
+    },
+  },
+  vimeo: {
+    label: 'Vimeo',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['views', 'likes', 'comments'],
+    parse(input) {
+      const name = handleFrom(input, ['vimeo.com/']).toLowerCase();
+      return /^[a-z0-9]{1,40}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const rows = array(json(await get('https://vimeo.com/api/v2/' + handle + '/videos.json')));
+      return rows.map((row) => {
+        const post = object(row),
+          id = String(count(post.id));
+        return {
+          key: id,
+          url: 'https://vimeo.com/' + id,
+          title: plainTitle(words(post.title)),
+          format: 'video',
+          topic: typeof post.tags === 'string' ? topicName(post.tags.split(',')[0]) : '',
+          published: published(text(post.upload_date).slice(0, 10)),
+          counts: known({
+            views: post.stats_number_of_plays,
+            likes: post.stats_number_of_likes,
+            comments: post.stats_number_of_comments,
+          }),
+        };
+      });
+    },
+  },
+  speakerdeck: {
+    label: 'Speaker Deck',
+    handle: 'Username',
+    example: 'yourname',
+    counts: [],
+    parse(input) {
+      const name = handleFrom(input, ['speakerdeck.com/']).replace(/\.atom$/, '');
+      return /^[A-Za-z0-9_-]{1,40}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const xml = await get('https://speakerdeck.com/' + handle + '.atom');
+      invariant(xml.includes('<feed'), 'Expected a talk feed.');
+      return blocks(xml, 'entry').flatMap((entry) => {
+        const url = publicLink(
+          /<link rel="alternate"[^<>]{0,60} href="([^"]{1,400})"/.exec(entry)?.[1] ?? '',
+        );
+        const id = /Talk\/(\d{1,12})$/.exec(between(entry, 'id').trim())?.[1];
+        if (!url || !id) return [];
+        return [
+          {
+            key: id,
+            url,
+            title: plainTitle(between(entry, 'title')),
+            format: 'slides',
+            topic: '',
+            published: published(between(entry, 'published')),
+            counts: {},
+          },
+        ];
+      });
+    },
+  },
 } satisfies Record<string, Platform>;
 export type PlatformId = keyof typeof platforms;
 export const platformIds = Object.keys(platforms) as PlatformId[];
@@ -539,8 +694,18 @@ export const manualPlatforms: Record<string, string> = {
   reddit: 'Reddit',
   other: 'Other',
 };
+/** Read with the owner's own key. See keyed.ts. */
+export const keyedLabels: Record<string, string> = {
+  beehiiv: 'beehiiv',
+  kit: 'Kit',
+  mailchimp: 'Mailchimp',
+  brevo: 'Brevo',
+  mailerlite: 'MailerLite',
+  buzzsprout: 'Buzzsprout',
+  transistor: 'Transistor',
+};
 export const platformLabel = (id: string) =>
-  isPlatform(id) ? platforms[id].label : (manualPlatforms[id] ?? 'Other');
+  isPlatform(id) ? platforms[id].label : (keyedLabels[id] ?? manualPlatforms[id] ?? 'Other');
 export function parseHandle(platform: string, input: string) {
   invariant(isPlatform(platform), 'Choose a supported platform.');
   const handle = input.length <= 300 ? platforms[platform].parse(input) : undefined;

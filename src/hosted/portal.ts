@@ -1,7 +1,7 @@
 import { acquisition, insights, portfolio, changeMilestone } from './insights.js';
 import { packageHistory } from './packages.js';
 import { join } from 'node:path';
-import type { Accounts, Owner } from './accounts.js';
+import { hasWeeks, type Accounts, type Owner } from './accounts.js';
 import { invariant } from '../errors.js';
 import { object, text } from '../validation.js';
 import { addDays, day, dateInZone } from '../time.js';
@@ -49,7 +49,8 @@ import { parseConfig } from '../config.js';
 import { setDiscovery } from './discovery.js';
 import { paymentLink } from './hooks.js';
 import { gaReport } from './providers.js';
-import { contentAction, contentCommand } from './content.js';
+import { contentAction, contentCommand, withChannels } from './content.js';
+import { isOutcomeSource, outcomeSources } from './outcomes.js';
 import { canStore, ownKeys, removeKey, savedKeys, saveKey, toolsFor } from './vault.js';
 import { beginAnalytics, chooseProperty, finishAnalytics, pendingProperties } from './ga-oauth.js';
 import { dailyStart, firstReviewDay, importWeeks } from './history.js';
@@ -78,7 +79,9 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
     personalGoogle: !!db.prepare('SELECT 1 FROM authorizations WHERE workspace=?').get(id),
     keys: canStore(users)
       ? {
-          available: ownKeys.filter((k) => owner.host || !['plausible', 'umami'].includes(k)),
+          available: ownKeys.filter(
+            (k) => k !== 'mailchimp' && (owner.host || !['plausible', 'umami'].includes(k)),
+          ),
           saved: savedKeys(users, id),
         }
       : undefined,
@@ -98,6 +101,23 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
   };
 }
 
+/** A booking, form or shop account that counts the owner's own goal fills blank
+ * weeks from now on. Typed weeks and an earlier choice of source stay. */
+function fillFrom(users: Accounts, owner: Owner, source: string, now: Date) {
+  if (!isOutcomeSource(source) || !hasWeeks(owner)) return false;
+  const { metric } = outcomeSources[source];
+  const field = eligibleField(owner, source, metric);
+  if (!field || mappings(users, owner.id).some((mapping) => mapping.field === field)) return false;
+  users.db
+    .prepare('INSERT INTO mappings VALUES(?,?,?,?,?,?)')
+    .run(owner.id, field, source, metric, '', firstReviewDay(now));
+  users.db
+    .prepare(
+      "INSERT INTO jobs(workspace,source,enabled,due) VALUES(?,'fill',1,?) ON CONFLICT(workspace,source) DO UPDATE SET enabled=1",
+    )
+    .run(owner.id, +now + 86400000);
+  return true;
+}
 export async function command(
   root: string,
   users: Accounts,
@@ -159,7 +179,7 @@ export async function command(
         tag = text(v.tag);
       const field = eligibleField(owner, source, metric);
       invariant(
-        owner.kind === 'website' &&
+        hasWeeks(owner) &&
           field &&
           new Date(starts + 'T00:00Z').getUTCDay() === 1 &&
           starts >= firstReviewDay(now) &&
@@ -183,7 +203,13 @@ export async function command(
       break;
     }
     case 'create':
-      await createSpace(root, users, owner, value, now);
+      await createSpace(
+        root,
+        users,
+        owner,
+        await withChannels(users, id, value, now, fetcher),
+        now,
+      );
       break;
     case 'switch':
       selectSpace(users, owner, text(value));
@@ -243,7 +269,7 @@ export async function command(
       const { source, ...fields } = object(value);
       await saveKey(users, owner, text(source), fields, now, fetcher);
       if (source !== 'slack') chooseSource(users, owner, { source, enabled: true }, now);
-      break;
+      return { saved: true, fills: fillFrom(users, owner, text(source), now) };
     }
     case 'forget-key':
       removeKey(users, owner, text(value));

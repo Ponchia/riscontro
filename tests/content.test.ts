@@ -86,6 +86,59 @@ test('platform readers keep public counts, own posts and plain titles only', asy
   assert.equal(episode!.url, 'https://letters.substack.com/p/week');
   assert.deepEqual(episode!.counts, {}); // No counts is not zero.
 });
+test('answers, videos and talks keep only what the platform publishes', async () => {
+  const answers = await readPlatform(
+    'stackoverflow',
+    '12',
+    answer({
+      items: [
+        {
+          answer_id: 7,
+          title: 'Sort &quot;keys&quot;',
+          score: 8,
+          comment_count: 1,
+          creation_date: 1782900000,
+          tags: ['go'],
+        },
+        {
+          answer_id: 8,
+          title: 'Other',
+          score: -2,
+          comment_count: 0,
+          creation_date: 1782900000,
+          tags: [],
+        },
+      ],
+    }),
+  );
+  assert.equal(answers[0]!.title, 'Sort "keys"');
+  assert.equal(answers[0]!.published, '2026-07-01');
+  assert.deepEqual(answers[0]!.counts, { likes: 8, comments: 1 });
+  assert.deepEqual(answers[1]!.counts, { comments: 0 });
+  const video = { id: 5, title: 'Reel', upload_date: '2026-07-01 23:10:00', tags: 'design, film' };
+  const videos = await readPlatform(
+    'vimeo',
+    'studio',
+    answer([
+      { ...video, stats_number_of_plays: 40 },
+      { ...video, id: 6 },
+    ]),
+  );
+  assert.deepEqual(
+    videos.map((v) => v.counts),
+    [{ views: 40 }, {}],
+  ); // Hidden is not zero.
+  assert.equal(videos[0]!.topic, 'design');
+  const [talk] = await readPlatform(
+    'speakerdeck',
+    'ada',
+    answer(
+      '<feed><entry><id>tag:speakerdeck.com,2005:Talk/33</id><published>2026-07-01T08:00:00Z</published><link rel="alternate" type="text/html" href="https://speakerdeck.com/ada/pricing"/><title>Pricing</title></entry></feed>',
+    ),
+  );
+  assert.equal(talk!.url, 'https://speakerdeck.com/ada/pricing');
+  assert.equal(parseHandle('stackoverflow', 'https://stackoverflow.com/users/12/ada'), '12');
+});
 
 test('accounts cannot select another origin and redirects are refused', async () => {
   let requests = 0;
@@ -124,7 +177,7 @@ test('accounts cannot select another origin and redirects are refused', async ()
   }
   assert.throws(() => parseHandle('youtube', '@handle'), /Copy channel ID/);
   assert.equal(parseHandle('mastodon', 'https://mastodon.social/@me'), 'me@mastodon.social');
-  assert.equal(platformIds.length, 8);
+  assert.equal(platformIds.length, 11);
 });
 
 test('checks store changes only, keep history on failure and respect an owner’s topic', async () => {

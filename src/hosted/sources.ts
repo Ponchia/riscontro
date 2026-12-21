@@ -1,3 +1,4 @@
+import { isOutcomeSource, outcomes, outcomeSources, type OutcomeSource } from './outcomes.js';
 import * as z from 'zod/mini';
 import { join } from 'node:path';
 import { parseConfig } from '../config.js';
@@ -86,6 +87,7 @@ export function offerings(users: Accounts, owner: Owner) {
   if (project?.npm || project?.pypi) names.push('dependents');
   for (const key of ['linkedin', 'youtube', 'mailchimp', 'stripe'] as const)
     if (tools[key]) names.push(key);
+  for (const key of Object.keys(outcomeSources) as OutcomeSource[]) if (tools[key]) names.push(key);
   return names;
 }
 export function availableSources(users: Accounts, owner: Owner, now: Date) {
@@ -389,6 +391,7 @@ async function obtain(
       },
     };
   }
+  if (isOutcomeSource(source)) return outcomes(source, tools, now, fetcher);
   return channels(source, tools, now, fetcher);
 }
 export function acceptAudit(users: Accounts, owner: Owner, input: unknown, now: Date) {
@@ -610,7 +613,12 @@ export async function supplement(
         if (target(users, owner, source) !== shared) continue;
         publishPublic(users, shared, source, result.snapshot, at);
       }
-      if (result.rows?.length) batch(users, owner, { rows: result.rows }, now, 'sync');
+      if (result.rows?.length) {
+        batch(users, owner, { rows: result.rows }, now, 'sync');
+        // Fill blank weeks right after new readings arrive, not a day later.
+        if (mappings(users, owner.id).some((mapping) => mapping.source === source))
+          db.prepare("UPDATE jobs SET due=? WHERE workspace=? AND source='fill'").run(at, owner.id);
+      }
       if (result.pages && result.from) {
         const keep = result.pages.filter((p) => p.loss >= 5).slice(0, 3);
         const tracked = readSnapshot<string>(users, owner.id, 'tracked-path');
