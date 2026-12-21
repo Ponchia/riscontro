@@ -157,9 +157,30 @@ export function contentPanel(
             '. This is the median of posts at least seven days old. Each platform is compared only with itself.',
         ),
       );
+    reach(report);
     posts(report);
     accounts(report, false);
     manual(report, false);
+  }
+  function reach(report) {
+    const known = report.accounts.filter((a) => a.audience);
+    if (!known.length) return;
+    area.append(el('h3', 'Followers and subscribers'));
+    for (const { label, name, handle, audience } of known) {
+      const row = el('div', '', 'metric-row');
+      const change = audience.since && audience.value - audience.since.value;
+      row.append(
+        el('strong', label + ' · ' + (name ?? handle)),
+        el('span', amount(audience.value)),
+        el(
+          'small',
+          audience.since
+            ? (change > 0 ? '+' : '') + amount(change) + ' since ' + shortDate(audience.since.day)
+            : 'First reading. Changes show from tomorrow.',
+        ),
+      );
+      area.append(row);
+    }
   }
   function posts(report) {
     const heading = el('div', '', 'growthHeading');

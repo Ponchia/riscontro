@@ -5,7 +5,7 @@ import { invariant, RiscontroError } from '../errors.js';
 import type { Fetcher } from '../http.js';
 import { csvCell } from '../report-export.js';
 import { addDays, dateInZone, day } from '../time.js';
-import { isKeyed, readKeyed, type KeyedId } from './keyed.js';
+import { isKeyed, keyedAudience, readKeyed, type KeyedId } from './keyed.js';
 import {
   contentMetrics,
   isPlatform,
@@ -13,6 +13,8 @@ import {
   parseHandle,
   plainTitle,
   publicLink,
+  keyedLabels,
+  readAudience,
   readPlatform,
   type ContentMetric,
   type Counts,
@@ -20,12 +22,18 @@ import {
 
 const oneDay = 86400000;
 export const contentLimits = { accounts: 10, items: 2000, rows: 200 } as const;
-export const contentTables = ['content_readings', 'content_items', 'content_accounts'] as const;
+export const contentTables = [
+  'content_readings',
+  'content_items',
+  'content_accounts',
+  'content_audience',
+] as const;
 
 export function contentSchema(db: DatabaseSync) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS content_accounts(workspace TEXT,platform TEXT,handle TEXT,due INTEGER NOT NULL,checked INTEGER,issue TEXT,name TEXT,PRIMARY KEY(workspace,platform,handle)) STRICT;
     CREATE INDEX IF NOT EXISTS content_due ON content_accounts(due);
+    CREATE TABLE IF NOT EXISTS content_audience(workspace TEXT,platform TEXT,handle TEXT,day TEXT,value INTEGER NOT NULL,PRIMARY KEY(workspace,platform,handle,day)) STRICT;
     CREATE TABLE IF NOT EXISTS content_items(workspace TEXT,id TEXT,platform TEXT NOT NULL,handle TEXT NOT NULL,url TEXT NOT NULL,title TEXT NOT NULL,format TEXT NOT NULL,topic TEXT NOT NULL,published TEXT NOT NULL,seen TEXT NOT NULL,PRIMARY KEY(workspace,id)) STRICT;
     CREATE INDEX IF NOT EXISTS content_published ON content_items(workspace,published);
     CREATE INDEX IF NOT EXISTS content_link ON content_items(workspace,platform,url);
@@ -116,6 +124,11 @@ export function unfollowAccount(
       .prepare('DELETE FROM content_accounts WHERE workspace=? AND platform=? AND handle=?')
       .run(workspace, platform, handle).changes;
     if (erase) {
+      db.prepare('DELETE FROM content_audience WHERE workspace=? AND platform=? AND handle=?').run(
+        workspace,
+        platform,
+        handle,
+      );
       db.prepare(
         'DELETE FROM content_readings WHERE workspace=? AND item IN (SELECT id FROM content_items WHERE workspace=? AND platform=? AND handle=?)',
       ).run(workspace, workspace, platform, handle);
@@ -204,6 +217,48 @@ async function readAccount(
   invariant(isPlatform(platform), 'Unsupported platform.');
   return readPlatform(platform, handle, fetcher);
 }
+/** Extra detail. Posts are still saved when a platform withholds it. */
+async function followers(
+  platform: string,
+  handle: string,
+  fetcher?: Fetcher,
+  secret?: string,
+): Promise<number | undefined> {
+  try {
+    if (isKeyed(platform))
+      return secret ? await keyedAudience(platform, handle, secret, fetcher) : undefined;
+    return isPlatform(platform) ? await readAudience(platform, handle, fetcher) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export interface Audience {
+  day: string;
+  value: number;
+  /** The first reading in the period, when it is from an earlier day. */
+  since: { day: string; value: number } | null;
+}
+export function audience(
+  db: DatabaseSync,
+  workspace: string,
+  platform: string,
+  handle: string,
+  from: string,
+): Audience | null {
+  const read = (order: 'ASC' | 'DESC') =>
+    db
+      .prepare(
+        'SELECT day,value FROM content_audience WHERE workspace=? AND platform=? AND handle=? AND day>=? ORDER BY day ' +
+          order +
+          ' LIMIT 1',
+      )
+      .get(workspace, platform, handle, from) as { day: string; value: number } | undefined;
+  const latest = read('DESC'),
+    first = read('ASC');
+  return latest && first
+    ? { ...latest, since: first.day < latest.day ? { ...first } : null }
+    : null;
+}
 export interface CheckResult {
   platform: string;
   handle: string;
@@ -232,6 +287,7 @@ export async function checkAccount(
     const posts = (await readAccount(platform, handle, now, fetcher, secret)).filter(
       (post) => post.published <= today,
     );
+    const reach = await followers(platform, handle, fetcher, secret);
     const added = atomic(db, () => {
       // The owner may have removed the account while the request was in flight.
       if (
@@ -251,6 +307,12 @@ export async function checkAccount(
         })),
         today,
       );
+      if (reach !== undefined)
+        db.prepare('INSERT OR REPLACE INTO content_audience VALUES(?,?,?,?,?)').run(
+          ...key,
+          today,
+          reach,
+        );
       db.prepare(
         'UPDATE content_accounts SET checked=?,issue=NULL WHERE workspace=? AND platform=? AND handle=?',
       ).run(+now, ...key);
@@ -306,7 +368,11 @@ export function importPosts(db: DatabaseSync, workspace: string, input: unknown,
   parsed.data.forEach((item, index) => {
     const where = 'Row ' + (index + 1) + ': ';
     const platform = item.platform.trim().toLowerCase();
-    if (!Object.hasOwn(manualPlatforms, platform) && !isPlatform(platform))
+    if (
+      !Object.hasOwn(manualPlatforms, platform) &&
+      !Object.hasOwn(keyedLabels, platform) &&
+      !isPlatform(platform)
+    )
       throw new RiscontroError(
         'SCHEMA',
         where + 'use one of ' + Object.keys(manualPlatforms).join(', ') + '.',
@@ -420,6 +486,11 @@ export function contentCsv(db: DatabaseSync, workspace: string) {
 }
 export function exportContent(db: DatabaseSync, workspace: string) {
   return {
+    audience: db
+      .prepare(
+        'SELECT platform,handle,day,value FROM content_audience WHERE workspace=? ORDER BY platform,handle,day',
+      )
+      .all(workspace),
     accounts: contentAccounts(db, workspace).map(({ platform, handle }) => ({ platform, handle })),
     items: db
       .prepare(

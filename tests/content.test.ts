@@ -394,3 +394,29 @@ test('the whole library downloads as a safe file that can be imported again', ()
   const counts = libraryItems(again, 'w', '').map((item) => item.counts);
   assert.deepEqual(counts, [{ clicks: 4 }, { views: 0 }]); // Unknown stays unknown.
 });
+
+test('followers are kept per day, shown as a change and never block the posts', async () => {
+  const db = library();
+  followAccount(db, 'w', 'bluesky', 'ada.bsky.social', now);
+  const account = { platform: 'bluesky', handle: 'ada.bsky.social' };
+  const reply = (followersCount?: number) => async (input: unknown) =>
+    String(input).includes('getProfile')
+      ? followersCount === undefined
+        ? new Response('', { status: 500 })
+        : Response.json({ followersCount })
+      : Response.json({ feed: [] });
+  const read = (when: Date) => contentReport(db, 'w', when).accounts[0]!;
+  await checkAccount(db, 'w', account, now, reply());
+  assert.equal(read(now).audience, null); // Withheld is not zero.
+  assert.equal(read(now).issue, null);
+  await checkAccount(db, 'w', account, now, reply(40));
+  assert.deepEqual(read(now).audience, { day: '2026-07-20', value: 40, since: null });
+  await checkAccount(db, 'w', account, at(5), reply(37));
+  assert.deepEqual(read(at(5)).audience, {
+    day: '2026-07-25',
+    value: 37,
+    since: { day: '2026-07-20', value: 40 },
+  });
+  unfollowAccount(db, 'w', account.platform, account.handle, true);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM content_audience').get()!.n, 0);
+});

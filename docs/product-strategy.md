@@ -94,6 +94,27 @@ count does not establish usefulness.
 | Scarf and Reo                                  | Commercial usage intelligence and company/contact workflows | Serve owners who want private project evidence without identity enrichment         |
 | DevLake and community-health platforms         | Delivery, contribution and community metrics                | Start with discovery, distribution and owner investigations                        |
 
+For experts and creators the alternatives are scheduling suites. Their
+published prices on 2026-12-21:
+
+| Alternative                                 | Entry price                                 | History                           |
+| ------------------------------------------- | ------------------------------------------- | --------------------------------- |
+| [Buffer](https://buffer.com/pricing)        | Free, then $5 per channel a month, yearly   | 30 days free, two years when paid |
+| [Metricool](https://metricool.com/pricing/) | Free for one brand, then €16 to €20 a month | 30 days free                      |
+| [Plausible](https://plausible.io/)          | From $9 a month for one site                | No limit, website visits only     |
+
+They publish and schedule, which Riscontro does not. The hypothesis is that an
+expert also wants to know which work led to enquiries, across places these
+suites do not join: newsletters, podcasts, bookings, forms and sales, with a
+full history from the platforms' own export files.
+
+Low running cost is what makes a low price possible. With 1,000 synthetic
+workspaces and 200,000 posts, one process used 166 MiB of memory and 212 MiB of
+disk. Median answers took 8 ms for Home and 3 ms for Content. This was measured
+on a shared development machine with `scripts/bench-hosted.mjs`, so it shows the
+order of magnitude and not a capacity promise. No source in this list charges
+the operator.
+
 MCP access is an interface and a potential installation channel. It is not a
 competitive advantage by itself. Current examples include
 [PostHog MCP](https://posthog.com/docs/model-context-protocol),

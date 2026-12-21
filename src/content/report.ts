@@ -1,6 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { addDays, dateInZone } from '../time.js';
-import { contentAccounts, libraryItems, type LibraryItem } from './library.js';
+import {
+  audience,
+  contentAccounts,
+  libraryItems,
+  type Audience,
+  type LibraryItem,
+} from './library.js';
 import { contentMetrics, platformLabel, type ContentMetric, type Counts } from './platforms.js';
 
 /** Counts keep growing after publication. Younger posts are shown and never ranked. */
@@ -58,6 +64,8 @@ export interface ContentReport {
     name: string | null;
     checked: number | null;
     issue: string | null;
+    /** Followers or subscribers, where the platform shares them. */
+    audience: Audience | null;
   }[];
 }
 const median = (values: number[]) => {
@@ -197,6 +205,7 @@ export function contentReport(
       name,
       checked,
       issue: issue === 'retry' && checked === null ? null : issue,
+      audience: audience(db, workspace, platform, handle, from),
     })),
   };
 }

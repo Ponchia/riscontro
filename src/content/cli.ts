@@ -79,6 +79,24 @@ export function formatContent(report: ContentReport, demo = false) {
       );
     lines.push('', 'Usual means the median of posts at least seven days old on the same platform.');
   }
+  const known = report.accounts.filter((account) => account.audience);
+  if (known.length) {
+    lines.push('', 'Followers and subscribers');
+    for (const { label, name, handle, audience } of known) {
+      const { value, since } = audience!;
+      const change = since ? value - since.value : 0;
+      lines.push(
+        '  ' +
+          label.padEnd(16) +
+          count(value) +
+          (since
+            ? ' (' + (change > 0 ? '+' : '') + count(change) + ' since ' + since.day + ')'
+            : '') +
+          ' · ' +
+          (name ?? handle),
+      );
+    }
+  }
   for (const account of report.accounts)
     if (account.issue) lines.push('', account.label + ' ' + account.handle + ': ' + account.issue);
   return lines.map(plain).join('\n');

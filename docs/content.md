@@ -145,6 +145,13 @@ Import a post again to update its counts. It is matched by link, or by
 platform, date and title when there is no link. A post from an account you
 follow is updated rather than added twice.
 
+## Followers and subscribers
+
+Bluesky, Mastodon, Kit and Mailchimp also share how many people follow you.
+Riscontro keeps one reading a day from the day you connect and shows the change
+within the chosen period. Earlier days cannot be recovered. When a platform
+withholds the number, your posts are still read and nothing is shown.
+
 ## How the comparison works
 
 - **Usual** is the median of your settled posts on one platform in the chosen
