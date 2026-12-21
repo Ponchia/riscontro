@@ -81,22 +81,22 @@ const creatorCopy = {
     published: 'Pubblicati',
     before: 'settimana precedente',
     best: 'Post recenti sopra il tuo risultato abituale',
-    open: 'Apri “Content” per vedere quali.',
-    none: 'Apri “Content” per confrontare i tuoi post recenti.',
+    open: 'Apri Contenuti per vedere quali.',
+    none: 'Apri Contenuti per confrontare i tuoi post recenti.',
   },
   de: {
     published: 'Veröffentlicht',
     before: 'Vorwoche',
     best: 'Neuere Beiträge über deinem üblichen Ergebnis',
-    open: 'Öffne „Content“, um zu sehen, welche.',
-    none: 'Öffne „Content“, um deine neueren Beiträge zu vergleichen.',
+    open: 'Öffne Inhalte, um zu sehen, welche.',
+    none: 'Öffne Inhalte, um deine neueren Beiträge zu vergleichen.',
   },
   fr: {
     published: 'Publications',
     before: 'semaine précédente',
     best: 'Publications récentes au-dessus de votre résultat habituel',
-    open: 'Ouvrez « Content » pour voir lesquelles.',
-    none: 'Ouvrez « Content » pour comparer vos publications récentes.',
+    open: 'Ouvrez Contenus pour voir lesquelles.',
+    none: 'Ouvrez Contenus pour comparer vos publications récentes.',
   },
 };
 /** Counts only. Post titles stay in the workspace. English keeps its own fuller text. */

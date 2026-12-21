@@ -32,7 +32,7 @@ it found. You can also open **Content** from a website or project workspace.
 Enter enquiries, bookings, signups, orders or calls once a week under **Home**.
 The weekly email carries counts and leaves out post titles.
 Choose English, Italian, German or French for that summary under **Settings**.
-The rest of the workspace is in English.
+The menu follows it. Other pages stay in English.
 
 ## Accounts you can follow
 
