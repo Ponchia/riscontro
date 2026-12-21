@@ -511,6 +511,7 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     expect(settingsTab!.y).toBe(homeTab!.y); // One row on a small phone.
     expect(await width()).toBe(320);
     // A refused key leaves nothing behind and the form open to try again.
+    await panel.getByText('Where you publish (1)').click();
     await panel.getByText('Connect a newsletter or podcast tool').click();
     await expect(panel).toContainText('In beehiiv open Settings, then API.');
     await panel.getByLabel('API key').fill('c'.repeat(32));
