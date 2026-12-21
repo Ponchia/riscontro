@@ -58,12 +58,16 @@ and merge:
 git push -u origin HEAD:<branch>
 entire trail create --base dev --title "<change>" --branch <branch>
 entire trail ci-pr                # opens the pull request into dev; CI runs there
+gh pr edit <number> --title "<change>"
 entire trail merge --dry-run      # lists any gate that still blocks
 entire trail merge
 ```
 
-The merge uses the repository's squash setting, so `dev` gains one commit per
-Trail.
+`ci-pr` names the draft pull request after the branch. Give it the change's
+title, because the squash commit on `dev` takes the pull request title; keep
+the hidden marker in its body. The Trail's Checks gate waits for every pull
+request check, its Findings gate blocks on unresolved high-severity agent
+findings, and nobody can bypass them.
 
 ### Release a version
 
