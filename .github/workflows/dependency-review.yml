@@ -4,7 +4,7 @@ name: Dependency Review
 # leave a required check pending on other PRs and miss newly introduced locks.
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read

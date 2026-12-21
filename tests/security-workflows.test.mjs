@@ -6,6 +6,7 @@ const read = (file) =>
   readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
 const codeql = read('codeql.yml');
 const review = read('dependency-review.yml');
+const releaseSource = read('release-source.yml');
 
 function assertReadOnlySource(workflow) {
   assert.match(workflow, /^permissions:\n {2}contents: read$/m);
@@ -34,11 +35,27 @@ test('scheduled source and workflow scans retain the existing required source-ch
 
 test('dependency review blocks known high/critical changes in all scopes without private access', () => {
   assertReadOnlySource(review);
-  assert.match(review, /pull_request:\n {4}branches: \[main\]/);
+  assert.match(review, /pull_request:\n {4}branches: \[main, dev\]/);
   assert.match(review, /name: Review dependency changes/);
   assert.match(review, /fail-on-severity: high/);
   assert.match(review, /warn-only: false/);
   assert.doesNotMatch(review, /allow-ghsas|fail-on-scopes|security-events: write/);
+});
+
+test("main accepts pull requests only from this repository's dev branch", () => {
+  assert.match(releaseSource, /^on:\n {2}pull_request:\n {4}branches: \[main\]\n\n/m);
+  assert.match(releaseSource, /^permissions: \{\}$/m);
+  assert.match(releaseSource, /name: Release comes from dev/);
+  assert.match(releaseSource, /HEAD_REF: \$\{\{ github\.head_ref \}\}/);
+  assert.match(
+    releaseSource,
+    /HEAD_REPO: \$\{\{ github\.event\.pull_request\.head\.repo\.full_name \}\}/,
+  );
+  assert.match(
+    releaseSource,
+    /if \[ "\$HEAD_REPO" != "\$GITHUB_REPOSITORY" \] \|\| \[ "\$HEAD_REF" != dev \]; then/,
+  );
+  assert.doesNotMatch(releaseSource, /\buses:|pull_request_target:|secrets\./);
 });
 
 test('security-policy negative controls reject elevated triggers, scripts and floating action refs', () => {

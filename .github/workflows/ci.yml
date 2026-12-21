@@ -1,7 +1,7 @@
 name: Verify Riscontro
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
   # The npm release reuses the complete verification unchanged.

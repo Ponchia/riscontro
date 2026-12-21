@@ -8,7 +8,7 @@ for (const name of await readdir(new URL('../.github/workflows/', import.meta.ur
   const runners = [...workflow.matchAll(/^\s*runs-on:\s*(.+)$/gm)];
   if (!runners.length || runners.some((match) => match[1].trim() !== 'ubuntu-24.04'))
     throw Error('All workflows must use the standard GitHub-hosted ubuntu-24.04 label.');
-  if (!workflow.includes('persist-credentials: false'))
+  if (/\bactions\/checkout@/.test(workflow) && !workflow.includes('persist-credentials: false'))
     throw Error('CI must not retain checkout credentials.');
   // A same-repository reusable workflow runs from the same commit, so it has no pin.
   for (const match of workflow.matchAll(/uses:\s+([^\s#]+)/g))
