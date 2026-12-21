@@ -31,6 +31,8 @@ export interface Platform {
   example: string;
   /** Platforms without counts still show when something was published. */
   counts: readonly ContentMetric[];
+  /** Requests a server may make per day where the platform allows few without a key. */
+  daily?: number;
   parse(input: string): string | undefined;
   read(handle: string, get: Get): Promise<Post[]>;
 }
@@ -54,6 +56,9 @@ const fixedHosts = new Set([
   'medium.com',
   'itunes.apple.com',
   'hn.algolia.com',
+  'api.stackexchange.com',
+  'vimeo.com',
+  'speakerdeck.com',
   ...mastodonServers,
 ]);
 const substack = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com$/;
@@ -210,6 +215,13 @@ const json = (value: string) => {
   }
 };
 const count = (value: unknown) => number(value, 'count', true);
+/** Leaves out what the platform hides. */
+const known = (counts: Record<string, unknown>): Counts =>
+  Object.fromEntries(
+    Object.entries(counts).flatMap(([key, value]) =>
+      value === undefined || value === null ? [] : [[key, count(value)]],
+    ),
+  );
 /** Titles may contain line breaks. plainTitle removes them, so do not refuse the whole account. */
 const words = (value: unknown) => {
   invariant(typeof value === 'string', 'Missing title.');
@@ -245,6 +257,9 @@ const handleFrom = (input: string, prefixes: string[]) => {
     if (value.toLowerCase().startsWith(prefix)) value = value.slice(prefix.length);
   return value.replace(/^@/, '').split(/[/?#]/)[0]!;
 };
+
+/** Answer number, title, score, comments, date and tags. No names or bodies. */
+const stackFields = '!)r(4-N)3gsMeVWt.OoiVzgg';
 
 export const platforms = {
   youtube: {
@@ -516,6 +531,117 @@ export const platforms = {
           published: published(post.created_at),
           counts: { likes: count(post.points ?? 0), comments: count(post.num_comments ?? 0) },
         };
+      });
+    },
+  },
+  stackoverflow: {
+    label: 'Stack Overflow',
+    handle: 'Profile link or user number',
+    example: '22656',
+    counts: ['likes', 'comments'],
+    // Without a key the API answers 300 requests a day for one address.
+    daily: 250,
+    parse(input) {
+      const id = handleFrom(input, ['stackoverflow.com/users/']);
+      return /^[1-9]\d{0,9}$/.test(id) ? id : undefined;
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            'https://api.stackexchange.com/2.3/users/' +
+              handle +
+              '/answers?' +
+              new URLSearchParams({
+                site: 'stackoverflow',
+                order: 'desc',
+                sort: 'creation',
+                pagesize: String(maximumPosts),
+                filter: stackFields,
+              }),
+          ),
+        ),
+      );
+      return array(data.items).map((row) => {
+        const post = object(row),
+          id = String(count(post.answer_id)),
+          score = Number(post.score);
+        invariant(Number.isSafeInteger(score), 'Unexpected score.');
+        return {
+          key: id,
+          url: 'https://stackoverflow.com/a/' + id,
+          title: plainTitle(decode(words(post.title))),
+          format: 'answer',
+          topic: Array.isArray(post.tags) && post.tags.length ? topicName(post.tags[0]) : '',
+          published: published(new Date(count(post.creation_date) * 1000).toISOString()),
+          // A score below zero is not a number of likes.
+          counts: known({
+            likes: score < 0 ? undefined : score,
+            comments: post.comment_count,
+          }),
+        };
+      });
+    },
+  },
+  vimeo: {
+    label: 'Vimeo',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['views', 'likes', 'comments'],
+    parse(input) {
+      const name = handleFrom(input, ['vimeo.com/']).toLowerCase();
+      return /^[a-z0-9]{1,40}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const rows = array(json(await get('https://vimeo.com/api/v2/' + handle + '/videos.json')));
+      return rows.map((row) => {
+        const post = object(row),
+          id = String(count(post.id));
+        return {
+          key: id,
+          url: 'https://vimeo.com/' + id,
+          title: plainTitle(words(post.title)),
+          format: 'video',
+          topic: typeof post.tags === 'string' ? topicName(post.tags.split(',')[0]) : '',
+          published: published(text(post.upload_date).slice(0, 10)),
+          counts: known({
+            views: post.stats_number_of_plays,
+            likes: post.stats_number_of_likes,
+            comments: post.stats_number_of_comments,
+          }),
+        };
+      });
+    },
+  },
+  speakerdeck: {
+    label: 'Speaker Deck',
+    handle: 'Username',
+    example: 'yourname',
+    counts: [],
+    parse(input) {
+      const name = handleFrom(input, ['speakerdeck.com/']).replace(/\.atom$/, '');
+      return /^[A-Za-z0-9_-]{1,40}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const xml = await get('https://speakerdeck.com/' + handle + '.atom');
+      invariant(xml.includes('<feed'), 'Expected a talk feed.');
+      return blocks(xml, 'entry').flatMap((entry) => {
+        const url = publicLink(
+          /<link rel="alternate"[^<>]{0,60} href="([^"]{1,400})"/.exec(entry)?.[1] ?? '',
+        );
+        const id = /Talk\/(\d{1,12})$/.exec(between(entry, 'id').trim())?.[1];
+        if (!url || !id) return [];
+        return [
+          {
+            key: id,
+            url,
+            title: plainTitle(between(entry, 'title')),
+            format: 'slides',
+            topic: '',
+            published: published(between(entry, 'published')),
+            counts: {},
+          },
+        ];
       });
     },
   },

@@ -13,7 +13,13 @@ import {
   unfollowAccount,
 } from '../content/library.js';
 import { contentReport } from '../content/report.js';
-import { manualPlatforms, platformIds, platforms } from '../content/platforms.js';
+import {
+  isPlatform,
+  manualPlatforms,
+  platformIds,
+  platforms,
+  type Platform,
+} from '../content/platforms.js';
 import { prefs } from './signals.js';
 
 const shownPosts = 100;
@@ -120,6 +126,13 @@ export async function contentCommand(
   }
   return { saved: true };
 }
+function allowance(users: Accounts, platform: string, now: Date) {
+  const daily = isPlatform(platform) && (platforms[platform] as Platform).daily;
+  return (
+    (!daily || users.spend('server', 'content:' + platform, +now, daily)) &&
+    users.spend('server', 'content', +now, perDay)
+  );
+}
 /** Undefined means that the daily allowance is spent. The scheduled check still runs. */
 async function check(
   users: Accounts,
@@ -129,7 +142,7 @@ async function check(
   fetcher?: Fetcher,
 ) {
   if (!users.spend(owner.id, 'contentCheck', +now, 24)) return;
-  if (!users.spend('server', 'content', +now, perDay)) return;
+  if (!allowance(users, account.platform, now)) return;
   return checkAccount(users.db, owner.id, account, now, fetcher);
 }
 /** At most one request group per account and day, oldest deadline first. */
@@ -150,7 +163,7 @@ export async function contentRound(users: Accounts, now: Date, fetcher?: Fetcher
     const workspace = String(row.workspace),
       platform = String(row.platform),
       handle = String(row.handle);
-    if (!users.active(workspace) || !users.spend('server', 'content', +now, perDay)) {
+    if (!users.active(workspace) || !allowance(users, platform, now)) {
       users.db
         .prepare('UPDATE content_accounts SET due=? WHERE workspace=? AND platform=? AND handle=?')
         .run(+now + 3600000, workspace, platform, handle);

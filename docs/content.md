@@ -34,19 +34,23 @@ The weekly email carries counts and leaves out post titles.
 
 ## Accounts you can follow
 
-| Platform    | What to enter                                                                                                                       | Public counts            |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| YouTube     | Channel ID starting with `UC`. On the channel page open More, then Share channel and Copy channel ID.                               | Views and likes          |
-| Bluesky     | `name.bsky.social`                                                                                                                  | Likes, comments, reposts |
-| Mastodon    | `name@mastodon.social`. Also mastodon.online, mstdn.social, mas.to, hachyderm.io, fosstodon.org and infosec.exchange.               | Likes, comments, boosts  |
-| DEV         | Username                                                                                                                            | Reactions and comments   |
-| Hacker News | Username. Stories only.                                                                                                             | Points and comments      |
-| Substack    | Publication name, for example `letters` for letters.substack.com. A publication on its own domain redirects and cannot be followed. | None                     |
-| Medium      | Username                                                                                                                            | None                     |
-| Podcast     | Apple Podcasts link or number                                                                                                       | None                     |
+| Platform       | What to enter                                                                                                                       | Public counts                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| YouTube        | Channel ID starting with `UC`. On the channel page open More, then Share channel and Copy channel ID.                               | Views and likes                                     |
+| Bluesky        | `name.bsky.social`                                                                                                                  | Likes, comments, reposts                            |
+| Mastodon       | `name@mastodon.social`. Also mastodon.online, mstdn.social, mas.to, hachyderm.io, fosstodon.org and infosec.exchange.               | Likes, comments, boosts                             |
+| DEV            | Username                                                                                                                            | Reactions and comments                              |
+| Hacker News    | Username. Stories only.                                                                                                             | Points and comments                                 |
+| Substack       | Publication name, for example `letters` for letters.substack.com. A publication on its own domain redirects and cannot be followed. | None                                                |
+| Medium         | Username                                                                                                                            | None                                                |
+| Stack Overflow | Profile link or user number. Answers only.                                                                                          | Score as likes, comments                            |
+| Vimeo          | Username                                                                                                                            | Plays, likes and comments when the owner shows them |
+| Speaker Deck   | Username                                                                                                                            | None                                                |
+| Podcast        | Apple Podcasts link or number                                                                                                       | None                                                |
 
 Riscontro reads these without a password or key. Each check covers the latest
-posts the platform returns, up to 50. YouTube returns 15. Older posts already
+posts the platform returns, up to 50. YouTube returns 15, Vimeo 20 and Zenodo 25. Stack Overflow answers few requests without a key, so one server checks at
+most 250 of its accounts a day. Older posts already
 in your library stay there, but their counts stop updating once they leave
 that list. Replies and reposts of other people are left out.
 
