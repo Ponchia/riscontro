@@ -1,4 +1,6 @@
 # Explicit deployment artifact publication; no npm release or live installation access.
+# main builds a release image. dev builds a preview image for the maintainer's private
+# installation, tagged preview-sha-<commit>.
 name: Publish container
 on:
   workflow_dispatch:
@@ -9,14 +11,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == 'Ponchia/riscontro' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Ponchia/riscontro' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
 
   publish:
     needs: verify
-    if: github.repository == 'Ponchia/riscontro' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Ponchia/riscontro' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -33,7 +35,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           command -v podman
           test "$(podman info --format '{{.Host.Security.Rootless}}')" = true
-          image="ghcr.io/ponchia/bronto-pulse:sha-$GITHUB_SHA"
+          prefix=""
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then prefix="preview-"; fi
+          image="ghcr.io/ponchia/bronto-pulse:${prefix}sha-$GITHUB_SHA"
           echo "PULSE_CONTAINER_IMAGE=$image" >> "$GITHUB_ENV"
           podman build --pull=always \
             --label "org.opencontainers.image.source=https://github.com/Ponchia/riscontro" \

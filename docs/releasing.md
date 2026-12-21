@@ -45,8 +45,9 @@ to its sessions. The public repository must hold no `refs/entire/*`:
 git ls-remote origin 'refs/entire/*'   # prints nothing
 ```
 
-Pages, the container image and the MCP registry entry follow `main`, so they
-change only with a release.
+Pages, the release container image and the MCP registry entry follow `main`, so
+they change only with a release. A [preview image](#container-deployment-artifacts)
+can also be built from `dev`.
 
 ### Land a change through a Trail
 
@@ -157,7 +158,7 @@ of either a source defect or a passing check. Do not bypass a required check.
 
 ## Container deployment artifacts
 
-`container.yml` is an explicit manual workflow on reviewed `main`. It first
+`container.yml` is an explicit manual workflow on reviewed `main` or `dev`. It first
 runs the complete reusable CI, then builds the pinned Dockerfile once on a
 standard GitHub-hosted runner. The existing synthetic OCI acceptance checks
 that exact local image, including authentication, Host/Origin rejection,
@@ -171,6 +172,11 @@ credentials enter the build or smoke test. There is no automatic deployment,
 version bump, npm publication or moving `latest` image tag. GitOps deployments
 must pin the reported `ghcr.io/ponchia/bronto-pulse@sha256:...` digest; a source
 commit tag is a convenience, not an immutable identity.
+
+An image built from `dev` is a preview for the maintainer's private
+installation. It passes the same CI and acceptance checks and gets the tag
+`preview-sha-<commit>`. Use `--ref dev` to build one. Public installations and
+release notes refer to images from `main` only.
 
 Start it with `gh workflow run container.yml --ref main` after the reviewed
 source has merged. Read its completed run and digest summary before updating
