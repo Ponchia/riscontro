@@ -12,6 +12,15 @@ export const serviceOptions = z.strictObject({
   /** Encrypts keys that owners add themselves. Falls back to google.vaultKey. */
   vaultKey: z.optional(secret),
   google: z.optional(z.strictObject({ clientId: key, clientSecret: key, vaultKey: secret })),
+  /** Authenticated submission over TLS, used instead of a local mail program. */
+  mail: z.optional(
+    z.strictObject({
+      host: z.string().check(z.maxLength(253), z.regex(/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/)),
+      port: z.optional(z.int().check(z.gte(1), z.lte(65535))),
+      username: key,
+      password: key,
+    }),
+  ),
   billing: z.optional(
     z.strictObject({
       apiKey: key,
