@@ -22,17 +22,24 @@ private collector.
 Since 21 December 2026 development happens on `dev`. `main` is the default
 branch and holds one squash commit per public release.
 
-| Branch | Moves by                                            | Rules                                                             |
-| ------ | --------------------------------------------------- | ----------------------------------------------------------------- |
-| `dev`  | squash-merged pull requests (one commit per change) | pull request, green `Verify Riscontro`, no force push or deletion |
-| `main` | one squash-merged release pull request from `dev`   | as `dev`, plus `Release comes from dev`; squash only              |
+| Branch | Moves by                                            | Rules                                                                                              |
+| ------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `dev`  | squash-merged pull requests (one commit per change) | pull request with green `verify`, publisher audit and dependency review; no force push or deletion |
+| `main` | one squash-merged release pull request from `dev`   | as `dev`, plus `Release comes from dev`; squash only                                               |
+
+Repository rulesets enforce these rules, and release tags (`v*`) can be neither
+moved nor deleted. Dependabot's version updates target `dev`. Its automatic
+security pull requests are off, because they can only target `main`; its alerts
+remain on, and the next weekly update or a manual change on `dev` carries the fix.
 
 Changes are developed through [Entire](https://entire.com) Trails based on
 `dev`. Each Trail's pull request runs the normal CI, and the agent sessions
 behind its commits are kept as Entire checkpoints. Checkpoints contain
 transcripts, so they go to a separate private repository named in
-`.entire/settings.json`, never to this public repository. The public repository
-must hold no `refs/entire/*`:
+`.entire/settings.json`, never to this public repository. A squash merge into
+`dev` keeps the default message, which lists each squashed commit with its
+`Entire-Checkpoint` trailer; that trailer is how Entire links the merged commit
+to its sessions. The public repository must hold no `refs/entire/*`:
 
 ```sh
 git ls-remote origin 'refs/entire/*'   # prints nothing
@@ -45,13 +52,15 @@ change only with a release.
 
 1. On `dev`, update `package.json`, the lockfile, `server.json` and the
    CHANGELOG together through a normal pull request.
-2. Open the release pull request and merge it with a squash. Its title and body
-   become the release commit on `main`:
+2. Open the release pull request and merge it with a squash. Give the commit
+   its subject and body explicitly. The repository's default squash message
+   lists every squashed commit, which `dev` needs (see below), but a release
+   commit carries only the CHANGELOG section:
 
    ```sh
    v=0.2.0-beta.7
-   gh pr create --base main --head dev --title "Riscontro $v" --body "<CHANGELOG section>"
-   gh pr merge <number> --squash
+   gh pr create --base main --head dev --title "Riscontro $v" --body-file notes.md
+   gh pr merge <number> --squash --subject "Riscontro $v" --body-file notes.md
    ```
 
 3. Tag the release commit on `main` as described under
