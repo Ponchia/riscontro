@@ -27,9 +27,12 @@ Run `git status --short --branch` before editing. Do not overwrite parallel work
 
 Develop on `dev`; `main` changes only through a release
 ([docs/releasing.md#branches](docs/releasing.md#branches)). Base every branch and
-worktree on `origin/dev` and open pull requests against `dev`, or use an Entire
-Trail with `--base dev` and `entire trail ci-pr` for its CI. Start agent
-sessions inside the worktree, so Entire links the session to its commits.
+worktree on `origin/dev` and land each change through an Entire Trail based on
+`dev`: `entire trail create`, `entire trail ci-pr` for CI, a pull request title
+that names the change, and `entire trail merge` once its gates pass
+([docs/releasing.md#land-a-change-through-a-trail](docs/releasing.md#land-a-change-through-a-trail)).
+Start agent sessions inside the worktree, so Entire links the session to its
+commits.
 Never push `refs/entire/*` to this repository; checkpoints belong to the private
 remote in `.entire/settings.json`.
 
