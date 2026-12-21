@@ -7,37 +7,36 @@
 [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=riscontro) ·
 [Documentation](docs/README.md)
 
-**What changed after you shipped?**
+**See which of your posts, pages and releases worked.**
 
-Running a small business website? The [hosted pilot](docs/hosted.md)
-compares weekly visits with bookings, calls, orders, enquiries or signups.
-Bring in up to 52 weeks of CSV history, set a target and see how results
-changed over the last four weeks. [Growth actions](docs/hosted.md#choose-one-change-to-try)
-highlight pages losing traffic, drops in search visibility and fewer
-clicks from a local listing. Try one change and compare the next full
-week. Invited owners can [connect Search Console](docs/hosted.md#connect-search-console)
-and [track pages shared on LinkedIn or in a business listing](docs/hosted.md#follow-pages-you-share)
-in a browser with the current source build.
+Riscontro is private analytics for people who share their work online. It
+reads aggregate counts from the places you publish, keeps the history in
+SQLite and suggests one thing to check next. It never tracks visitors.
 
-[Hosted connections and workspace controls](docs/hosted-sources.md)
-let you import daily totals, compare campaigns, review mentions, pair a
-project with its site and share a weekly summary. Additional sources and
-billing require private configuration. The public demo uses sample data.
+| You are                | You can                                                                                                              |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| An expert or creator   | [Compare each post](docs/content.md) with your usual result across YouTube, LinkedIn, newsletters, podcasts and more |
+| A small business       | [Compare weekly visits](docs/hosted.md#for-a-website-owner) with bookings, calls or orders, then test one change     |
+| An open-source project | [Review a release](docs/project-reviews.md) across GitHub, npm and your website, with missing days left visible      |
 
-[Review your portfolio](docs/hosted-sources.md#review-your-portfolio)
-to find missed targets and overdue replies. Compare two measures around
-a release or site change, download a year of weekly readings, or
-[recover package downloads](docs/hosted-sources.md#recover-package-downloads)
-from npm and PyPI files.
+The browser workspace is an [invited pilot](docs/hosted.md) you can host
+yourself. The command line runs on your machine. Content comparison is in the
+source build and not yet in the npm release:
 
-If a total is missing, [fill the gaps](docs/hosted-sources.md#fill-missing-dates)
-directly in Trends or Acquisition. Enter verified counts on a phone or
-download a template containing only the missing dates.
+```sh
+git clone https://github.com/Ponchia/riscontro.git && cd riscontro
+npm ci && npm run build
+node dist/cli.js content --demo
+```
 
-[Compare how people find you](docs/hosted-sources.md#compare-how-people-find-you)
-through campaigns, GA4 channels and local business profiles. A weekly
-suggestion points to one change worth investigating. Import Google
-Business Profile history from a saved daily response or a location CSV.
+Website owners can [connect Search Console](docs/hosted.md#connect-search-console),
+[add their own analytics account](docs/hosted-sources.md#connect-your-own-accounts),
+[compare how people find them](docs/hosted-sources.md#compare-how-people-find-you) and
+[fill missing dates](docs/hosted-sources.md#fill-missing-dates). Maintainers can
+[review a portfolio](docs/hosted-sources.md#review-your-portfolio) and
+[recover package downloads](docs/hosted-sources.md#recover-package-downloads).
+
+## For open-source projects
 
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding

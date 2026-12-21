@@ -485,6 +485,10 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     const panel = page.locator('#activePanel');
     await expect(panel).toContainText('Follow up on “Lesson 2”');
     await expect(panel.locator('.post').first()).toContainText('3×');
+    const [homeTab, settingsTab] = await Promise.all(
+      ['Home', 'Settings'].map((name) => button(name).boundingBox()),
+    );
+    expect(settingsTab!.y).toBe(homeTab!.y); // One row on a small phone.
     expect(await width()).toBe(320);
     await panel.getByText('LinkedIn, Instagram, newsletters and other places').click();
     await panel.getByLabel('Title or first line').fill('A post I typed in');

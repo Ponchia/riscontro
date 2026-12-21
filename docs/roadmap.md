@@ -9,9 +9,11 @@ The following are **not** represented as shipped features:
   includes opt-in registration, accounts and subscription plumbing.
   Capacity under real provider and mail load still needs validation.
 - A contributor CRM, individual attribution, visitor SDK or session replay.
-- Provider-wide OAuth setup beyond Search Console. The
+- Provider-wide OAuth setup beyond Search Console and Google Analytics. The
   [official MCP listing](https://registry.modelcontextprotocol.io/?q=riscontro)
   launches a local demo. See [agent review](agent-review.md).
+- Automatic LinkedIn, X, Instagram or TikTok post results. Their access rules
+  need an approved application first. Use the [CSV import](content.md) today.
 - An arbitrary SQL warehouse, unbounded raw payload retention or plugins with
   arbitrary network/code execution.
 - An automatic migration between cloud providers or a universal credential flow.
