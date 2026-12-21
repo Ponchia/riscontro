@@ -1,0 +1,248 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { addDays, dateInZone } from '../time.js';
+import { contentAccounts, libraryItems, type LibraryItem } from './library.js';
+import { contentMetrics, platformLabel, type ContentMetric, type Counts } from './platforms.js';
+
+/** Counts keep growing after publication. Younger posts are shown and never ranked. */
+export const settleDays = 7;
+/** Fewer posts than this have no meaningful "usual". */
+export const minimumPosts = 4;
+const minimumGroup = 3;
+
+export interface ReportedPost {
+  id: string;
+  platform: string;
+  label: string;
+  url: string;
+  title: string;
+  format: string;
+  topic: string;
+  published: string;
+  counts: Counts;
+  /** Times the median for the same platform and metric in this period. */
+  multiple: number | null;
+  settled: boolean;
+}
+export interface PlatformSummary {
+  platform: string;
+  label: string;
+  posts: number;
+  metric: ContentMetric | null;
+  usual: number | null;
+  settled: number;
+}
+export interface Pattern {
+  kind: 'topic' | 'format';
+  name: string;
+  posts: number;
+  multiple: number;
+}
+export interface ContentReport {
+  window: { from: string; to: string };
+  posts: ReportedPost[];
+  platforms: PlatformSummary[];
+  best: ReportedPost[];
+  patterns: Pattern[];
+  weeks: { from: string; posts: number }[];
+  suggestion: { title: string; detail: string };
+  accounts: {
+    platform: string;
+    label: string;
+    handle: string;
+    checked: number | null;
+    issue: string | null;
+  }[];
+}
+const median = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const half = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[half]! : (sorted[half - 1]! + sorted[half]!) / 2;
+};
+const round = (value: number) => Math.round(value * 10) / 10;
+const monday = (date: string) => addDays(date, -((new Date(date + 'T00:00Z').getUTCDay() + 6) % 7));
+const settled = (item: LibraryItem) => item.seen >= addDays(item.published, settleDays);
+
+/** The metric most settled posts have. Ties follow the order of contentMetrics. */
+function leading(items: LibraryItem[]): ContentMetric | null {
+  let best: ContentMetric | null = null,
+    most = 0;
+  for (const metric of contentMetrics) {
+    const covered = items.filter((item) => item.counts[metric] !== undefined).length;
+    if (covered > most) [best, most] = [metric, covered];
+  }
+  return best;
+}
+
+export function contentReport(
+  db: DatabaseSync,
+  workspace: string,
+  now: Date,
+  days = 90,
+): ContentReport {
+  const to = dateInZone(now),
+    from = addDays(to, 1 - days);
+  const items = libraryItems(db, workspace, from);
+  const summaries: PlatformSummary[] = [];
+  const multiples = new Map<string, number>();
+  for (const platform of [...new Set(items.map((item) => item.platform))].sort()) {
+    const own = items.filter((item) => item.platform === platform);
+    const ready = own.filter(settled);
+    const metric = leading(ready);
+    const measured = metric ? ready.filter((item) => item.counts[metric] !== undefined) : [];
+    const usual =
+      metric && measured.length >= minimumPosts
+        ? median(measured.map((item) => item.counts[metric]!))
+        : null;
+    if (metric && usual)
+      for (const item of measured) multiples.set(item.id, item.counts[metric]! / usual);
+    summaries.push({
+      platform,
+      label: platformLabel(platform),
+      posts: own.length,
+      metric,
+      usual,
+      settled: ready.length,
+    });
+  }
+  const posts = items.map(({ handle: _, seen: __, ...item }, i) => ({
+    ...item,
+    label: platformLabel(item.platform),
+    multiple: multiples.has(item.id) ? round(multiples.get(item.id)!) : null,
+    settled: settled(items[i]!),
+  }));
+  const best = posts
+    .filter((post) => post.multiple !== null && post.multiple >= 1.2)
+    .sort((a, b) => multiples.get(b.id)! - multiples.get(a.id)! || a.id.localeCompare(b.id))
+    .slice(0, 5);
+  const varied = new Set(
+    summaries
+      .map((entry) => entry.platform)
+      .filter(
+        (platform) =>
+          new Set(
+            posts
+              .filter((p) => p.platform === platform && multiples.has(p.id))
+              .map((p) => p.format),
+          ).size > 1,
+      ),
+  );
+  const patterns: Pattern[] = [];
+  for (const [kind, name] of [
+    ['topic', (p: ReportedPost) => p.topic],
+    ['format', (p: ReportedPost) => p.format],
+  ] as const) {
+    const groups = new Map<string, number[]>();
+    for (const post of posts) {
+      const key = name(post);
+      if (!key || !multiples.has(post.id)) continue;
+      // A platform's only format always equals its own usual result.
+      if (kind === 'format' && !varied.has(post.platform)) continue;
+      groups.set(key, [...(groups.get(key) ?? []), multiples.get(post.id)!]);
+    }
+    // One group has nothing to be compared with.
+    if (groups.size < 2) continue;
+    const ready = [...groups].filter(([, values]) => values.length >= minimumGroup);
+    for (const [key, values] of ready)
+      // A single group is worth a line only when it stands out.
+      if (ready.length > 1 || median(values) >= 1.3)
+        patterns.push({ kind, name: key, posts: values.length, multiple: round(median(values)) });
+  }
+  patterns.sort((a, b) => b.multiple - a.multiple || a.name.localeCompare(b.name));
+  const current = monday(to);
+  const weeks = Array.from({ length: 8 }, (_, i) => {
+    const start = addDays(current, -7 * (7 - i)),
+      end = addDays(start, 6);
+    return {
+      from: start,
+      posts: items.filter((item) => item.published >= start && item.published <= end).length,
+    };
+  });
+  return {
+    window: { from, to },
+    posts,
+    platforms: summaries,
+    best,
+    patterns,
+    weeks,
+    suggestion: suggest(posts, summaries, best, patterns, to),
+    accounts: contentAccounts(db, workspace).map(({ platform, handle, checked, issue }) => ({
+      platform,
+      label: platformLabel(platform),
+      handle,
+      checked,
+      issue: issue === 'retry' && checked === null ? null : issue,
+    })),
+  };
+}
+function suggest(
+  posts: ReportedPost[],
+  platforms: PlatformSummary[],
+  best: ReportedPost[],
+  patterns: Pattern[],
+  today: string,
+) {
+  if (!posts.length)
+    return {
+      title: 'Add the places you publish',
+      detail: 'Connect an account or import a list. You’ll see which posts did better than usual.',
+    };
+  const gap = Math.round((Date.parse(today) - Date.parse(posts[0]!.published)) / 86400000);
+  if (gap >= 21)
+    return {
+      title: 'Publish something small this week',
+      detail:
+        'Your last post was ' + gap + ' days ago. A short follow-up to an earlier post counts.',
+    };
+  const top = best[0];
+  if (top && top.multiple! >= 2) {
+    const { metric } = platforms.find((p) => p.platform === top.platform)!;
+    return {
+      title: 'Follow up on “' + top.title + '”',
+      detail:
+        'It got ' +
+        top.multiple +
+        '× your usual ' +
+        metric +
+        ' on ' +
+        top.label +
+        '. Answer a question it raised or adapt it for another channel.',
+    };
+  }
+  const pattern = patterns.find((p) => p.multiple >= 1.3);
+  if (pattern)
+    return {
+      title:
+        pattern.kind === 'topic'
+          ? 'Plan another post about ' + pattern.name
+          : 'Try another ' + pattern.name,
+      detail:
+        'Your ' +
+        pattern.posts +
+        ' recent examples typically got ' +
+        pattern.multiple +
+        '× your usual result.',
+    };
+  if (!platforms.some((p) => p.usual !== null))
+    return platforms.some((p) => p.metric)
+      ? {
+          title: 'Keep publishing for a fair comparison',
+          detail:
+            'We need ' +
+            minimumPosts +
+            ' posts on one platform, each at least ' +
+            settleDays +
+            ' days old, to tell what is usual for you.',
+        }
+      : {
+          title: 'Add counts to compare your posts',
+          detail:
+            'These posts have dates but no results yet. New posts need ' +
+            settleDays +
+            ' days, and some platforms never publish counts. Import those from the platform’s own report.',
+        };
+  return {
+    title: 'No clear standout yet',
+    detail:
+      'Your recent posts performed much alike. Try one new topic or format and compare it here.',
+  };
+}

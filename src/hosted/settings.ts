@@ -9,6 +9,8 @@ const key = z.string().check(z.minLength(1), z.maxLength(4096), z.regex(/^\S+$/)
 const secret = z.string().check(z.minLength(32), z.maxLength(256), z.regex(/^\S+$/));
 export const serviceOptions = z.strictObject({
   signupLimit: z.optional(z.int().check(z.gte(1), z.lte(1000))),
+  /** Encrypts keys that owners add themselves. Falls back to google.vaultKey. */
+  vaultKey: z.optional(secret),
   google: z.optional(z.strictObject({ clientId: key, clientSecret: key, vaultKey: secret })),
   billing: z.optional(
     z.strictObject({

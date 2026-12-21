@@ -2,53 +2,90 @@ import { repairTools } from './repair.js';
 import { weeklyOpportunity, acquisition, dailyCSV, profileRows } from './acquisition.js';
 import { tools } from './insights.js';
 import { netlifyTotals } from './netlify.js';
-let selected = '';
-const labels = {
-  en: [
-    'Weekly review',
-    'Trends',
-    'Portfolio',
-    'Connections',
-    'Import data',
-    'Acquisition',
-    'Campaigns',
-    'Workspaces',
-    'Preferences',
-  ],
-  it: [
-    'Riepilogo',
-    'Tendenze',
-    'Panoramica',
-    'Connessioni',
-    'Importa dati',
-    'Acquisizione',
-    'Campagne',
-    'Spazi di lavoro',
-    'Preferenze',
-  ],
-  de: [
-    'Wochenbericht',
-    'Trends',
-    'Übersicht',
-    'Verbindungen',
-    'Datenimport',
-    'Akquisition',
-    'Kampagnen',
-    'Arbeitsbereiche',
-    'Einstellungen',
-  ],
-  fr: [
-    'Bilan',
-    'Tendances',
-    'Portefeuille',
-    'Connexions',
-    'Importer',
-    'Acquisition',
-    'Campagnes',
-    'Espaces de travail',
-    'Préférences',
-  ],
+import { accountFields, contentPanel } from './content.js';
+// Four sections. A section with one page has no second row.
+const sections = {
+  home: ['overview', 'review', 'trends', 'acquisition', 'portfolio'],
+  content: ['content'],
+  sources: ['connections', 'imports', 'campaigns'],
+  account: ['settings', 'spaces'],
 };
+const labels = {
+  en: {
+    home: 'Home',
+    content: 'Content',
+    sources: 'Sources',
+    account: 'Settings',
+    overview: 'Overview',
+    review: 'Weekly review',
+    trends: 'Trends',
+    acquisition: 'Acquisition',
+    portfolio: 'Portfolio',
+    connections: 'Connections',
+    imports: 'Import data',
+    campaigns: 'Campaigns',
+    settings: 'Preferences',
+    spaces: 'Workspaces',
+  },
+  it: {
+    home: 'Home',
+    content: 'Contenuti',
+    sources: 'Fonti',
+    account: 'Impostazioni',
+    overview: 'In breve',
+    review: 'Riepilogo',
+    trends: 'Tendenze',
+    acquisition: 'Acquisizione',
+    portfolio: 'Panoramica',
+    connections: 'Connessioni',
+    imports: 'Importa dati',
+    campaigns: 'Campagne',
+    settings: 'Preferenze',
+    spaces: 'Spazi di lavoro',
+  },
+  de: {
+    home: 'Start',
+    content: 'Inhalte',
+    sources: 'Quellen',
+    account: 'Konto',
+    overview: 'Auf einen Blick',
+    review: 'Wochenbericht',
+    trends: 'Trends',
+    acquisition: 'Akquisition',
+    portfolio: 'Übersicht',
+    connections: 'Verbindungen',
+    imports: 'Datenimport',
+    campaigns: 'Kampagnen',
+    settings: 'Einstellungen',
+    spaces: 'Arbeitsbereiche',
+  },
+  fr: {
+    home: 'Accueil',
+    content: 'Contenus',
+    sources: 'Sources',
+    account: 'Réglages',
+    overview: 'En bref',
+    review: 'Bilan',
+    trends: 'Tendances',
+    acquisition: 'Acquisition',
+    portfolio: 'Portefeuille',
+    connections: 'Connexions',
+    imports: 'Importer',
+    campaigns: 'Campagnes',
+    settings: 'Préférences',
+    spaces: 'Espaces de travail',
+  },
+};
+const sectionOf = (page) => Object.keys(sections).find((key) => sections[key].includes(page));
+const known = (page) => (sectionOf(page) ? page : 'overview');
+let selected = known(location.hash.slice(1));
+let show;
+/** Used by links outside the panel, and by the browser's back button. */
+export const openPage = (page) => show?.(page);
+window.addEventListener('hashchange', () => {
+  const page = known(location.hash.slice(1));
+  if (page !== selected) show?.(page);
+});
 const names = {
   ga4: 'Google Analytics 4',
   channel: 'GA4 channel',
@@ -119,7 +156,9 @@ export function workspace(model, request, load, run, resume) {
     r = model.review;
   const api = (action, value) =>
     request(
-      ['audit', 'import', 'repair', 'package-history'].includes(action) ? 'totals' : 'tools',
+      ['audit', 'import', 'repair', 'package-history', 'content-import'].includes(action)
+        ? 'totals'
+        : 'tools',
       {
         action,
         value,
@@ -176,9 +215,10 @@ export function workspace(model, request, load, run, resume) {
     return;
   }
   const set = p.settings;
-  const nav = el('nav', '', 'work-nav'),
+  const nav = el('nav', '', 'main-nav'),
+    pages = el('nav', '', 'work-nav'),
     panel = el('section', '', 'card work-panel');
-  nav.setAttribute('aria-label', 'Workspace tools');
+  nav.setAttribute('aria-label', 'Workspace');
   panel.id = 'activePanel';
   panel.hidden = true;
   const words = labels[set.language] ?? labels.en;
@@ -248,6 +288,22 @@ export function workspace(model, request, load, run, resume) {
     });
   }
   const actions = {
+    overview: undefined,
+    content: () =>
+      contentPanel(panel, {
+        api,
+        el,
+        hint,
+        box,
+        field,
+        button,
+        form,
+        download,
+        run,
+        changed: () => {
+          stale = true;
+        },
+      }),
     review,
     trends: () => display('trends', views.trends),
     portfolio: () => display('portfolio', views.board),
@@ -266,13 +322,17 @@ export function workspace(model, request, load, run, resume) {
     spaces,
     settings,
   };
-  for (const [i, key] of Object.keys(actions).entries()) {
-    if (key === 'campaigns' && !model.host) continue;
-    const b = button(nav, words[i], () => open(key), '');
-    b.dataset.tool = key;
-    b.setAttribute('aria-controls', panel.id);
+  // Content edits change the numbers on Home. Read them again on the way back.
+  let stale = false;
+  const usable = (page) => page !== 'campaigns' || !!model.host;
+  for (const key of Object.keys(sections)) {
+    const b = button(nav, words[key], () => open(sections[key][0]), '');
+    b.dataset.section = key;
   }
-  root.append(nav);
+  root.append(nav, pages);
+  const news = el('div');
+  news.dataset.page = 'overview';
+  root.append(news, panel);
   const next = weeklyOpportunity(p.signals, set, r);
   if (next) {
     const highlight = el('article', '', 'acquisition-notice');
@@ -290,35 +350,45 @@ export function workspace(model, request, load, run, resume) {
       el('p', next.tip),
     );
     button(highlight, next.compare, () => open('acquisition', next.pick));
-    root.append(highlight);
+    news.append(highlight);
   }
-  root.append(panel);
   if (r?.digest && set.language !== 'en') {
     const banner = el('article', '', 'work-brief');
     banner.lang = set.language;
     banner.append(el('strong', r.digest.subject), ...r.digest.lines.map((t) => el('p', t)));
-    root.append(banner);
+    news.append(banner);
   }
   function open(key, focus) {
-    selected = key === selected && !focus ? '' : key;
+    selected = usable(key) ? key : 'overview';
+    const section = sectionOf(selected);
     for (const b of nav.children)
-      b.setAttribute('aria-expanded', String(b.dataset.tool === selected));
+      if (b.dataset.section === section) b.setAttribute('aria-current', 'true');
+      else b.removeAttribute('aria-current');
+    const siblings = sections[section].filter(usable);
+    pages.replaceChildren();
+    pages.hidden = siblings.length < 2;
+    pages.setAttribute('aria-label', words[section]);
+    for (const page of siblings) {
+      const b = button(pages, words[page], () => open(page), '');
+      if (page === selected) b.setAttribute('aria-current', 'page');
+    }
+    for (const block of document.querySelectorAll('[data-page]'))
+      block.hidden = block.dataset.page !== selected;
+    if (location.hash.slice(1) !== selected && (location.hash || selected !== 'overview'))
+      history.pushState(null, '', '#' + selected);
+    if (stale && selected !== 'content') {
+      run(() => load());
+      return;
+    }
     panel.replaceChildren();
-    panel.hidden = !selected;
-    if (selected) {
-      const header = el('div', '', 'growthHeading');
-      header.append(el('h2', words[Object.keys(actions).indexOf(selected)]));
-      button(header, 'Close panel', () => {
-        nav.querySelector('[aria-expanded=true]')?.focus();
-        open(selected);
-      });
-      panel.append(header);
+    panel.hidden = selected === 'overview';
+    if (actions[selected]) {
+      panel.append(el('h2', words[selected]));
       actions[selected](focus);
     }
   }
-  const prior = selected;
-  selected = '';
-  open([...nav.children].some((b) => b.dataset.tool === prior) ? prior : '');
+  show = open;
+  open(selected);
   function reportCard(parent, entry) {
     if (!entry.report) return;
     parent.append(hint(entry.report.date + ' · ' + entry.report.note));
@@ -581,8 +651,15 @@ export function workspace(model, request, load, run, resume) {
       );
       return;
     }
+    ownAccounts();
     if (!p.reports.length)
-      panel.append(hint('Ask your operator to enable a provider or start with Import data.'));
+      panel.append(
+        hint(
+          p.keys || model.kind === 'creator'
+            ? 'Nothing connected yet. Add public accounts under Content, or start with Import data.'
+            : 'Ask your operator to enable a provider or start with Import data.',
+        ),
+      );
     for (const entry of p.reports) {
       const section = el('article', '', 'collection-row'),
         header = el('div', '', 'growthHeading');
@@ -659,8 +736,93 @@ export function workspace(model, request, load, run, resume) {
       reportCard(section, entry);
       panel.append(section);
     }
-    panel.append(hint('Workspace ID for server integrations'), el('code', p.id));
+    const identifier = el('p');
+    identifier.append(el('code', p.id));
+    panel.append(hint('Workspace ID for server integrations'), identifier);
     button(panel, 'Refresh connections', () => load('Connection status updated.'));
+  }
+  function ownAccounts() {
+    if (p.googleAnalytics) {
+      panel.append(el('h3', 'Google Analytics'));
+      const { pending } = p.googleAnalytics;
+      if (pending) {
+        const pick = form(panel, 'Use this property', (v) =>
+          save('ga-property', v.property, 'Google Analytics connected. The first check is queued.'),
+        );
+        field(
+          pick.f,
+          'Property for ' + model.host,
+          'property',
+          pending.map((entry) => [entry.id, entry.name + ' · ' + entry.id]),
+        );
+        pick.end();
+      } else {
+        panel.append(hint('Read daily sessions and key events. Read access only.'));
+        button(
+          panel,
+          p.keys?.saved.includes('ga4') ? 'Reconnect Google Analytics' : 'Connect Google Analytics',
+          async () => location.assign((await api('ga-connect')).url),
+          '',
+        );
+      }
+    }
+    if (!p.keys) return;
+    for (const source of p.keys.saved) {
+      const row = el('div', '', 'metric-row');
+      row.append(el('strong', title(source)), el('small', 'Your own key, stored encrypted'));
+      button(row, 'Forget ' + title(source) + ' key', () =>
+        save('forget-key', source, 'Key deleted. Saved readings stay in place.'),
+      );
+      panel.append(row);
+    }
+    const section = box(panel, 'Add your own account');
+    section.append(
+      hint('We test the key once before saving it. It is encrypted and never shown again.'),
+    );
+    const add = form(section, 'Test and save', (v) =>
+      save('key', v, title(v.source) + ' connected. The first check is queued.'),
+    );
+    const source = field(
+      add.f,
+      'Service',
+      'source',
+      p.keys.available.map((key) => [key, title(key)]),
+    );
+    const area = el('div');
+    add.f.append(area);
+    const guides = {
+      plausible: 'Create a Stats API key in Plausible under Settings, API keys.',
+      umami: 'Create an API key in Umami Cloud. The website ID is in the website settings.',
+      stripe:
+        'Create a restricted key with read access to balance transactions only. Full secret keys are refused.',
+      mailchimp: 'Use an API key and the ID of one sent campaign.',
+      slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
+    };
+    source.onchange = () => {
+      area.replaceChildren(hint(guides[source.value]));
+      const key = field(
+        area,
+        source.value === 'slack' ? 'Webhook address' : 'Key',
+        'key',
+        'password',
+      );
+      key.autocomplete = 'off';
+      key.maxLength = 400;
+      if (source.value === 'plausible') {
+        field(
+          area,
+          'Reporting time zone',
+          'timezone',
+          'text',
+          Intl.DateTimeFormat().resolvedOptions().timeZone,
+        );
+        field(area, 'Goal name (optional)', 'goal', 'text', '', true).maxLength = 80;
+      }
+      if (source.value === 'umami') field(area, 'Website ID', 'website');
+      if (source.value === 'mailchimp') field(area, 'Campaign ID', 'campaign');
+    };
+    source.onchange();
+    add.end();
   }
   function imports() {
     views.packages(panel);
@@ -1014,22 +1176,42 @@ export function workspace(model, request, load, run, resume) {
     }
     if (p.pair) button(panel, 'Remove comparison', () => save('pair', '', 'Comparison removed.'));
     if (p.spaces.length < p.max) {
-      const add = box(panel, 'Add a website or project');
+      const add = box(panel, 'Add a workspace');
       const formAdd = form(add, 'Add workspace', async (v) => {
         const value =
           v.kind === 'website'
             ? { kind: v.kind, host: v.host.trim().toLowerCase(), goal: v.goal, automatic: false }
-            : { kind: v.kind, name: v.name, github: v.github, npm: v.npm, pypi: v.pypi };
+            : v.kind === 'creator'
+              ? {
+                  kind: v.kind,
+                  name: v.brand.trim(),
+                  goal: v.result,
+                  accounts: v.handle.trim()
+                    ? [{ platform: v.platform, handle: v.handle.trim() }]
+                    : [],
+                }
+              : { kind: v.kind, name: v.name, github: v.github, npm: v.npm, pypi: v.pypi };
         await api('create', value);
         location.replace('/account');
       });
       const kind = field(formAdd.f, 'Workspace type', 'kind', [
         ['website', 'Business website'],
+        ['creator', 'Expert or creator'],
         ['project', 'Open-source project'],
       ]);
       const business = el('div'),
+        creator = el('div'),
         project = el('div');
-      formAdd.f.append(business, project);
+      formAdd.f.append(business, creator, project);
+      field(creator, 'Your name or brand', 'brand', 'text', '', true).maxLength = 80;
+      field(creator, 'What should your content lead to?', 'result', [
+        'enquiries',
+        'bookings',
+        'signups',
+        'orders',
+        'calls',
+      ]);
+      accountFields(creator, model.platforms, { el, hint, field }, true);
       field(business, 'New hostname', 'host', 'text', '', true);
       field(business, 'Business result', 'goal', [
         'bookings',
@@ -1051,7 +1233,8 @@ export function workspace(model, request, load, run, resume) {
       project.append(hint('Add at least one public identifier. Saving starts public collection.'));
       kind.onchange = () => {
         business.hidden = kind.value !== 'website';
-        project.hidden = !business.hidden;
+        creator.hidden = kind.value !== 'creator';
+        project.hidden = kind.value !== 'project';
       };
       kind.onchange();
       formAdd.end();

@@ -1,0 +1,330 @@
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { accounts, Accounts } from '../src/hosted/accounts.js';
+import { readInvitations } from '../src/hosted/setup.js';
+import { HostedJobs } from '../src/hosted/jobs.js';
+import { HostedService } from '../src/hosted/service.js';
+import { availableSources, supplement } from '../src/hosted/sources.js';
+import { toolsFor } from '../src/hosted/vault.js';
+import type { Fetcher } from '../src/http.js';
+import type { Services } from '../src/hosted/settings.js';
+import { now } from './helpers.js';
+
+const origin = 'https://workspace.example',
+  first = 'first@example.org',
+  second = 'second@example.org';
+const channel = 'UC' + 'a'.repeat(22);
+const later = (minutes: number) => new Date(+now + minutes * 60000);
+const date = (days: number) => new Date(+now - days * 86400000).toISOString();
+const feed = (views = 100) =>
+  '<feed>' +
+  Array.from(
+    { length: 6 },
+    (_, i) =>
+      `<entry><yt:videoId>abcdefghij${i}</yt:videoId><title>Private title ${i}</title><link rel="alternate" href="https://www.youtube.com/watch?v=x"/><published>${date(3 + i * 7)}</published><media:statistics views="${i === 2 ? views * 4 : views}"/></entry>`,
+  ).join('') +
+  '</feed>';
+async function fixture(t: TestContext, fetcher: Fetcher, services: Services = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'hosted-content-'));
+  const db = await accounts(root);
+  t.after(async () => {
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  });
+  const mails: string[] = [];
+  const users = new Accounts(
+    db,
+    readInvitations([{ email: first }, { email: second }]),
+    async (_to, _subject, text) => {
+      mails.push(text);
+    },
+    services,
+  );
+  const app = new HostedService(root, users, origin, fetcher);
+  const call = (path: string, data: unknown, cookie = '', csrf = '', at = now) =>
+    app.respond(
+      new Request(origin + path, {
+        method: data ? 'POST' : 'GET',
+        headers: {
+          origin,
+          cookie,
+          'content-type': 'application/json',
+          'x-riscontro-session': csrf,
+        },
+        body: data ? JSON.stringify(data) : undefined,
+      }),
+      at,
+    );
+  async function login(email: string) {
+    await call('/account/code', { email });
+    const code = mails.at(-1)!.split('\n')[2]!;
+    const cookie = (await call('/account/verify', { email, code })).headers
+      .get('set-cookie')!
+      .split(';')[0]!;
+    const { csrf } = await (await call('/account/me', undefined, cookie)).json();
+    const send = (path: string, data: unknown, at = now) => call(path, data, cookie, csrf, at);
+    const tool = (action: string, value: unknown, at = now) =>
+      send(
+        action === 'content-import' ? '/account/totals' : '/account/tools',
+        { action, value },
+        at,
+      );
+    const me = async (at = now) => (await call('/account/me', undefined, cookie, '', at)).json();
+    return { send, tool, me };
+  }
+  return { root, users, login, mails };
+}
+const creator = (accounts: { platform: string; handle: string }[] = []) => ({
+  kind: 'creator',
+  name: 'Ada Studio',
+  goal: 'enquiries',
+  accounts,
+});
+
+test('a creator workspace compares posts, records weekly results and stays separate', async (t) => {
+  let requests = 0;
+  const { root, users, login, mails } = await fixture(t, async (url) => {
+    requests++;
+    assert.equal(new URL(String(url)).host, 'www.youtube.com');
+    return new Response(feed());
+  });
+  const a = await login(first),
+    b = await login(second);
+  const refused = await a.send(
+    '/account/setup',
+    creator([{ platform: 'youtube', handle: '@name' }]),
+  );
+  assert.equal(refused.status, 400);
+  assert.match((await refused.json()).error, /Copy channel ID/);
+  assert.equal((await a.me()).kind, null); // A mistyped account creates nothing.
+  assert.equal(
+    (await a.send('/account/setup', creator([{ platform: 'youtube', handle: channel }]))).status,
+    200,
+  );
+  assert.equal((await b.send('/account/setup', creator())).status, 200);
+  await new HostedJobs(root, users, origin, async () => {
+    requests++;
+    return new Response(feed());
+  }).tick(later(1));
+  assert.equal(requests, 1);
+  await new HostedJobs(root, users, origin, async () => {
+    requests++;
+    return new Response(feed());
+  }).tick(later(2));
+  assert.equal(requests, 1); // Daily, not every pass.
+  const report = await (await a.tool('content', { days: 90 })).json();
+  assert.equal(report.posts.length, 6);
+  assert.equal(report.best[0].multiple, 4);
+  const other = await (await b.tool('content', { days: 90 })).json();
+  assert.equal(other.posts.length, 0);
+  // An identifier from another workspace changes nothing.
+  const id = report.posts[0].id;
+  assert.equal((await b.tool('content-topic', { id, topic: 'mine' })).status, 400);
+  await b.tool('content-remove', id);
+  assert.equal((await (await a.tool('content', { days: 90 })).json()).posts.length, 6);
+
+  const profile = await a.me();
+  assert.equal(profile.portal.project.name, 'Ada Studio');
+  assert.equal(profile.review.weeks[0].outcomes, null);
+  assert.ok(profile.review.actions.includes('Gave a talk'));
+  assert.equal(profile.review.content.best.length, 1);
+  assert.equal(
+    (
+      await a.send('/account/checkin', {
+        from: profile.review.weeks[0].from,
+        visits: null,
+        outcomes: 4,
+        action: 'Gave a talk',
+        discovery: [null, null, null],
+        expected: profile.review.weeks[0],
+      })
+    ).status,
+    200,
+  );
+  const after = await a.me();
+  assert.equal(after.review.weeks[0].outcomes, 4);
+  assert.match(after.review.lines.join(' '), /Published · \d/);
+  assert.doesNotMatch(after.review.lines.join(' '), /Private title|Visits/);
+  assert.equal(
+    (await a.send('/account/preferences', { weekly: true, alerts: false, paused: false })).status,
+    200,
+  );
+  await new HostedJobs(root, users, origin, async () => new Response(feed())).tick(later(3));
+  assert.match(mails.at(-1)!, /enquiries · 4/);
+  assert.doesNotMatch(mails.at(-1)!, /Private title/);
+});
+
+test('imports, limits, pause and stop apply to followed accounts', async (t) => {
+  let requests = 0;
+  const { root, users, login } = await fixture(t, async () => {
+    requests++;
+    return new Response(feed());
+  });
+  const a = await login(first);
+  await a.send('/account/setup', creator());
+  const saved = await a.tool('content-import', [
+    { date: '2026-01-05', platform: 'linkedin', title: 'One', views: 10 },
+  ]);
+  assert.deepEqual(await saved.json(), { added: 1, updated: 0 });
+  const wrong = await a.tool('content-import', [
+    { date: 'soon', platform: 'linkedin', title: 'x' },
+  ]);
+  assert.equal(wrong.status, 400);
+  assert.match((await wrong.json()).error, /Row 1/);
+  assert.equal((await a.tool('content', { days: 5000 })).status, 400);
+  await a.tool('content-follow', { platform: 'youtube', handle: channel });
+  assert.equal(requests, 1);
+  for (let i = 0; i < 30; i++)
+    await a.tool('content-check', { platform: 'youtube', handle: channel });
+  assert.equal(requests, 24); // Manual checks cannot flood a platform.
+  const tick = (minutes: number) =>
+    new HostedJobs(root, users, origin, async () => {
+      requests++;
+      return new Response(feed());
+    }).tick(later(minutes));
+  await a.send('/account/preferences', { weekly: false, alerts: false, paused: true });
+  await tick(1500);
+  assert.equal(requests, 24);
+  await a.tool('stop', {});
+  const { accounts: followed, posts } = await (await a.tool('content', { days: 365 })).json();
+  assert.equal(followed.length, 0);
+  assert.ok(posts.length >= 6); // Stopping keeps saved history.
+  assert.equal(
+    (await a.tool('content-follow', { platform: 'youtube', handle: channel })).status,
+    400,
+  );
+  const copy = await (await a.tool('export', undefined)).json();
+  assert.ok(copy.content.items.length >= 6);
+});
+
+test('an owner’s key is tested, encrypted, bound to its workspace and never returned', async (t) => {
+  const key = 'rk_test_' + 'Synthetic0'.repeat(3);
+  let accept = false;
+  const fetcher: Fetcher = async (url, init) => {
+    assert.equal(new URL(String(url)).host, 'api.stripe.com');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + key);
+    return accept
+      ? Response.json({
+          has_more: false,
+          data: [
+            {
+              reporting_category: 'charge',
+              currency: 'chf',
+              created: +now / 1000 - 86400 * 2,
+              amount: 5000,
+              fee: 100,
+            },
+          ],
+        })
+      : new Response(null, { status: 401 });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  await a.send('/account/setup', creator());
+  await b.send('/account/setup', creator());
+  const full = await a.tool('key', { source: 'stripe', key: 'sk_live_' + 'x'.repeat(30) });
+  assert.equal(full.status, 400);
+  assert.match((await full.json()).error, /restricted/);
+  assert.equal((await a.tool('key', { source: 'plausible', key: 'x'.repeat(20) })).status, 400);
+  assert.equal((await a.tool('key', { source: 'stripe', key })).status, 400);
+  const rows = () => users.db.prepare('SELECT * FROM credentials').all();
+  assert.equal(rows().length, 0); // A refused key is not kept.
+  accept = true;
+  assert.equal((await a.tool('key', { source: 'stripe', key })).status, 200);
+  assert.equal(rows().length, 1);
+  assert.ok(!JSON.stringify(rows()).includes(key));
+  const profile = JSON.stringify(await a.me()),
+    copy = await (await a.tool('export', undefined)).text();
+  for (const text of [profile, copy]) assert.ok(!text.includes(key));
+  assert.deepEqual(JSON.parse(profile).portal.keys.saved, ['stripe']);
+  const mine = users.db.prepare('SELECT id FROM owners WHERE email=?').get(first)!.id;
+  const theirs = users.db.prepare('SELECT id FROM owners WHERE email=?').get(second)!.id;
+  const load = (id: unknown) =>
+    users.db.prepare('SELECT * FROM owners WHERE id=?').get(id as string) as never;
+  assert.equal(toolsFor(users, load(mine)).stripe, key);
+  await supplement(users, now, fetcher, origin, root);
+  assert.ok(
+    availableSources(users, load(mine), now).some((s) => s.source === 'stripe' && s.enabled),
+  );
+  // A row copied to another workspace cannot be opened there.
+  users.db
+    .prepare('INSERT INTO credentials SELECT ?,source,data FROM credentials WHERE workspace=?')
+    .run(theirs!, mine!);
+  assert.equal(toolsFor(users, load(theirs)).stripe, undefined);
+  await a.tool('forget-key', 'stripe');
+  assert.equal(toolsFor(users, load(mine)).stripe, undefined);
+});
+
+test('Google Analytics consent is bound to its session and offers only returned properties', async (t) => {
+  const calls: string[] = [];
+  let scope = 'https://www.googleapis.com/auth/analytics.readonly';
+  const { users, login } = await fixture(
+    t,
+    async (url) => {
+      const target = new URL(String(url));
+      calls.push(target.host);
+      if (target.host === 'oauth2.googleapis.com')
+        return Response.json({
+          access_token: 'synthetic-access',
+          refresh_token: 'synthetic-refresh',
+          scope,
+        });
+      return Response.json({
+        accountSummaries: [
+          { propertySummaries: [{ property: 'properties/42', displayName: 'Practice site' }] },
+        ],
+      });
+    },
+    {
+      google: {
+        clientId: 'synthetic-client',
+        clientSecret: 'synthetic-client',
+        vaultKey: 'v'.repeat(40),
+      },
+    },
+  );
+  const a = await login(first),
+    b = await login(second);
+  for (const [who, host] of [
+    [a, 'practice.example'],
+    [b, 'other.example'],
+  ] as const)
+    await who.send('/account/setup', { kind: 'website', host, goal: 'bookings', automatic: false });
+  const start = async () => {
+    const { url } = await (await a.tool('ga-connect', undefined)).json();
+    const link = new URL(url);
+    assert.equal(link.origin, 'https://accounts.google.com');
+    return link.searchParams.get('state')!;
+  };
+  const state = await start();
+  assert.notEqual((await b.tool('consent', { code: 'c', state })).status, 200);
+  assert.deepEqual(calls, []);
+  scope += ' https://www.googleapis.com/auth/analytics.edit';
+  assert.notEqual((await a.tool('consent', { code: 'c', state })).status, 200);
+  assert.deepEqual(calls, ['oauth2.googleapis.com']);
+  scope = scope.split(' ')[0]!;
+  const again = await start();
+  assert.equal((await a.tool('consent', { code: 'c', state: again })).status, 200);
+  assert.notEqual((await a.tool('consent', { code: 'c', state: again })).status, 200); // Used once.
+  const profile = await a.me();
+  assert.deepEqual(profile.portal.googleAnalytics.pending, [{ id: '42', name: 'Practice site' }]);
+  assert.ok(!JSON.stringify(profile).includes('synthetic-refresh'));
+  assert.ok(
+    !JSON.stringify(users.db.prepare('SELECT * FROM snapshots').all()).includes(
+      'synthetic-refresh',
+    ),
+  );
+  assert.equal((await a.tool('ga-property', '7')).status, 400);
+  assert.equal((await a.tool('ga-property', '42')).status, 200);
+  const connected = await a.me();
+  assert.ok(
+    connected.portal.reports.some(
+      (r: { source: string; enabled: boolean }) => r.source === 'ga4' && r.enabled,
+    ),
+  );
+  assert.equal(connected.portal.googleAnalytics.pending, undefined);
+});

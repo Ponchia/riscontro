@@ -1,0 +1,360 @@
+import { createHash } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import * as z from 'zod/mini';
+import { invariant, RiscontroError } from '../errors.js';
+import type { Fetcher } from '../http.js';
+import { addDays, dateInZone, day } from '../time.js';
+import {
+  contentMetrics,
+  isPlatform,
+  manualPlatforms,
+  parseHandle,
+  plainTitle,
+  publicLink,
+  readPlatform,
+  type ContentMetric,
+  type Counts,
+} from './platforms.js';
+
+const oneDay = 86400000;
+export const contentLimits = { accounts: 10, items: 2000, rows: 200 } as const;
+export const contentTables = ['content_readings', 'content_items', 'content_accounts'] as const;
+
+export function contentSchema(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS content_accounts(workspace TEXT,platform TEXT,handle TEXT,due INTEGER NOT NULL,checked INTEGER,issue TEXT,PRIMARY KEY(workspace,platform,handle)) STRICT;
+    CREATE INDEX IF NOT EXISTS content_due ON content_accounts(due);
+    CREATE TABLE IF NOT EXISTS content_items(workspace TEXT,id TEXT,platform TEXT NOT NULL,handle TEXT NOT NULL,url TEXT NOT NULL,title TEXT NOT NULL,format TEXT NOT NULL,topic TEXT NOT NULL,published TEXT NOT NULL,seen TEXT NOT NULL,PRIMARY KEY(workspace,id)) STRICT;
+    CREATE INDEX IF NOT EXISTS content_published ON content_items(workspace,published);
+    CREATE TABLE IF NOT EXISTS content_readings(workspace TEXT,item TEXT,metric TEXT,day TEXT,value INTEGER NOT NULL,PRIMARY KEY(workspace,item,metric,day)) STRICT;
+  `);
+}
+function atomic<T>(db: DatabaseSync, run: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = run();
+    db.exec('COMMIT');
+    return result;
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK');
+  }
+}
+const identify = (...parts: string[]) =>
+  createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
+
+export interface Account {
+  platform: string;
+  handle: string;
+  due: number;
+  checked: number | null;
+  issue: string | null;
+}
+export function contentAccounts(db: DatabaseSync, workspace: string) {
+  return db
+    .prepare(
+      'SELECT platform,handle,due,checked,issue FROM content_accounts WHERE workspace=? ORDER BY platform,handle',
+    )
+    .all(workspace) as unknown as Account[];
+}
+export function followAccount(
+  db: DatabaseSync,
+  workspace: string,
+  platform: string,
+  input: string,
+  now: Date,
+) {
+  const handle = parseHandle(platform, input);
+  const current = contentAccounts(db, workspace);
+  if (current.some((a) => a.platform === platform && a.handle === handle))
+    return { platform, handle };
+  if (current.length >= contentLimits.accounts)
+    throw new RiscontroError(
+      'ROW_LIMIT',
+      'Follow up to ' + contentLimits.accounts + ' accounts. Remove one first.',
+    );
+  db.prepare('INSERT INTO content_accounts VALUES(?,?,?,?,NULL,NULL)').run(
+    workspace,
+    platform,
+    handle,
+    +now,
+  );
+  return { platform, handle };
+}
+/** History stays unless the owner asks to remove the posts as well. */
+export function unfollowAccount(
+  db: DatabaseSync,
+  workspace: string,
+  platform: string,
+  handle: string,
+  erase = false,
+) {
+  return atomic(db, () => {
+    const removed = db
+      .prepare('DELETE FROM content_accounts WHERE workspace=? AND platform=? AND handle=?')
+      .run(workspace, platform, handle).changes;
+    if (erase) {
+      db.prepare(
+        'DELETE FROM content_readings WHERE workspace=? AND item IN (SELECT id FROM content_items WHERE workspace=? AND platform=? AND handle=?)',
+      ).run(workspace, workspace, platform, handle);
+      db.prepare('DELETE FROM content_items WHERE workspace=? AND platform=? AND handle=?').run(
+        workspace,
+        platform,
+        handle,
+      );
+    }
+    return removed > 0;
+  });
+}
+
+interface Entry {
+  id: string;
+  platform: string;
+  handle: string;
+  url: string;
+  title: string;
+  format: string;
+  topic: string;
+  published: string;
+  counts: Counts;
+}
+/** Caller owns the transaction. */
+function record(db: DatabaseSync, workspace: string, entries: Entry[], observed: string) {
+  const known = db.prepare('SELECT topic FROM content_items WHERE workspace=? AND id=?');
+  const total = db.prepare('SELECT count(*) n FROM content_items WHERE workspace=?');
+  const save = db.prepare(
+    // An empty topic may be filled by the platform. A chosen topic is never replaced.
+    `INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace,id) DO UPDATE SET
+     title=excluded.title,url=excluded.url,format=excluded.format,seen=MAX(seen,excluded.seen),
+     topic=CASE WHEN content_items.topic='' THEN excluded.topic ELSE content_items.topic END`,
+  );
+  const latest = db.prepare(
+    'SELECT value FROM content_readings WHERE workspace=? AND item=? AND metric=? AND day<=? ORDER BY day DESC LIMIT 1',
+  );
+  const reading = db.prepare('INSERT OR REPLACE INTO content_readings VALUES(?,?,?,?,?)');
+  let stored = Number(total.get(workspace)?.n),
+    added = 0;
+  for (const entry of entries) {
+    if (!known.get(workspace, entry.id)) {
+      if (stored >= contentLimits.items)
+        throw new RiscontroError(
+          'ROW_LIMIT',
+          'This workspace holds ' + contentLimits.items + ' posts. Remove an account first.',
+        );
+      stored++;
+      added++;
+    }
+    save.run(
+      workspace,
+      entry.id,
+      entry.platform,
+      entry.handle,
+      entry.url,
+      entry.title,
+      entry.format,
+      entry.topic,
+      entry.published,
+      observed,
+    );
+    for (const metric of contentMetrics) {
+      const value = entry.counts[metric];
+      if (value === undefined) continue;
+      // Store changes only. `seen` proves that an unchanged count was checked.
+      if (latest.get(workspace, entry.id, metric, observed)?.value !== value)
+        reading.run(workspace, entry.id, metric, observed, value);
+    }
+  }
+  return added;
+}
+
+export interface CheckResult {
+  platform: string;
+  handle: string;
+  status: 'success' | 'failed';
+  posts: number;
+  added: number;
+  message?: string;
+}
+export async function checkAccount(
+  db: DatabaseSync,
+  workspace: string,
+  account: { platform: string; handle: string },
+  now: Date,
+  fetcher?: Fetcher,
+): Promise<CheckResult> {
+  const { platform, handle } = account;
+  const key = [workspace, platform, handle] as const;
+  // Reserve before the request, so a crash cannot repeat it every minute.
+  db.prepare(
+    "UPDATE content_accounts SET due=?,issue='retry' WHERE workspace=? AND platform=? AND handle=?",
+  ).run(+now + oneDay, ...key);
+  try {
+    invariant(isPlatform(platform), 'Unsupported platform.');
+    const today = dateInZone(now);
+    const posts = (await readPlatform(platform, handle, fetcher)).filter(
+      (post) => post.published <= today,
+    );
+    const added = atomic(db, () => {
+      // The owner may have removed the account while the request was in flight.
+      if (
+        !db
+          .prepare('SELECT 1 FROM content_accounts WHERE workspace=? AND platform=? AND handle=?')
+          .get(...key)
+      )
+        return 0;
+      const count = record(
+        db,
+        workspace,
+        posts.map(({ key: id, ...post }) => ({
+          ...post,
+          id: identify(platform, handle, id),
+          platform,
+          handle,
+        })),
+        today,
+      );
+      db.prepare(
+        'UPDATE content_accounts SET checked=?,issue=NULL WHERE workspace=? AND platform=? AND handle=?',
+      ).run(+now, ...key);
+      return count;
+    });
+    return { platform, handle, status: 'success', posts: posts.length, added };
+  } catch (error) {
+    const known = error instanceof RiscontroError;
+    const message = known ? error.message : 'Could not read this account.';
+    const wait = known ? error.retryAfterSeconds : undefined;
+    db.prepare(
+      'UPDATE content_accounts SET issue=?,due=MAX(due,?) WHERE workspace=? AND platform=? AND handle=?',
+    ).run(message, +now + Math.min(wait ?? 0, 30 * 86400) * 1000, ...key);
+    return { platform, handle, status: 'failed', posts: 0, added: 0, message };
+  }
+}
+
+const amount = z.optional(z.nullable(z.int().check(z.gte(0), z.lte(1e12))));
+const row = z.strictObject({
+  date: z.string(),
+  platform: z.string(),
+  title: z.string().check(z.minLength(1), z.maxLength(400)),
+  url: z.optional(z.string().check(z.maxLength(1000))),
+  format: z.optional(z.string().check(z.maxLength(40))),
+  topic: z.optional(z.string().check(z.maxLength(60))),
+  views: amount,
+  likes: amount,
+  comments: amount,
+  shares: amount,
+  clicks: amount,
+});
+const rows = z.array(row).check(z.minLength(1), z.maxLength(contentLimits.rows));
+const label = (value: string | undefined) =>
+  plainTitle(value ?? '', '')
+    .toLowerCase()
+    .slice(0, 40);
+
+/** Posts from platforms without a public read. Reimporting a row updates its counts. */
+export function importPosts(db: DatabaseSync, workspace: string, input: unknown, now: Date) {
+  const parsed = rows.safeParse(input);
+  if (!parsed.success)
+    throw new RiscontroError(
+      'SCHEMA',
+      'Check the file. Each row needs a date, a platform, a title and whole counts.',
+    );
+  const today = dateInZone(now);
+  const entries = new Map<string, Entry>();
+  parsed.data.forEach((item, index) => {
+    const where = 'Row ' + (index + 1) + ': ';
+    const platform = item.platform.trim().toLowerCase();
+    if (!Object.hasOwn(manualPlatforms, platform) && !isPlatform(platform))
+      throw new RiscontroError(
+        'SCHEMA',
+        where + 'use one of ' + Object.keys(manualPlatforms).join(', ') + '.',
+      );
+    let published;
+    try {
+      published = day(item.date);
+    } catch {
+      throw new RiscontroError('SCHEMA', where + 'write the date as YYYY-MM-DD.');
+    }
+    if (published > today || published < addDays(today, -3650))
+      throw new RiscontroError('SCHEMA', where + 'use a past publication date.');
+    const url = item.url?.trim() ? publicLink(item.url.trim()) : '';
+    if (url === undefined)
+      throw new RiscontroError('SCHEMA', where + 'use a public https link or leave it blank.');
+    const title = plainTitle(item.title);
+    const counts: Counts = {};
+    for (const metric of contentMetrics) if (item[metric] != null) counts[metric] = item[metric];
+    const id = url
+      ? identify(platform, 'link', url)
+      : identify(platform, 'title', published, title.toLowerCase());
+    if (entries.has(id)) throw new RiscontroError('SCHEMA', where + 'this post appears twice.');
+    entries.set(id, {
+      id,
+      platform,
+      handle: '',
+      url,
+      title,
+      format: label(item.format) || (platform === 'newsletter' ? 'issue' : 'post'),
+      topic: label(item.topic),
+      published,
+      counts,
+    });
+  });
+  return atomic(db, () => {
+    const added = record(db, workspace, [...entries.values()], today);
+    return { added, updated: entries.size - added };
+  });
+}
+export function setTopic(db: DatabaseSync, workspace: string, item: string, topic: string) {
+  invariant(topic.length <= 60, 'Use a shorter topic.');
+  if (
+    !db
+      .prepare('UPDATE content_items SET topic=? WHERE workspace=? AND id=?')
+      .run(label(topic), workspace, item).changes
+  )
+    throw new RiscontroError('NOT_FOUND', 'This post is no longer in your library.');
+}
+export function removePost(db: DatabaseSync, workspace: string, item: string) {
+  atomic(db, () => {
+    db.prepare('DELETE FROM content_readings WHERE workspace=? AND item=?').run(workspace, item);
+    db.prepare('DELETE FROM content_items WHERE workspace=? AND id=?').run(workspace, item);
+  });
+}
+
+export interface LibraryItem extends Omit<Entry, 'counts'> {
+  seen: string;
+  counts: Counts;
+}
+export function libraryItems(db: DatabaseSync, workspace: string, from: string): LibraryItem[] {
+  const items = db
+    .prepare(
+      'SELECT id,platform,handle,url,title,format,topic,published,seen FROM content_items WHERE workspace=? AND published>=? ORDER BY published DESC,id',
+    )
+    .all(workspace, from) as unknown as Omit<LibraryItem, 'counts'>[];
+  const counts = new Map<string, Counts>();
+  const readings = db
+    .prepare(
+      `SELECT r.item,r.metric,r.value,MAX(r.day) FROM content_readings r
+       JOIN content_items i ON i.workspace=r.workspace AND i.id=r.item
+       WHERE r.workspace=? AND i.published>=? GROUP BY r.item,r.metric`,
+    )
+    .all(workspace, from);
+  for (const r of readings) {
+    const item = counts.get(String(r.item)) ?? {};
+    item[r.metric as ContentMetric] = Number(r.value);
+    counts.set(String(r.item), item);
+  }
+  return items.map((item) => ({ ...item, counts: counts.get(item.id) ?? {} }));
+}
+export function exportContent(db: DatabaseSync, workspace: string) {
+  return {
+    accounts: contentAccounts(db, workspace).map(({ platform, handle }) => ({ platform, handle })),
+    items: db
+      .prepare(
+        'SELECT id,platform,url,title,format,topic,published,seen FROM content_items WHERE workspace=? ORDER BY published,id',
+      )
+      .all(workspace),
+    readings: db
+      .prepare(
+        'SELECT item,metric,day,value FROM content_readings WHERE workspace=? ORDER BY item,metric,day',
+      )
+      .all(workspace),
+  };
+}

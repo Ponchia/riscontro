@@ -8,6 +8,7 @@ const origins = new Set([
   'oauth2.googleapis.com',
   'www.googleapis.com',
   'analyticsdata.googleapis.com',
+  'analyticsadmin.googleapis.com',
   'api.github.com',
   'api.deps.dev',
   'api.linkedin.com',

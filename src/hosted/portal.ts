@@ -49,6 +49,9 @@ import { parseConfig } from '../config.js';
 import { setDiscovery } from './discovery.js';
 import { paymentLink } from './hooks.js';
 import { gaReport } from './providers.js';
+import { contentAction, contentCommand } from './content.js';
+import { canStore, ownKeys, removeKey, savedKeys, saveKey, toolsFor } from './vault.js';
+import { beginAnalytics, chooseProperty, finishAnalytics, pendingProperties } from './ga-oauth.js';
 import { dailyStart, firstReviewDay, importWeeks } from './history.js';
 
 export async function portal(root: string, users: Accounts, owner: Owner, now: Date) {
@@ -71,9 +74,19 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
     max: limit(users, owner),
     paid: users.paid(id),
     billing: !!users.services.billing,
-    google: !!users.services.google && !!owner.host,
+    google: !!users.services.google && owner.kind === 'website',
     personalGoogle: !!db.prepare('SELECT 1 FROM authorizations WHERE workspace=?').get(id),
-    slack: !!users.invites.get(owner.email)?.tools?.slack,
+    keys: canStore(users)
+      ? {
+          available: ownKeys.filter((k) => owner.host || !['plausible', 'umami'].includes(k)),
+          saved: savedKeys(users, id),
+        }
+      : undefined,
+    googleAnalytics:
+      users.services.google && owner.kind === 'website'
+        ? { pending: pendingProperties(users, owner) }
+        : undefined,
+    slack: !!toolsFor(users, owner).slack,
     reports: availableSources(users, owner, now).filter((r) => r.source !== 'digest'),
     campaigns: campaigns(users, owner),
     signals: signals(users, owner, now),
@@ -103,6 +116,7 @@ export async function command(
   if (action === 'shared') return { reports: await sharedReports(root, users, owner, now) };
   if (action === 'identity') return identity(users, owner, value, now);
   invariant(owner.kind, 'Set up a workspace.');
+  if (contentAction(action)) return contentCommand(users, owner, action, value, now, fetcher);
   switch (action) {
     case 'portfolio':
       return portfolio(root, users, owner, now);
@@ -169,7 +183,7 @@ export async function command(
       break;
     }
     case 'create':
-      await createSpace(root, users, owner, value);
+      await createSpace(root, users, owner, value, now);
       break;
     case 'switch':
       selectSpace(users, owner, text(value));
@@ -224,6 +238,23 @@ export async function command(
             previous: review.changes.map((c) => c.previous),
           };
     }
+    case 'key': {
+      invariant(!prefs(users, id).stop, 'Resume connections first.');
+      const { source, ...fields } = object(value);
+      await saveKey(users, owner, text(source), fields, now, fetcher);
+      if (source !== 'slack') chooseSource(users, owner, { source, enabled: true }, now);
+      break;
+    }
+    case 'forget-key':
+      removeKey(users, owner, text(value));
+      break;
+    case 'ga-connect':
+      invariant(!prefs(users, id).stop, 'Resume connections first.');
+      return { url: beginAnalytics(users, owner, origin, session, now) };
+    case 'ga-property':
+      chooseProperty(users, owner, text(value));
+      chooseSource(users, owner, { source: 'ga4', enabled: true }, now);
+      break;
     case 'google':
       invariant(!prefs(users, id).stop, 'Resume connections first.');
       return { url: beginGoogle(users, owner, origin, session, now) };
@@ -241,9 +272,9 @@ export async function command(
         to = day(text(request.to)),
         today = dateInZone(now);
       const source = text(request.source);
-      const grant = users.invites
-        .get(owner.email)
-        ?.tools?.analytics?.find((g) => parseConfig(g.config).resources[0]?.provider === source);
+      const grant = toolsFor(users, owner).analytics?.find(
+        (g) => parseConfig(g.config).resources[0]?.provider === source,
+      );
       invariant(
         grant &&
           owner.host &&
@@ -261,6 +292,19 @@ export async function command(
     }
     case 'consent': {
       const v = object(value);
+      if (text(v.state).startsWith('ga4.')) {
+        await finishAnalytics(
+          users,
+          owner,
+          origin,
+          session,
+          now,
+          text(v.code),
+          text(v.state),
+          fetcher,
+        );
+        return { analytics: true };
+      }
       await finishGoogle(users, owner, origin, session, now, text(v.code), text(v.state), fetcher);
       setDiscovery(users, owner, { source: 'search', enabled: false });
       break;
@@ -275,7 +319,7 @@ export async function command(
         from = day(text(request.from)),
         to = day(text(request.to)),
         today = dateInZone(now);
-      const ga = users.invites.get(owner.email)?.tools?.ga4;
+      const ga = toolsFor(users, owner).ga4;
       invariant(
         ga &&
           owner.host &&

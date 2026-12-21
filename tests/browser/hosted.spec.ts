@@ -57,6 +57,23 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.setViewportSize({ width: 320, height: 820 });
     await page.goto(origin + '/login');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    // Page names are unique. Each one opens from its section.
+    const sections: Record<string, string> = {
+      Overview: 'Home',
+      'Weekly review': 'Home',
+      Trends: 'Home',
+      Acquisition: 'Home',
+      Portfolio: 'Home',
+      Connections: 'Sources',
+      'Import data': 'Sources',
+      Campaigns: 'Sources',
+      Preferences: 'Settings',
+      Workspaces: 'Settings',
+    };
+    async function go(name: string) {
+      await button(sections[name]!).click();
+      await button(name).click();
+    }
     async function login(email: string) {
       await page.getByLabel('Email address').fill(email);
       await button('Email me a code').click();
@@ -66,6 +83,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
       await expect(button('Business website')).toBeVisible();
     }
     await login(site);
+    await button('Business website').click();
     await page.getByLabel('Website address').fill('https://practice.example/');
     await button('Create website workspace').click();
     await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
@@ -83,6 +101,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Disconnect search').click();
     await expect(button('Connect search')).toBeFocused();
     await expect(page.locator('#sourceRows')).toContainText('Off.');
+    await go('Overview');
     await page.getByLabel('Website visits').fill('67');
     await page.getByLabel('Bookings', { exact: true }).fill('0');
     await button('Save week').click();
@@ -99,6 +118,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
       'week_start,visits,bookings,change',
       ...dates.slice(0, 8).map((d) => d + ',80,5,'),
     ].join('\n');
+    await go('Import data');
     await page.getByText('Import past weeks', { exact: true }).click();
     await page
       .getByLabel('Choose a CSV')
@@ -106,10 +126,10 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Preview import').click();
     await expect(page.getByText('7 weeks ready')).toBeVisible();
     await expect(page.getByText(/Conflict · skipped/)).toBeVisible();
-    await expect(page.locator('#outcomes')).toHaveText('0');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Import ready weeks').click();
     await expect(page.getByText('7 weeks imported.')).toBeVisible();
+    await go('Overview');
     await expect(page.locator('#targetSummary')).toContainText('3 of the last 4');
     await expect(page.locator('#outcomes')).toHaveText('0');
     await page.getByLabel('History shown').selectOption('52');
@@ -134,12 +154,13 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Stop tracking').click();
     await expect(page.locator('#steps summary').first()).toBeVisible();
     await expect(page.locator('#discoveryStats')).toContainText('Listing clicks');
+    await go('Preferences');
     await page.getByLabel('Email my weekly review').check();
     await button('Save preferences').click();
     await expect(page.getByText('Preferences saved.')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
-    await button('Import data').click();
+    await go('Import data');
     await page.getByLabel('Daily or GA4 CSV').setInputFiles({
       name: 'ga.csv',
       mimeType: 'text/csv',
@@ -184,11 +205,11 @@ test('invited business and project owners onboard from a phone without a CLI or 
         { day: dates[0], source: 'netlify', metric: 'enquiries', tag: 'Europe-Zurich', count: 1 },
       ]);
     expect(bodies.join('')).not.toMatch(/hidden-id|private|first,|second|12:00/);
-    await button('Weekly review').click();
+    await go('Weekly review');
     await expect(page.locator('#activePanel')).toContainText('Netlify Forms');
     await expect(page.locator('#activePanel')).toContainText('Google Analytics 4');
     await expect(page.locator('#activePanel')).toContainText('1/7');
-    await button('Trends').click();
+    await go('Trends');
     const tools = page.locator('#activePanel');
     await tools
       .getByRole('combobox', { name: 'Measure', exact: true })
@@ -219,7 +240,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     for await (const part of weeklyStream) weeklyChunks.push(part);
     expect(Buffer.concat(weeklyChunks).toString().trim().split('\n')).toHaveLength(53);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await button('Campaigns').click();
+    await go('Campaigns');
     await page.getByLabel('Campaign ID', { exact: true }).fill('workshop');
     await page.getByLabel('Source', { exact: true }).fill('linkedin');
     await page.getByLabel('Medium', { exact: true }).fill('social');
@@ -231,7 +252,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
       { length: 14 },
       (_, i) => new Date(Date.parse(dates[1]!) + 86400000 * i),
     );
-    await button('Import data').click();
+    await go('Import data');
     await page.getByLabel('Daily or GA4 CSV').setInputFiles({
       name: 'placement.csv',
       mimeType: 'text/csv',
@@ -288,7 +309,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Save reviewed totals').click();
     await expect(page.getByText(/Totals saved/)).toBeVisible();
     expect(bodies.join('')).not.toMatch(/unused-private-field|datedValues|one\.json/);
-    await button('Acquisition').click();
+    await go('Acquisition');
     await expect(tools).toContainText('linkedin · social · /');
     const gapDay = dated[10]!.toISOString().slice(0, 10);
     await expect(tools).toContainText('Previous · 42');
@@ -321,11 +342,12 @@ test('invited business and project owners onboard from a phone without a CLI or 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Pin call button clicks · office').click();
     await expect(button('Unpin call button clicks · office')).toBeFocused();
-    await button('Portfolio').click();
+    await go('Portfolio');
     await expect(tools).toContainText('Google Business Profile · call clicks · office');
-    await button('Preferences').click();
+    await go('Preferences');
     await page.getByLabel('Weekly website summary language').selectOption('it');
     await button('Save report options').click();
+    await button('Home').click();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
     await expect(page.locator('.acquisition-notice')).toContainText(
       'Campagna · workshop · Sessioni',
@@ -333,17 +355,19 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Confronta i risultati').click();
     await expect(tools.locator('.highlight-placement')).toBeFocused();
     await expect(tools.locator('.highlight-placement')).toContainText('42 → 56');
+    await button('Impostazioni').click();
     await button('Spazi di lavoro').click();
-    await page.getByText('Add a website or project', { exact: true }).click();
+    await page.getByText('Add a workspace', { exact: true }).click();
     await page.getByLabel('New hostname').fill('second.example');
     await button('Add workspace').click();
     await expect(page.getByRole('heading', { name: 'second.example' })).toBeVisible();
-    await button('Portfolio').click();
+    await go('Portfolio');
     await expect(tools.locator('.portfolio-card')).toHaveCount(2);
     await expect(tools).toContainText('Weekly check-in · bookings');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Open practice.example').click();
     await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
+    await button('Home').click();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Sign out').click();
@@ -365,7 +389,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('Project name').fill('Sample library');
     await page.getByLabel('npm package').fill('sample-library');
     await button('Create project workspace').click();
-    await button('Import data').click();
+    await go('Import data');
     await tools.getByText('Recover package downloads', { exact: true }).click();
     await tools.getByRole('combobox', { name: 'Archive format' }).selectOption('json');
     const day = dates[1]!;
@@ -385,24 +409,102 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(tools).toContainText('1 new day');
     await button('Save package history').click();
     await expect(page.getByText(/History saved/)).toBeVisible();
-    await button('Trends').click();
+    await go('Trends');
     await tools
       .getByRole('combobox', { name: 'Measure', exact: true })
       .selectOption('npm/downloads/archive');
     await expect(tools.locator('.week-plot')).toContainText('1/7 days · Partial');
     await expect(tools).toContainText('Incomplete comparison');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await button('Connections').click();
+    await go('Connections');
     await page.getByLabel('Exact package version').fill('1.2.3');
     await button('Track package version').click();
     await expect(page.locator('#activePanel')).toContainText('Due now.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await expect(page.locator('#connections')).toBeHidden();
+    await go('Overview');
     await page.getByRole('link', { name: /Open dashboard/ }).click();
     await expect(page.getByRole('button', { name: 'Sample library', exact: true })).toBeVisible();
     await expect(page.getByText('practice.example')).toHaveCount(0);
     await page.getByRole('link', { name: 'My workspace' }).click();
-    await expect(page.getByRole('heading', { name: 'Your project workspace' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sample library' })).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a creator sees what worked, adds a post by hand and keeps Home up to date on a phone', async ({
+  page,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'hosted-creator-'));
+  const db = await accounts(root);
+  let code = '';
+  const users = new Accounts(
+    db,
+    new Map([['creator@example.org', undefined]]),
+    async (_to, _s, body) => {
+      code = body.split('\n')[2]!;
+    },
+  );
+  const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
+  const feed =
+    '<feed>' +
+    Array.from(
+      { length: 6 },
+      (_, i) =>
+        `<entry><yt:videoId>abcdefghij${i}</yt:videoId><title>Lesson ${i}</title><link rel="alternate" href="https://www.youtube.com/watch?v=x"/><published>${ago(8 + i * 5)}</published><media:statistics views="${i === 2 ? 900 : 300}"/></entry>`,
+    ).join('') +
+    '</feed>';
+  const server = await listenForReports('127.0.0.1', 0, (host) => {
+    if (host !== new URL(origin).host) return;
+    return {
+      base: origin,
+      respond: (req) =>
+        new HostedService(root, users, origin, async () => new Response(feed)).respond(req),
+    };
+  });
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  try {
+    await page.setViewportSize({ width: 320, height: 820 });
+    await page.goto(origin + '/login');
+    await page.getByLabel('Email address').fill('creator@example.org');
+    await button('Email me a code').click();
+    await page.getByLabel('Sign-in code').fill(code);
+    await button('Open workspace').click();
+    await page.getByLabel('Your name or brand').fill('Ada Studio');
+    await page.getByLabel('Your account').fill('not a channel');
+    await button('Create my workspace').click();
+    await expect(page.locator('#problem')).toContainText('Copy channel ID');
+    await page.getByLabel('Your account').fill('UC' + 'a'.repeat(22));
+    await button('Create my workspace').click();
+    const panel = page.locator('#activePanel');
+    await expect(panel).toContainText('Follow up on “Lesson 2”');
+    await expect(panel.locator('.post').first()).toContainText('3×');
+    expect(await width()).toBe(320);
+    await panel.getByText('LinkedIn, Instagram, newsletters and other places').click();
+    await panel.getByLabel('Title or first line').fill('A post I typed in');
+    await panel.getByLabel('Views or opens').fill('55');
+    await button('Save post').click();
+    await expect(panel).toContainText('Post saved.');
+    await expect(panel).toContainText('A post I typed in');
+    expect(await width()).toBe(320);
+    await button('Home').click();
+    await expect(page.locator('#sharedRows')).toContainText('Lesson 2');
+    await expect(page.locator('#visitLabel')).toBeHidden();
+    await expect(page.locator('#growth')).toBeHidden();
+    await page.getByLabel('Enquiries', { exact: true }).fill('2');
+    await button('Save week').click();
+    await expect(page.locator('#outcomes')).toHaveText('2');
+    await page.goBack();
+    await expect(panel).toContainText('Your posts');
+    await page.reload();
+    await expect(panel).toContainText('Your posts');
+    expect(await width()).toBe(320);
   } finally {
     server.closeAllConnections();
     server.close();

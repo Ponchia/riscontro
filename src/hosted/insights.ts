@@ -3,7 +3,7 @@ import * as z from 'zod/mini';
 import { addDays, day, daysBetween } from '../time.js';
 import { invariant } from '../errors.js';
 import { openInstallation } from '../installation.js';
-import type { Accounts, Owner } from './accounts.js';
+import { hasWeeks, type Accounts, type Owner } from './accounts.js';
 import { checkGrant } from './setup.js';
 import { history, lastWeek } from './history.js';
 import { spaces } from './membership.js';
@@ -170,7 +170,7 @@ export async function insights(
       ...(provisional || prior?.provisional ? { provisional: true } : {}),
     };
   }
-  if (owner.kind === 'website') {
+  if (hasWeeks(owner)) {
     const saved = await history(dir, from);
     target = saved.target;
     series('weekly', owner.goal!, '', 'checkin');
@@ -179,7 +179,7 @@ export async function insights(
         if (value != null) point(series('weekly', name, '', 'checkin'), w.from, value);
       };
       record(owner.goal!, w.outcomes);
-      if (owner.source === 'manual') record('visits', w.visits);
+      if (owner.kind === 'website' && owner.source === 'manual') record('visits', w.visits);
       record('search_impressions', w.discovery?.[0]);
       record('search_clicks', w.discovery?.[1]);
       record('listing_clicks', w.discovery?.[2]);

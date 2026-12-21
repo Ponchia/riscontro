@@ -5,6 +5,9 @@ import { parseConfig, type Config } from '../config.js';
 import { prepareInstallation } from '../installation.js';
 import { invariant } from '../errors.js';
 import { toolsSchema } from './settings.js';
+import { snapshot } from './signals.js';
+import { followAccount } from '../content/library.js';
+import { parseHandle } from '../content/platforms.js';
 import {
   type Grant,
   type Owner,
@@ -83,25 +86,65 @@ export function websiteConfig(grant: Grant) {
     settings: { lookbackDays: 21, requestTimeoutMs: 10000 },
   });
 }
+const goals = z.enum(['bookings', 'enquiries', 'calls', 'orders', 'signups']);
+const displayName = z
+  .string()
+  .check(z.minLength(1), z.maxLength(80), z.regex(/^[^\x00-\x1f\x7f<>]+$/));
 const setup = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('creator'),
+    name: displayName,
+    goal: goals,
+    accounts: z
+      .array(
+        z.strictObject({
+          platform: z.string().check(z.maxLength(20)),
+          handle: z.string().check(z.maxLength(300)),
+        }),
+      )
+      .check(z.maxLength(10)),
+  }),
   z.strictObject({
     kind: z.literal('website'),
     host: domain,
-    goal: z.enum(['bookings', 'enquiries', 'calls', 'orders', 'signups']),
+    goal: goals,
     automatic: z.boolean(),
   }),
   z.strictObject({
     kind: z.literal('project'),
-    name: z.string().check(z.minLength(1), z.maxLength(80), z.regex(/^[^\x00-\x1f\x7f<>]+$/)),
+    name: displayName,
     github: z.string(),
     npm: z.string(),
     pypi: z.string(),
   }),
 ]);
-export function plan(input: unknown, grant?: Grant) {
+interface Plan {
+  kind: 'website' | 'project' | 'creator';
+  host: string | null;
+  goal: string | null;
+  source: 'manual' | 'cloudflare' | 'public';
+  config?: Config;
+  name?: string;
+  accounts?: { platform: string; handle: string }[];
+}
+export function plan(input: unknown, grant?: Grant): Plan {
   const result = setup.safeParse(input);
   invariant(result.success, 'Check the website address or project details.');
   const s = result.data;
+  if (s.kind === 'creator') {
+    invariant(s.name.trim(), 'Add a name.');
+    // Refuse a mistyped address before the workspace exists.
+    for (const account of s.accounts) parseHandle(account.platform, account.handle);
+    return {
+      kind: s.kind,
+      host: null,
+      goal: s.goal,
+      source: 'manual',
+      config: undefined,
+      name: s.name.trim(),
+      accounts: s.accounts,
+    };
+  }
   if (s.kind === 'website') {
     invariant(
       !s.automatic || grant?.host === s.host,
@@ -163,7 +206,13 @@ export function checkGrant(config: Config, owner: Owner, grant?: Grant) {
       'Unexpected installation.',
     );
 }
-export async function provision(root: string, users: Accounts, owner: Owner, input: unknown) {
+export async function provision(
+  root: string,
+  users: Accounts,
+  owner: Owner,
+  input: unknown,
+  now = new Date(),
+) {
   invariant(!owner.kind, 'This account already has a workspace.');
   const p = plan(input, users.invites.get(owner.email)?.cloudflare);
   // The exclusive directory also guards simultaneous first-use requests. Never adopt a leftover directory.
@@ -183,4 +232,9 @@ export async function provision(root: string, users: Accounts, owner: Owner, inp
       owner.id,
     );
   invariant(result.changes, 'Workspace already exists.');
+  if (p.kind === 'creator') {
+    snapshot(users, owner.id, 'project', { name: p.name });
+    for (const { platform, handle } of p.accounts!)
+      followAccount(users.db, owner.id, platform, handle, now);
+  }
 }

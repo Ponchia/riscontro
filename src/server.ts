@@ -89,6 +89,8 @@ const hostedFiles = new Set([
   '/insights.js',
   '/acquisition.js',
   '/repair.js',
+  '/content.js',
+  '/content-csv.js',
   '/favicon.svg',
 ]);
 export function isHostedAsset(path: string) {

@@ -13,6 +13,7 @@ import { budgetDatabase } from '../collection-budget.js';
 import { collectDiscovery } from './discovery.js';
 import { searchGrant } from './oauth.js';
 import { supplement } from './sources.js';
+import { contentRound } from './content.js';
 
 const minute = 60000;
 type State = 'current' | 'collecting' | 'waiting' | 'retry' | 'manual' | 'mail';
@@ -37,6 +38,7 @@ export class HostedJobs {
         this.root,
         now ? () => +now : Date.now,
       );
+      await contentRound(this.users, now ?? new Date(), this.fetcher);
       return count;
     } finally {
       lock.close();

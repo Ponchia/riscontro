@@ -1560,6 +1560,26 @@ function renderProject(report, { saved = false, focusPost } = {}) {
       href: '/api/v1' + briefingPath(report.project.id) + '&format=markdown',
     });
     content.append(el('div', { class: 'report-actions' }, [back, readBriefing, csv, briefing]));
+  }
+  // The numbers come first. Context and limits follow them.
+  focusedNotice();
+  const grid = el('section', { class: 'metric-grid', 'aria-label': 'Project metrics' });
+  const selected = sortedCards(report.cards).filter(
+    (card) => !state.focusResource || card.resourceId === state.focusResource,
+  );
+  for (const c of selected.slice(0, 12)) grid.append(metric(c, report.window));
+  if (state.focusResource && !selected.length)
+    content.append(
+      empty(
+        'This source has no metric cards in the selected project and period. Check the source map and collection health.',
+      ),
+    );
+  content.append(
+    report.cards.length
+      ? grid
+      : empty('No metrics are available for this project. Check collection health.'),
+  );
+  if (!saved) {
     content.append(growthSection('Impact timeline', report));
     content.append(releasePanel(report, { el, api, download }));
   }
@@ -1588,23 +1608,6 @@ function renderProject(report, { saved = false, focusPost } = {}) {
   if (resourceMap) content.append(resourceMap);
   const websitePanel = websitePolicyPanel(report);
   if (websitePanel) content.append(websitePanel);
-  focusedNotice();
-  const grid = el('section', { class: 'metric-grid', 'aria-label': 'Project metrics' });
-  const selected = sortedCards(report.cards).filter(
-    (card) => !state.focusResource || card.resourceId === state.focusResource,
-  );
-  for (const c of selected.slice(0, 12)) grid.append(metric(c, report.window));
-  if (state.focusResource && !selected.length)
-    content.append(
-      empty(
-        'This source has no metric cards in the selected project and period. Check the source map and collection health.',
-      ),
-    );
-  content.append(
-    report.cards.length
-      ? grid
-      : empty('No metrics are available for this project. Check collection health.'),
-  );
   const comparisonPanel = saved ? null : sourceComparisonPanel(report);
   if (comparisonPanel) content.append(comparisonPanel);
   if (report.warnings.length) {

@@ -1,5 +1,6 @@
 import { readWeeks } from './weekly-csv.js';
-import { workspace } from './workspace.js';
+import { workspace, openPage } from './workspace.js';
+import { accountFields, standouts } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => {
@@ -79,14 +80,29 @@ listen('verify', async (data) => {
   await request('verify', { email, code: data.code.trim() });
   location.replace('/account');
 });
-function choose(site) {
-  show('website', site);
-  show('project', !site);
-  $('siteChoice').setAttribute('aria-pressed', String(site));
-  $('codeChoice').setAttribute('aria-pressed', String(!site));
+const setupChoices = { creator: 'creatorChoice', website: 'siteChoice', project: 'codeChoice' };
+function choose(kind) {
+  for (const [key, id] of Object.entries(setupChoices)) {
+    show(key, key === kind);
+    $(id).setAttribute('aria-pressed', String(key === kind));
+  }
 }
-$('siteChoice').onclick = () => choose(true);
-$('codeChoice').onclick = () => choose(false);
+for (const [key, id] of Object.entries(setupChoices)) $(id).onclick = () => choose(key);
+function setupField(target, label, name, type, value, optional) {
+  const wrap = item('label', label);
+  const input = item(Array.isArray(type) ? 'select' : 'input', '');
+  input.name = name;
+  if (Array.isArray(type)) for (const [v, t] of type) input.append(new Option(t, v));
+  input.required = !optional;
+  wrap.append(input);
+  target.append(wrap);
+  return input;
+}
+const styled = (tag, value = '', style = '') => {
+  const node = item(tag, value);
+  node.className = style;
+  return node;
+};
 function source() {
   const auto = field('website', 'automatic').checked;
   const site = field('website', 'host');
@@ -100,8 +116,26 @@ function source() {
   );
 }
 field('website', 'automatic').onchange = source;
-for (const kind of ['website', 'project'])
+for (const kind of ['creator', 'website', 'project'])
   listen(kind, async (data) => {
+    if (kind === 'creator') {
+      const { name, goal, platform, handle } = data;
+      const account = handle.trim() ? { platform, handle: handle.trim() } : undefined;
+      await request('setup', { kind, name: name.trim(), goal, accounts: account ? [account] : [] });
+      await load();
+      const [saved] = account
+        ? (await request('tools', { action: 'content', value: { days: 90 } })).accounts
+        : [];
+      // A failed first read is shown beside the account. The workspace already exists.
+      if (saved)
+        await request('tools', {
+          action: 'content-check',
+          value: { platform: saved.platform, handle: saved.handle },
+        });
+      await load();
+      openPage('content');
+      return;
+    }
     if (kind === 'website') {
       data.automatic = !!data.automatic;
       data.host = data.host
@@ -222,6 +256,12 @@ function landingPages(pages) {
     rows.append(row);
   }
 }
+$('openContent').onclick = () => openPage('content');
+$('manageDiscovery').onclick = (event) => {
+  event.preventDefault();
+  openPage('connections');
+  $('connectionsTitle').focus();
+};
 $('checkDiscovery').onclick = () => run(() => load('Connection status updated.'));
 function connections() {
   const rows = $('sourceRows');
@@ -470,16 +510,44 @@ function business(r, manual) {
     new Option('No change recorded', ''),
     ...r.actions.map((a) => new Option(a, a)),
   );
+  const creator = model.kind === 'creator';
+  text('visitsTag', creator ? 'Published' : 'Visits');
+  if (creator) {
+    const { published, before } = r.content;
+    text('visits', fmt(published));
+    text(
+      'visitsChange',
+      published === before
+        ? 'Same as the previous week'
+        : fmt(Math.abs(published - before)) +
+            (published > before ? ' more' : ' fewer') +
+            ' than the previous week',
+    );
+  }
+  show('growth', !creator);
+  show('discoveryFields', !creator);
+  show('visitsColumn', !creator);
+  show('shared', !!r.content);
+  $('sharedRows').replaceChildren();
+  if (r.content) standouts(styled, $('sharedRows'), r.content);
   text(
     'basis',
-    (manual
-      ? 'Your weekly totals.'
-      : 'Visits from complete, unsampled Cloudflare weeks. You supply the ' + model.goal + '.') +
-      ' Visits can repeat. The two counts do not show which visits led to ' +
-      model.goal +
-      '.',
+    creator
+      ? 'You supply the ' +
+          model.goal +
+          '. More posts and more ' +
+          model.goal +
+          ' in the same week do not prove that one led to the other.'
+      : (manual
+          ? 'Your weekly totals.'
+          : 'Visits from complete, unsampled Cloudflare weeks. You supply the ' +
+            model.goal +
+            '.') +
+          ' Visits can repeat. The two counts do not show which visits led to ' +
+          model.goal +
+          '.',
   );
-  show('visitLabel', manual);
+  show('visitLabel', manual && !creator);
   $('weeks').replaceChildren();
   for (const w of r.weeks) $('weeks').add(new Option(date(w.from), w.from));
   renderHistory();
@@ -531,7 +599,11 @@ function renderHistory() {
     const row = document.createElement('tr');
     const label = item('td', date(w.from));
     if (w.action) label.append(item('small', w.action));
-    row.append(label, amount(w, 'visits'), amount(w, 'outcomes'));
+    row.append(
+      label,
+      ...(model.kind === 'creator' ? [] : [amount(w, 'visits')]),
+      amount(w, 'outcomes'),
+    );
     $('history').append(row);
   }
 }
@@ -588,7 +660,7 @@ function renderTrend(r, goal) {
   );
   $('trendRows').replaceChildren();
   for (const [name, key] of [
-    ['Visits', 'visits'],
+    ...(model.kind === 'creator' ? [] : [['Visits', 'visits']]),
     [goal, 'outcomes'],
   ]) {
     const metric = t[key];
@@ -767,10 +839,15 @@ async function load(message = '', resume) {
     history.replaceState(null, '', '/account');
     if (!data.has('code')) return load('Google connection cancelled.');
     try {
-      await request('tools', {
+      const result = await request('tools', {
         action: 'consent',
         value: { code: data.get('code'), state: data.get('state') },
       });
+      if (result.analytics) {
+        await load('Google Analytics connected. Choose the property for this website.');
+        openPage('connections');
+        return;
+      }
       return load(
         'Google access verified. Preview search totals under Connections and choose Connect search to start daily imports.',
       );
@@ -783,14 +860,22 @@ async function load(message = '', resume) {
   workspace(model, request, load, run, resume);
   if (!kind) {
     show('automaticLabel', !!availableSite);
+    if (!$('firstAccount').childElementCount)
+      accountFields(
+        $('firstAccount'),
+        model.platforms,
+        { el: styled, hint: (t) => styled('p', t, 'hint'), field: setupField },
+        true,
+      );
+    if (availableSite) choose('website');
     field('website', 'automatic').checked = !!availableSite;
     text('connectedSite', 'Connect Cloudflare for ' + availableSite);
     source();
     return;
   }
-  const site = kind === 'website',
+  const weekly = kind !== 'project',
     manual = provider === 'manual';
-  text('heading', site ? host : 'Your project workspace');
+  text('heading', host ?? model.portal.project?.name ?? 'Your project workspace');
   text(
     'period',
     r
@@ -800,10 +885,11 @@ async function load(message = '', resume) {
   connections();
   show('landingPanel', provider === 'cloudflare' && !!r);
   landingPages(r?.landings ?? []);
-  show('business', site && !!r);
+  show('business', weekly && !!r);
+  show('imports', weekly && !!r);
   show('collection', !manual && !!r);
   show('alertLabel', !manual);
-  if (site && r) business(r, manual);
+  if (weekly && r) business(r, manual);
   const status = {
     queued: 'Your first check is queued. It usually starts within a minute.',
     collecting: 'Collecting your sources one at a time.',
@@ -818,7 +904,7 @@ async function load(message = '', resume) {
       (checked ? ' Last checked ' + new Date(checked).toLocaleString() + '.' : ''),
   );
   $('signals').replaceChildren();
-  if (!site && r) for (const line of r.lines) $('signals').append(item('p', line));
+  if (!weekly && r) for (const line of r.lines) $('signals').append(item('p', line));
   for (const signal of r?.alerts.slice(0, 3) ?? [])
     $('signals').append(item('p', signal.summary + '. ' + signal.action));
   for (const key of ['weekly', 'alerts', 'paused']) field('preferences', key).checked = model[key];

@@ -31,6 +31,7 @@ const contracts: Readonly<Record<string, Contract>> = {
     maximum: 0,
     required: ['archive'],
   },
+  content: { options: ['db', 'demo', 'days', 'input', 'json'], minimum: 0, maximum: 3 },
   init: {
     options: [
       'config',
@@ -242,6 +243,35 @@ const contracts: Readonly<Record<string, Contract>> = {
   },
 };
 
+function distance(a: string, b: string) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++)
+      next[j] = Math.min(
+        row[j]! + 1,
+        next[j - 1]! + 1,
+        row[j - 1]! + Number(a[i - 1] !== b[j - 1]),
+      );
+    row = next;
+  }
+  return row[b.length]!;
+}
+/** Never repeats the input. It could be a pasted secret. */
+export function unknownCommand(command: string) {
+  const [best] = Object.keys(contracts)
+    .map((name) => ({ name, away: distance(command.slice(0, 40), name) }))
+    .sort((a, b) => a.away - b.away || a.name.localeCompare(b.name));
+  return new RiscontroError(
+    'CONFIG',
+    best && best.away <= 2
+      ? 'Unknown command. Did you mean riscontro ' + best.name + '?'
+      : 'Unknown command. Run riscontro --help.',
+  );
+}
+export const commandOptions = (command: string) =>
+  Object.hasOwn(contracts, command) ? contracts[command]!.options : undefined;
+
 /** Refuse inputs that would otherwise be silently ignored, before opening private state. */
 export function validateCliInput(
   command: string,
@@ -250,9 +280,12 @@ export function validateCliInput(
   optionNames: readonly string[],
 ): void {
   const contract = Object.hasOwn(contracts, command) ? contracts[command]! : undefined;
-  if (!contract) throw new RiscontroError('CONFIG', 'Unknown command. Run riscontro --help.');
+  if (!contract) throw unknownCommand(command);
   if (args.length < contract.minimum || args.length > contract.maximum)
-    throw new RiscontroError('CONFIG', 'Wrong number of command arguments. Run riscontro --help.');
+    throw new RiscontroError(
+      'CONFIG',
+      'Wrong number of command arguments. Run riscontro ' + command + ' --help.',
+    );
   if (new Set(optionNames).size !== optionNames.length)
     throw new RiscontroError('CONFIG', 'Each option may be supplied only once.');
   const unsupported = Object.keys(values).find((key) => !contract.options.includes(key));

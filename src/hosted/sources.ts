@@ -22,6 +22,7 @@ import {
   type PageHistory,
 } from './providers.js';
 import { checkGrant } from './setup.js';
+import { toolsFor } from './vault.js';
 import { post, remote } from './remote.js';
 
 import {
@@ -60,7 +61,7 @@ export async function registerProject(dir: string, users: Accounts, owner: Owner
   }
 }
 export function offerings(users: Accounts, owner: Owner) {
-  const tools = users.invites.get(owner.email)?.tools ?? {};
+  const tools = toolsFor(users, owner);
   const names: string[] = [];
   if (owner.kind === 'website') {
     if (
@@ -132,9 +133,7 @@ export function availableSources(users: Accounts, owner: Owner, now: Date) {
       nextCheck: row?.enabled && due < Number.MAX_SAFE_INTEGER ? Math.max(due, hold) : undefined,
       waiting: !!hold && hold > due,
       available: available.includes(source),
-      push:
-        source === 'linkedin' &&
-        'clientSecret' in (users.invites.get(owner.email)?.tools?.linkedin ?? {}),
+      push: source === 'linkedin' && 'clientSecret' in (toolsFor(users, owner).linkedin ?? {}),
       enabled: !!row?.enabled,
       checked: row?.last,
       issue: row?.issue,
@@ -178,7 +177,7 @@ export function chooseSource(users: Accounts, owner: Owner, data: unknown, now: 
     'Source unavailable.',
   );
   if (source === 'linkedin') {
-    const grant = users.invites.get(owner.email)?.tools?.linkedin;
+    const grant = toolsFor(users, owner).linkedin;
     invariant(grant && users.spend(owner.id, 'linkedinSetup', +now, 4), 'LinkedIn setup limit.');
     db.prepare(
       "INSERT INTO jobs(workspace,source,enabled,due) VALUES(?,'linkedin',1,?) ON CONFLICT(workspace,source) DO UPDATE SET enabled=1,due=excluded.due,issue=NULL",
@@ -293,7 +292,7 @@ async function obtain(
   now: Date,
   fetcher?: Fetcher,
 ): Promise<Result & { pages?: PageHistory; from?: string }> {
-  const tools = users.invites.get(owner.email)?.tools ?? {};
+  const tools = toolsFor(users, owner);
   const date = dateInZone(now),
     to = addDays(date, -1),
     window = { from: addDays(to, -20), to };
@@ -697,7 +696,7 @@ export async function sendAlert(
         ' site errors · ' +
         declines +
         ' outcome declines.';
-  const slack = users.invites.get(owner.email)?.tools?.slack;
+  const slack = toolsFor(users, owner).slack;
   if (slack) await remote(fetcher, slack, post({ text: msg + ' ' + origin + '/account' }), true);
   else
     await users.send(

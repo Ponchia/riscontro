@@ -5,7 +5,7 @@ import * as z from 'zod/mini';
 import { budgetDatabase } from '../collection-budget.js';
 import { invariant, RiscontroError } from '../errors.js';
 import { addDays, dateInZone } from '../time.js';
-import type { Owner } from './accounts.js';
+import { hasWeeks, type Owner } from './accounts.js';
 import { readChange, readResults } from './actions.js';
 
 export function lastWeek(now: Date) {
@@ -34,13 +34,23 @@ export const actions = [
   'Updated search title',
   'Repaired page links',
 ] as const;
+export const creatorActions = [
+  'Published more often',
+  'Tried a new format',
+  'Started a new topic',
+  'Sent a newsletter',
+  'Gave a talk',
+  'Followed up on a post',
+  'Changed my offer',
+  'Clearer contact button',
+] as const;
 // Fixed order keeps a full 52-week import below the listener's 8 KiB limit.
 const discovery = z.tuple([count, count, count]);
 const checkin = z.strictObject({
   from: z.string(),
   visits: count,
   outcomes: count,
-  action: z.optional(z.nullable(z.enum(actions))),
+  action: z.optional(z.nullable(z.enum([...new Set([...actions, ...creatorActions])]))),
   discovery: z.optional(discovery),
 });
 export type Checkin = z.infer<typeof checkin>;
@@ -56,7 +66,7 @@ const batch = z.strictObject({
 function validate(owner: Owner, row: Checkin, latest: string) {
   const { from, visits, outcomes, action } = row;
   invariant(
-    owner.kind === 'website' &&
+    hasWeeks(owner) &&
       from <= latest &&
       from >= addDays(latest, -7 * (historyLength - 1)) &&
       new Date(from + 'T00:00:00Z').getUTCDay() === 1 &&
@@ -149,7 +159,7 @@ export async function saveCheckin(dir: string, owner: Owner, input: unknown, now
 
 export async function saveTarget(dir: string, owner: Owner, input: unknown) {
   const parsed = targetInput.safeParse(input);
-  invariant(owner.kind === 'website' && parsed.success, 'Choose a positive weekly target.');
+  invariant(hasWeeks(owner) && parsed.success, 'Choose a positive weekly target.');
   await transaction(dir, true, (db) => {
     db!.exec(
       'CREATE TABLE IF NOT EXISTS weekly_target(id INTEGER PRIMARY KEY CHECK(id=1),target INTEGER NOT NULL) STRICT',
@@ -230,7 +240,7 @@ export async function history(dir: string, latest: string) {
 // Rebuild the preview under the writer lock so a concurrent edit cannot be lost.
 export async function importWeeks(dir: string, owner: Owner, input: unknown, now: Date) {
   const parsed = batch.safeParse(input);
-  invariant(parsed.success && owner.kind === 'website', 'Use weekly website totals.');
+  invariant(parsed.success && hasWeeks(owner), 'Use weekly website totals.');
   const { weeks, confirm } = parsed.data;
   const latest = lastWeek(now).from;
   for (const row of weeks) validate(owner, row, latest);
