@@ -224,7 +224,7 @@ produce a duplicate. Keep the queue and workspaces private.
 
 Use a dedicated unprivileged user, one Node 24.15+ process, a new empty
 private directory outside the web root and repository, an HTTPS reverse
-proxy and a configured local `/usr/sbin/sendmail` supporting `-i -t`.
+proxy and a way to send mail (see below).
 Set up an approved sender address and check mail delivery before inviting
 anyone. Use a dedicated origin. Preserve the exact Host header, proxy only
 to loopback, enforce TLS, limit request rates and never log cookies,
@@ -237,6 +237,23 @@ mode 0700 owned by the service user. In that directory put
 ```json
 [{ "email": "owner@example.org" }]
 ```
+
+For mail, either configure a local `/usr/sbin/sendmail` that supports
+`-i -t`, or add a submission account to the private `services.json`:
+
+```json
+{
+  "mail": {
+    "host": "mail.example.org",
+    "username": "reports@example.org",
+    "password": "from your secret store"
+  }
+}
+```
+
+Riscontro connects over TLS on port 465 and checks the certificate. Set
+`port` if yours differs. STARTTLS is not supported. The sender address must
+be one this account may use.
 
 Use lowercase addresses, one per owner. The list admits up to 1,000
 addresses. This is an input bound, not a tested hosting capacity.
@@ -271,6 +288,9 @@ restrict third-party access and storage of aggregated data.
 ```sh
 node dist/hosted.js /srv/riscontro-private https://analytics.example.org reports@example.org 4180
 ```
+
+In a container, add `0.0.0.0` after the port, and let only the reverse
+proxy reach it. Requests for any other hostname are refused either way.
 
 A successful start binds IPv4 loopback, starts a background pass and
 checks for due work each minute. It does not install a daemon. The

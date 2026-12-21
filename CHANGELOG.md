@@ -11,6 +11,8 @@
   or signups beside what you published.
 - Let owners connect Google Analytics, Plausible, Umami Cloud, Stripe,
   Mailchimp and Slack themselves. Keys are tested once and stored encrypted.
+- Run the hosted workspace in a container: choose its listening address and
+  send mail through an authenticated TLS account.
 - Group the hosted workspace into Home, Content, Sources and Settings, with
   page addresses that work with the browser's back button.
 - Start `brief` and project pages with the numbers. Include a first snapshot
