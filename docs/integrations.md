@@ -54,7 +54,7 @@ A hosted workspace shows the state beside a service before you connect it.
 | MailerLite   | Not tested |                 |                                                     |
 | Buzzsprout   | Tested     | 2026-12-22      |                                                     |
 | Transistor   | Not tested |                 |                                                     |
-| Buttondown   | Not tested |                 |                                                     |
+| Buttondown   | Tested     | 2026-12-22      |                                                     |
 | EmailOctopus | Not tested |                 |                                                     |
 | GetResponse  | Not tested |                 |                                                     |
 

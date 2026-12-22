@@ -379,7 +379,7 @@ export const keyedPlatforms = {
   buttondown: {
     label: keyedLabels.buttondown!,
     guide:
-      'In Buttondown open API, then Keys, and create a key with Emails set to Read and everything else off. Turn on tracking in Settings if you want opens and clicks.',
+      'In Buttondown open API, then Keys, and create a key with Emails set to Read and everything else off. Turn on opens and clicks in Settings, Email.',
     full: false,
     key: /^[A-Za-z0-9-]{20,100}$/,
     counts: ['views', 'clicks'],
@@ -402,24 +402,32 @@ export const keyedPlatforms = {
             }),
         ),
       );
-      return array(answer.results).flatMap((entry) => {
-        const row = object(entry);
-        if (!row.publish_date) return [];
-        const stats = row.analytics ? object(row.analytics) : {};
+      const sent = array(answer.results)
+        .map((entry) => object(entry))
+        .filter((row) => row.publish_date);
+      const posts: Post[] = [];
+      for (const [place, row] of sent.entries()) {
+        const id = plainId(row.id);
+        // Keys keep the API version they were made with. Newer ones leave the counts out of
+        // the list, so ask for the latest letters one by one. Those are still moving.
+        const stats = row.analytics
+          ? object(row.analytics)
+          : place < 25
+            ? object(await get('/v1/emails/' + id + '/analytics'))
+            : {};
         // Without tracking every email reports zero opens and zero clicks.
         const tracked = Number(stats.opens) > 0 || Number(stats.clicks) > 0;
-        return [
-          {
-            key: plainId(row.id),
-            url: link(row.absolute_url),
-            title: letter(row.subject),
-            format: 'issue',
-            topic: '',
-            published: published(row.publish_date),
-            counts: tracked ? known({ views: stats.opens, clicks: stats.clicks }) : {},
-          },
-        ];
-      });
+        posts.push({
+          key: id,
+          url: link(row.absolute_url),
+          title: letter(row.subject),
+          format: 'issue',
+          topic: '',
+          published: published(row.publish_date),
+          counts: tracked ? known({ views: stats.opens, clicks: stats.clicks }) : {},
+        });
+      }
+      return posts;
     },
   },
   emailoctopus: {

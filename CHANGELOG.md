@@ -11,6 +11,7 @@
   platforms and numbers it shows, preview it, and turn it off at any time.
 - Compare new posts by their first seven days, so older posts have no head
   start. From day two, show how a new post does against others at the same age.
+- Read Buttondown opens and clicks for keys made with its current API version.
 - Say for every integration whether it was tested with a real account, in the
   docs, in `riscontro integrations` and beside each service you connect.
 - Name a strong weekday only when its posts span three different dates.
