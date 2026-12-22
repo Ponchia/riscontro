@@ -13,6 +13,7 @@ import { changeChoice, finishReview } from './actions.js';
 import { discoveryStatus, setDiscovery } from './discovery.js';
 import { command, portal } from './portal.js';
 import { contentAction, platformChoices, withChannels } from './content.js';
+import { pagePreview, publicPage } from './page.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
 import { eventHook, billingHook, linkedinHook } from './hooks.js';
 import type { Fetcher } from '../http.js';
@@ -37,6 +38,11 @@ const redirect = (where: string, session?: string) =>
       Location: where,
       ...(session === undefined ? {} : { 'Set-Cookie': header(session) }),
     },
+  });
+const webPage = (html: string | undefined) =>
+  new Response(html ?? 'This page is not available.', {
+    status: html ? 200 : 404,
+    headers: { 'Content-Type': (html ? 'text/html' : 'text/plain') + '; charset=utf-8' },
   });
 async function dashboardAsset(path: string) {
   const response = await asset(path);
@@ -328,6 +334,8 @@ export class HostedService {
     }
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
+    const token = path.match(/^\/p\/([A-Za-z0-9_-]{22})$/)?.[1];
+    if (token) return webPage(publicPage(this.users, token, now));
     if (isHostedAsset(path)) return packedAsset(path, req);
     if (path === '/login' || path === '/account' || path === '/account/google-return')
       return packedAsset('/hosted.html', req);
@@ -339,6 +347,8 @@ export class HostedService {
         });
       return this.profile(owner, now, session);
     }
+    if (path === '/account/page' && owner?.kind)
+      return webPage(pagePreview(this.users, owner.id, now));
     if (!owner) return path.startsWith('/api/') ? error(401, 'Sign in again.') : redirect('/login');
     if (!owner.kind || owner.source === 'manual')
       return path.startsWith('/api/') ? error(404, 'No connected source.') : redirect('/account');

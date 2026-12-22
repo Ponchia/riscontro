@@ -10,6 +10,7 @@ import { openInstallation } from '../installation.js';
 import { projectInfo } from './sources.js';
 import { snapshot, prefs, signals, readSnapshot } from './signals.js';
 import { exportContent } from '../content/library.js';
+import { savedPage } from './page.js';
 
 export function spaces(users: Accounts, owner: Owner) {
   const root = users.primary(owner.id);
@@ -183,6 +184,7 @@ export async function archive(root: string, users: Accounts, owner: Owner, now: 
     weekly: await history(join(root, id), lastWeek(now).from),
     entries,
     content: exportContent(users.db, id),
+    page: savedPage(users, id),
     project,
     reviewedLinks: users.db
       .prepare('SELECT source,url,until FROM favorites WHERE workspace=? AND until>?')
@@ -207,11 +209,12 @@ export function stopAll(users: Accounts, id: string) {
   db.prepare(
     'INSERT INTO links(workspace,stop) VALUES(?,1) ON CONFLICT(workspace) DO UPDATE SET stop=1,notify=0',
   ).run(id);
-  // Followed accounts and personal keys go. Saved posts and their counts stay.
+  // Followed accounts, personal keys and the public page go. Saved posts and their counts stay.
   for (const table of [
     'authorizations',
     'credentials',
     'content_accounts',
+    'pages',
     'consent',
     'shares',
     'favorites',

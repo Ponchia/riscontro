@@ -46,6 +46,7 @@ try {
     'web/insights.js',
     'web/acquisition.js',
     'web/repair.js',
+    'web/page.css',
     'web/content.js',
     'web/content-csv.js',
     'web/content-import.js',

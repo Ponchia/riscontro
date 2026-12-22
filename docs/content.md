@@ -212,6 +212,25 @@ repositories and link votes.
 A result above your usual is a reason to try something similar. It cannot tell
 you why a post did well, who read it or whether it brought in work.
 
+## Share your results on a public page
+
+Clients and sponsors often ask what your audience looks like. In a workspace
+open **Content**, then **Share your results**. The page can show your followers,
+the typical result on each platform and your best posts, with a short
+introduction and one way to reach you.
+
+- It is off until you publish it. **Preview first** shows it to you alone.
+- Public platforms start ticked. Numbers you typed, imported or connected with a
+  key start unticked, because only you can see those now.
+- Enquiries, bookings, sales and your sign-in address are never shown.
+- The page says which numbers were read from a platform and which you entered.
+- Anyone with the link can open the page. The link cannot be guessed, and search
+  engines are asked not to list it.
+- **Turn page off** retires the link at once. Publishing again creates a new one.
+  Stopping all connections in **Settings** also turns the page off.
+
+A page on a server inside a private network opens only from that network.
+
 ## Limits
 
 A workspace follows up to 10 accounts and keeps up to 2,000 posts. Hosted
