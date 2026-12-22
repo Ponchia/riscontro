@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { addDays, dateInZone } from '../time.js';
 import {
+  age,
   audience,
   contentAccounts,
   libraryItems,
@@ -14,6 +15,8 @@ export const settleDays = 7;
 /** Fewer posts than this have no meaningful "usual". */
 export const minimumPosts = 4;
 const minimumGroup = 3;
+/** Twice almost nothing is not a strong start. */
+const minimumStart = 10;
 /** Long enough for most followers to have forgotten a post, or to have missed it. */
 const restingDays = 120;
 /** Answers, repositories and link votes are not posts that an author publishes twice. */
@@ -36,7 +39,11 @@ export interface ReportedPost {
   counts: Counts;
   /** Times the median for the same platform and metric in this period. */
   multiple: number | null;
+  /** What `multiple` compares: everyone's first seven days, or the counts so far. */
+  basis: 'week' | 'total' | null;
   settled: boolean;
+  /** A young post against others when they were exactly as old. */
+  pace: { days: number; multiple: number } | null;
 }
 export interface PlatformSummary {
   platform: string;
@@ -44,6 +51,8 @@ export interface PlatformSummary {
   posts: number;
   metric: ContentMetric | null;
   usual: number | null;
+  /** Usual after the first seven days, once enough posts were followed that long. */
+  week: number | null;
   settled: number;
 }
 export interface Pattern {
@@ -90,18 +99,44 @@ const dated = (date: string) =>
   });
 const round = (value: number) => Math.round(value * 10) / 10;
 const monday = (date: string) => addDays(date, -((new Date(date + 'T00:00Z').getUTCDay() + 6) % 7));
-const settled = (item: LibraryItem) => item.seen >= addDays(item.published, settleDays);
+const settled = (item: LibraryItem) => age(item.published, item.seen) >= settleDays;
 
-const reported = (item: LibraryItem, multiple?: number): ReportedPost => {
-  const { handle, seen: _, ...rest } = item;
+interface Standing {
+  multiple: number;
+  basis: 'week' | 'total';
+}
+/** Day seven, or a neighbour when that check was missed. */
+const firstWeek = (item: LibraryItem, metric: ContentMetric) => {
+  const by = item.early[metric];
+  return by?.[7] ?? by?.[8] ?? by?.[6];
+};
+/** Undefined below the minimum, and when the usual result is nothing. */
+const usually = (values: number[]) =>
+  (values.length >= minimumPosts ? median(values) : 0) || undefined;
+
+/** After the first day, and before the post is compared like all others. */
+function pace(item: LibraryItem, others: LibraryItem[], metric: ContentMetric) {
+  const days = age(item.published, item.seen);
+  const now = item.early[metric]?.[days];
+  if (days < 2 || days >= settleDays || now === undefined) return null;
+  const usual = usually(
+    others.flatMap((other) => (other === item ? [] : (other.early[metric]?.[days] ?? []))),
+  );
+  return usual ? { days, multiple: round(now / usual), now } : null;
+}
+
+const reported = (item: LibraryItem, standing?: Standing): ReportedPost => {
+  const { handle, seen: _, early: __, ...rest } = item;
   return {
     ...rest,
     title:
       item.title || platformLabel(item.platform) + ' ' + item.format + ', ' + dated(item.published),
     own: !handle,
     label: platformLabel(item.platform),
-    multiple: multiple === undefined ? null : round(multiple),
+    multiple: standing ? round(standing.multiple) : null,
+    basis: standing?.basis ?? null,
     settled: settled(item),
+    pace: null,
   };
 };
 /** Strong posts old enough to share again and not repeated since. */
@@ -138,7 +173,7 @@ function worthRepeating(library: LibraryItem[], today: string) {
     })
     .sort((a, b) => b.multiple - a.multiple || a.item.id.localeCompare(b.item.id))
     .slice(0, 3)
-    .map(({ item, multiple }) => reported(item, multiple));
+    .map(({ item, multiple }) => reported(item, { multiple, basis: 'total' }));
 }
 
 /** The metric most settled posts have. Ties follow the order of contentMetrics. */
@@ -173,6 +208,8 @@ export function contentReport(
     .get(workspace) as { total: number; latest: string | null };
   const summaries: PlatformSummary[] = [];
   const multiples = new Map<string, number>();
+  const standings = new Map<string, Standing>();
+  const paces = new Map<string, NonNullable<ReturnType<typeof pace>>>();
   for (const platform of [...new Set(items.map((item) => item.platform))].sort()) {
     const own = items.filter((item) => item.platform === platform);
     const ready = own.filter(settled);
@@ -182,18 +219,45 @@ export function contentReport(
       metric && measured.length >= minimumPosts
         ? median(measured.map((item) => item.counts[metric]!))
         : null;
-    if (metric && usual)
-      for (const item of measured) multiples.set(item.id, item.counts[metric]! / usual);
+    // Old posts had longer to collect counts. Where we saw enough first weeks, compare those.
+    const week =
+      (metric && usually(measured.flatMap((item) => firstWeek(item, metric) ?? []))) || null;
+    if (metric)
+      for (const item of measured) {
+        const early = firstWeek(item, metric);
+        if (week && early !== undefined)
+          standings.set(item.id, { multiple: early / week, basis: 'week' });
+        else if (usual)
+          standings.set(item.id, { multiple: item.counts[metric]! / usual, basis: 'total' });
+      }
+    if (metric)
+      for (const item of own) {
+        const found = settled(item) ? null : pace(item, own, metric);
+        if (found) paces.set(item.id, found);
+      }
     summaries.push({
       platform,
       label: platformLabel(platform),
       posts: own.length,
       metric,
       usual,
+      week,
       settled: ready.length,
     });
   }
-  const posts = items.map((item) => reported(item, multiples.get(item.id)));
+  for (const [id, { multiple }] of standings) multiples.set(id, multiple);
+  const posts = items.map((item) => {
+    const found = paces.get(item.id);
+    return {
+      ...reported(item, standings.get(item.id)),
+      pace: found ? { days: found.days, multiple: found.multiple } : null,
+    };
+  });
+  const rising = posts
+    .filter(
+      (post) => post.pace && post.pace.multiple >= 2 && paces.get(post.id)!.now >= minimumStart,
+    )
+    .sort((a, b) => b.pace!.multiple - a.pace!.multiple || a.id.localeCompare(b.id))[0];
   const best = posts
     .filter((post) => post.multiple !== null && post.multiple >= 1.2)
     .sort((a, b) => multiples.get(b.id)! - multiples.get(a.id)! || a.id.localeCompare(b.id))
@@ -258,7 +322,7 @@ export function contentReport(
     again: library ? worthRepeating(library, to) : [],
     patterns,
     weeks,
-    suggestion: suggest(summaries, best, patterns, to, latest),
+    suggestion: suggest(summaries, best, patterns, to, latest, rising),
     accounts: contentAccounts(db, workspace).map(({ platform, handle, checked, issue, name }) => ({
       platform,
       label: platformLabel(platform),
@@ -309,11 +373,24 @@ function suggest(
   patterns: Pattern[],
   today: string,
   latest: string | null,
+  rising?: ReportedPost,
 ) {
   if (!latest)
     return {
       title: 'Add the places you publish',
       detail: 'Connect an account or import a list. You’ll see which posts did better than usual.',
+    };
+  if (rising)
+    return {
+      title: '“' + rising.title + '” is off to a strong start',
+      detail:
+        'After ' +
+        rising.pace!.days +
+        ' days it has ' +
+        rising.pace!.multiple +
+        '× what your ' +
+        rising.label +
+        ' posts usually had by then. Answer the comments while people are reading.',
     };
   const gap = Math.round((Date.parse(today) - Date.parse(latest)) / 86400000);
   if (gap >= 21)
@@ -328,7 +405,7 @@ function suggest(
     return {
       title: 'Follow up on “' + top.title + '”',
       detail:
-        'It got ' +
+        (top.basis === 'week' ? 'In its first week it got ' : 'It got ') +
         top.multiple +
         '× your usual ' +
         metric +

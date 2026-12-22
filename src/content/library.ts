@@ -42,6 +42,17 @@ export function contentSchema(db: DatabaseSync) {
   // Libraries from before 2026-12-22 have no account names.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('content_accounts') WHERE name='name'").get())
     db.exec('ALTER TABLE content_accounts ADD COLUMN name TEXT');
+  // Nor the latest counts beside each post, nor counts by age. The second fills in over time.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('content_items') WHERE name='early'").get())
+    db.exec(`
+      BEGIN IMMEDIATE;
+      ALTER TABLE content_items ADD COLUMN early TEXT NOT NULL DEFAULT '';
+      ALTER TABLE content_items ADD COLUMN counts TEXT NOT NULL DEFAULT '';
+      UPDATE content_items SET counts=(SELECT json_group_object(metric,value) FROM
+        (SELECT r.metric,r.value,MAX(r.day) FROM content_readings r
+         WHERE r.workspace=content_items.workspace AND r.item=content_items.id GROUP BY r.metric));
+      COMMIT;
+    `);
 }
 function atomic<T>(db: DatabaseSync, run: () => T): T {
   db.exec('BEGIN IMMEDIATE');
@@ -153,15 +164,26 @@ interface Entry {
   published: string;
   counts: Counts;
 }
+/** Counts by whole days since publication, only for days on which we looked. */
+export type Early = Partial<Record<ContentMetric, Record<number, number>>>;
+/** One day of slack after the first week, in case a check was missed. */
+const earlyDays = 8;
+const unpack = <T extends object>(value: unknown) => (value ? JSON.parse(String(value)) : {}) as T;
+/** Whole days. Both dates come from this library, so they are valid. */
+export const age = (published: string, seen: string) =>
+  Math.round((Date.parse(seen) - Date.parse(published)) / oneDay);
+
 /** Caller owns the transaction. */
 function record(db: DatabaseSync, workspace: string, entries: Entry[], observed: string) {
-  const known = db.prepare('SELECT topic FROM content_items WHERE workspace=? AND id=?');
+  const known = db.prepare(
+    'SELECT published,seen,early,counts FROM content_items WHERE workspace=? AND id=?',
+  );
   const total = db.prepare('SELECT count(*) n FROM content_items WHERE workspace=?');
   const save = db.prepare(
     // An empty topic may be filled by the platform. A chosen topic is never replaced.
-    `INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace,id) DO UPDATE SET
+    `INSERT INTO content_items(workspace,id,platform,handle,url,title,format,topic,published,seen,early,counts) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(workspace,id) DO UPDATE SET
      title=CASE WHEN excluded.title='' THEN content_items.title ELSE excluded.title END,url=excluded.url,format=excluded.format,seen=MAX(seen,excluded.seen),
-     topic=CASE WHEN content_items.topic='' THEN excluded.topic ELSE content_items.topic END`,
+     early=excluded.early,counts=excluded.counts,topic=CASE WHEN content_items.topic='' THEN excluded.topic ELSE content_items.topic END`,
   );
   const latest = db.prepare(
     'SELECT value FROM content_readings WHERE workspace=? AND item=? AND metric=? AND day<=? ORDER BY day DESC LIMIT 1',
@@ -170,7 +192,8 @@ function record(db: DatabaseSync, workspace: string, entries: Entry[], observed:
   let stored = Number(total.get(workspace)?.n),
     added = 0;
   for (const entry of entries) {
-    if (!known.get(workspace, entry.id)) {
+    const before = known.get(workspace, entry.id);
+    if (!before) {
       if (stored >= contentLimits.items)
         throw new RiscontroError(
           'ROW_LIMIT',
@@ -178,6 +201,16 @@ function record(db: DatabaseSync, workspace: string, entries: Entry[], observed:
         );
       stored++;
       added++;
+    }
+    let early = String(before?.early ?? '');
+    const days = age(String(before?.published ?? entry.published), observed);
+    if (days >= 0 && days <= earlyDays && Object.keys(entry.counts).length) {
+      const byAge = unpack<Early>(early);
+      for (const metric of contentMetrics) {
+        const value = entry.counts[metric];
+        if (value !== undefined) (byAge[metric] ??= {})[days] = value;
+      }
+      early = JSON.stringify(byAge);
     }
     save.run(
       workspace,
@@ -190,6 +223,13 @@ function record(db: DatabaseSync, workspace: string, entries: Entry[], observed:
       entry.topic,
       entry.published,
       observed,
+      early,
+      // A count that is missing today keeps its last known value.
+      JSON.stringify(
+        observed >= String(before?.seen ?? '')
+          ? { ...unpack<Counts>(before?.counts), ...entry.counts }
+          : { ...entry.counts, ...unpack<Counts>(before?.counts) },
+      ),
     );
     for (const metric of contentMetrics) {
       const value = entry.counts[metric];
@@ -445,38 +485,24 @@ export function removePost(db: DatabaseSync, workspace: string, item: string) {
   });
 }
 
-export interface LibraryItem extends Omit<Entry, 'counts'> {
+export interface LibraryItem extends Entry {
   seen: string;
-  counts: Counts;
+  early: Early;
 }
 export function libraryItems(db: DatabaseSync, workspace: string, from: string): LibraryItem[] {
   const items = db
     .prepare(
-      'SELECT id,platform,handle,url,title,format,topic,published,seen FROM content_items WHERE workspace=? AND published>=? ORDER BY published DESC,id',
+      'SELECT id,platform,handle,url,title,format,topic,published,seen,early,counts FROM content_items WHERE workspace=? AND published>=? ORDER BY published DESC,id',
     )
-    .all(workspace, from) as unknown as Omit<LibraryItem, 'counts'>[];
-  const counts = new Map<string, Counts>();
-  // The whole library needs no join. The index already holds readings by day,
-  // so the last one written into the map is the latest.
-  const readings = from
-    ? db
-        .prepare(
-          `SELECT r.item,r.metric,r.value,MAX(r.day) FROM content_readings r
-           JOIN content_items i ON i.workspace=r.workspace AND i.id=r.item
-           WHERE r.workspace=? AND i.published>=? GROUP BY r.item,r.metric`,
-        )
-        .all(workspace, from)
-    : db
-        .prepare(
-          'SELECT item,metric,value FROM content_readings WHERE workspace=? ORDER BY item,metric,day',
-        )
-        .all(workspace);
-  for (const r of readings) {
-    const item = counts.get(String(r.item)) ?? {};
-    item[r.metric as ContentMetric] = Number(r.value);
-    counts.set(String(r.item), item);
-  }
-  return items.map((item) => ({ ...item, counts: counts.get(item.id) ?? {} }));
+    .all(workspace, from) as unknown as (Omit<LibraryItem, 'counts' | 'early'> & {
+    early: string;
+    counts: string;
+  })[];
+  return items.map((item) => ({
+    ...item,
+    early: unpack<Early>(item.early),
+    counts: unpack<Counts>(item.counts),
+  }));
 }
 /** The whole library in the layout that the importer reads. */
 export function contentCsv(db: DatabaseSync, workspace: string) {
@@ -502,7 +528,7 @@ export function exportContent(db: DatabaseSync, workspace: string) {
     accounts: contentAccounts(db, workspace).map(({ platform, handle }) => ({ platform, handle })),
     items: db
       .prepare(
-        'SELECT id,platform,url,title,format,topic,published,seen FROM content_items WHERE workspace=? ORDER BY published,id',
+        'SELECT id,platform,url,title,format,topic,published,seen,early FROM content_items WHERE workspace=? ORDER BY published,id',
       )
       .all(workspace),
     readings: db

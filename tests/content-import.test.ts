@@ -165,7 +165,7 @@ test('an import updates the post a followed account already holds', () => {
   const db = new DatabaseSync(':memory:');
   contentSchema(db);
   const url = 'https://www.youtube.com/watch?v=abcdefghijk';
-  db.prepare('INSERT INTO content_items VALUES(?,?,?,?,?,?,?,?,?,?)').run(
+  db.prepare('INSERT INTO content_items(workspace,id,platform,handle,url,title,format,topic,published,seen) VALUES(?,?,?,?,?,?,?,?,?,?)').run(
     'a',
     'f'.repeat(32),
     'youtube',

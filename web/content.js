@@ -46,8 +46,20 @@ export function postLine(el, post, platforms) {
   const metric = platforms.find((p) => p.platform === post.platform)?.metric ?? 'result';
   if (post.multiple != null) {
     const badge = el('b', times(post.multiple), post.multiple >= 1.2 ? 'up' : '');
-    badge.title = 'Compared with your usual ' + metric + ' on ' + post.label;
+    const early = post.basis === 'week';
+    badge.title =
+      'Compared with your usual ' +
+      metric +
+      ' on ' +
+      post.label +
+      (early ? ' after seven days' : '');
     result.append(badge);
+    if (early) result.append(el('span', 'first week', 'basis'));
+  } else if (post.pace) {
+    const badge = el('b', times(post.pace.multiple), post.pace.multiple >= 1.2 ? 'up' : '');
+    badge.title =
+      'Compared with the ' + metric + ' your other posts on ' + post.label + ' had at this age';
+    result.append(badge, el('span', 'after ' + post.pace.days + ' days', 'early'));
   } else if (!post.settled) result.append(el('span', 'Too early', 'early'));
   const figures = Object.keys(metricNames)
     .filter((key) => post.counts[key] !== undefined)
@@ -171,7 +183,10 @@ export function contentPanel(
               .filter((p) => p.usual !== null)
               .map((p) => amount(Math.round(p.usual)) + ' ' + p.metric + ' on ' + p.label)
               .join(' · ') +
-            '. This is the median of posts at least seven days old. Each platform is compared only with itself.',
+            '. This is the median of posts at least seven days old. Each platform is compared only with itself.' +
+            (report.platforms.some((p) => p.week !== null)
+              ? ' Results marked “first week” compare only the first seven days, so older posts have no head start.'
+              : ''),
         ),
       );
     reach(report);
