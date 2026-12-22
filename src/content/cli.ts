@@ -68,6 +68,20 @@ export function formatContent(report: ContentReport, demo = false) {
           post.published,
       );
   }
+  const young = report.posts.filter((post) => post.pace);
+  if (young.length) {
+    lines.push('', 'New posts, against others at the same age');
+    for (const post of young.slice(0, 5))
+      lines.push(
+        '  ' +
+          (post.pace!.multiple.toFixed(1) + '×').padEnd(6) +
+          post.label.padEnd(16) +
+          post.title +
+          ', after ' +
+          post.pace!.days +
+          ' days',
+      );
+  }
   if (report.patterns.length) {
     lines.push('', 'What tends to work');
     for (const p of report.patterns.slice(0, 8))
@@ -87,7 +101,8 @@ export function formatContent(report: ContentReport, demo = false) {
             ? p.metric
               ? ', not enough settled posts to compare'
               : ', no counts yet'
-            : ', usually ' + count(Math.round(p.usual)) + ' ' + p.metric),
+            : ', usually ' + count(Math.round(p.usual)) + ' ' + p.metric) +
+          (p.week === null ? '' : ', ' + count(Math.round(p.week)) + ' in the first week'),
       );
     lines.push('', 'Usual means the median of posts at least seven days old on the same platform.');
   }

@@ -7,6 +7,8 @@
   Hacker News, Substack, Medium and podcast accounts. Add LinkedIn,
   Instagram, newsletters and others by form or CSV. See
   [compare what you publish](docs/content.md).
+- Compare new posts by their first seven days, so older posts have no head
+  start. From day two, show how a new post does against others at the same age.
 - Follow any website, blog or podcast that has a public feed. Enter its address
   and Riscontro finds the feed.
 - Add an Expert or creator workspace that shows weekly enquiries, bookings

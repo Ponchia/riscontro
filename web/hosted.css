@@ -671,8 +671,13 @@ details[open] summary {
 .post-result b.up {
   color: var(--green);
 }
+.post-result .basis,
 .post-result .early {
   font-size: 13px;
+  margin-left: 6px;
+  color: #51645b;
+}
+.post-result .early {
   color: #7a4a14;
 }
 .work-panel details.post-edit {

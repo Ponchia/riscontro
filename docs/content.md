@@ -185,6 +185,14 @@ withholds the number, your posts are still read and nothing is shown.
   period. A post with twice that number shows as 2×.
 - A post is settled once it was read at least seven days after publication.
   Younger posts say **Too early** and are not ranked.
+- Old posts had longer to collect counts. Riscontro notes the counts of a new
+  post on each day it checks during the first week. Once four posts on a platform
+  were followed that long, they are compared by their **first week** only. Day
+  six or eight stands in when the check on day seven was missed. Posts from
+  before you connected keep the comparison of their counts so far.
+- From day two a new post is also compared with the others at the same age, for
+  example 1.4× **after 3 days**. This needs four other posts read at that age.
+  At 2× or more it becomes the suggestion on top.
 - A platform needs four settled posts. Before that you see counts only.
 - Each platform uses the one count most of its posts have, starting with views.
   Views on one platform are never added to or ranked against views on another.
