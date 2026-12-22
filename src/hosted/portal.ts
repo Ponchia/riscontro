@@ -52,6 +52,7 @@ import { gaReport } from './providers.js';
 import { contentAction, contentCommand, withChannels } from './content.js';
 import { isOutcomeSource, outcomeSources } from './outcomes.js';
 import { canStore, ownKeys, removeKey, savedKeys, saveKey, toolsFor } from './vault.js';
+import { keyState, testText } from '../integrations.js';
 import { beginAnalytics, chooseProperty, finishAnalytics, pendingProperties } from './ga-oauth.js';
 import { dailyStart, firstReviewDay, importWeeks } from './history.js';
 
@@ -81,6 +82,12 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
       ? {
           available: ownKeys.filter(
             (k) => k !== 'mailchimp' && (owner.host || !['plausible', 'umami'].includes(k)),
+          ),
+          states: Object.fromEntries(
+            ownKeys.flatMap((k) => {
+              const state = keyState(k);
+              return state ? [[k, testText(state)]] : [];
+            }),
           ),
           saved: savedKeys(users, id),
         }

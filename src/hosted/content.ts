@@ -27,6 +27,7 @@ import {
   json,
   type Platform,
 } from '../content/platforms.js';
+import { keyStates, postStates, testText } from '../integrations.js';
 import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms } from '../content/keyed.js';
 import { canStore, contentKey, forgetContentKey, storeContentKey } from './vault.js';
 import { pageDraft, savePage } from './page.js';
@@ -52,11 +53,12 @@ export const platformChoices = platformIds.map((key) => ({
   handle: platforms[key].handle,
   example: platforms[key].example,
   counts: platforms[key].counts,
+  ...(postStates[key].level === 'tested' ? {} : { state: testText(postStates[key]) }),
 }));
 
 export const keyedChoices = keyedIds.map((id) => {
   const { label, guide, full } = keyedPlatforms[id];
-  return { id, label, guide, full };
+  return { id, label, guide, full, state: testText(keyStates[id]) };
 });
 
 function read<T extends z.ZodMiniType>(schema: T, value: unknown): z.infer<T> {

@@ -464,7 +464,9 @@ export function contentPanel(
         chosen.guide +
         (chosen.full
           ? ' This key could also make changes there. We only read with it, so create one just for this.'
-          : '');
+          : '') +
+        ' ' +
+        chosen.state;
       key.value = '';
     };
     service.onchange();
@@ -671,7 +673,8 @@ export function accountFields(
         : '') +
       (p.counts.length
         ? 'Includes ' + p.counts.join(', ') + '.'
-        : p.label + ' shares titles and dates, not counts. Import a file to add them.');
+        : p.label + ' shares titles and dates, not counts. Import a file to add them.') +
+      (p.state ? ' ' + p.state : '');
   };
   platform.onchange = update;
   update();

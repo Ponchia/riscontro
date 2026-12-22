@@ -114,10 +114,10 @@ export BEEHIIV_API_KEY='...'
 node dist/cli.js content add beehiiv
 ```
 
-The other names follow the same pattern, for example `KIT_API_KEY`. These
-readers follow each service's published reference and are tested with synthetic
-answers. Buzzsprout has also been checked with a real account. The others have
-not yet. beehiiv creates a key only after an identity check with a document.
+The other names follow the same pattern, for example `KIT_API_KEY`. Most of
+these readers have only seen made-up answers so far. See
+[which integrations are tested](integrations.md) before you rely on one.
+beehiiv creates a key only after an identity check with a document.
 
 ## Add LinkedIn, X, Instagram, newsletters and other posts
 

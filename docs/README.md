@@ -32,6 +32,7 @@ Lifecycle: current
 | [ADR 0005](adr/0005-public-site-feeds.md)                           | Reading a public feed from an address the owner names                     |
 | [Product direction](product-strategy.md)                            | Competitive niche and staged roadmap (proposal)                           |
 | [ADR 0002](adr/0002-curated-connectors-and-provider-semantics.md)   | Fixed egress and source-native metrics                                    |
+| [Which integrations are tested](integrations.md)                    | What has read a real account, and what has not yet                        |
 | [Providers](providers.md)                                           | API permissions, configuration and limitations                            |
 | [AI visibility](visibility.md)                                      | Offline prompts and private evidence                                      |
 | [Portable self-hosting](self-hosted-compose.md)                     | Docker Compose, SQLite, TLS proxy, recovery and limitations               |

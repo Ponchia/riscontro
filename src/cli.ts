@@ -101,6 +101,7 @@ riscontro validate                       Validate project mappings and credentia
 riscontro coverage --input FILE         Offline GitHub/npm and website-source coverage; no DB or API access
 riscontro coverage-report --input FILE  Read intended coverage, publications and source lag from existing storage
 riscontro connectors                     Offline built-in source capabilities; no credentials needed
+riscontro integrations                   Which services were tested with a real account
 riscontro graph PROJECT                  Explicit resource relationships; no DB, credentials or network
 riscontro plan [--from DATE --to DATE]   Offline, bounded collection plan; no DB or API access
 riscontro sync [--provider github]       Collect bounded source windows; --due-only for due jobs
@@ -420,6 +421,22 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         : undefined,
   });
   if (command === 'visibility') return visibilityCli(positionals[1], v);
+  if (command === 'integrations') {
+    const { integrations, testLabel } = await import('./integrations.js');
+    const rows = integrations();
+    if (v.json) {
+      console.log(JSON.stringify({ schemaVersion: 1, integrations: rows }, null, 2));
+      return 0;
+    }
+    let group = '';
+    for (const row of rows) {
+      if (row.group !== group) console.log((group ? '\n' : '') + (group = row.group));
+      console.log(
+        ('  ' + row.name.padEnd(32) + testLabel[row.level].padEnd(16) + (row.note ?? '')).trimEnd(),
+      );
+    }
+    return 0;
+  }
   if (command === 'connectors') {
     if (
       positionals.length !== 1 ||
