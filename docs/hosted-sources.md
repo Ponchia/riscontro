@@ -33,8 +33,9 @@ and onwards. Names, answers and amounts are read past and never stored. When a
 source counts the result you chose at setup, it fills weeks you left blank.
 Weeks you typed in stay as they are, and **Sources** lists what is filled
 automatically. A list too long to read completely is refused instead of
-counted in part. These five follow the published references and were tested
-with synthetic answers, not yet with real accounts.
+counted in part. All five are tested with synthetic answers. With real accounts,
+Tally was checked with one form answer. Calendly and Gumroad accepted the key
+but had nothing to count yet. Cal.com and Typeform have not been tried.
 
 Keys are encrypted for one workspace and never shown again. **Forget key**
 deletes the stored copy and stops the checks. Saved readings stay. Revoke the

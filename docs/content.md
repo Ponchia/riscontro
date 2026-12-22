@@ -68,7 +68,7 @@ the operator has set an encryption key.
 
 | Service    | What is read                                                | Key                                        |
 | ---------- | ----------------------------------------------------------- | ------------------------------------------ |
-| beehiiv    | Unique email opens and clicks                               | Can be limited to reading                  |
+| beehiiv    | Unique email opens and clicks                               | Can be limited to reading. Needs ID check  |
 | Kit        | Opens and clicks on the Pro plan, otherwise titles only     | Can be limited to viewing emails           |
 | Mailchimp  | Unique opens and clicks for the last year                   | Full access. Create one only for Riscontro |
 | Brevo      | Unique opens and clicks of campaigns from the last 150 days | Full access. Create one only for Riscontro |
@@ -92,8 +92,9 @@ node dist/cli.js content add beehiiv
 ```
 
 The other names follow the same pattern, for example `KIT_API_KEY`. These
-readers follow each service's published reference and were tested with synthetic
-answers. They have not been run against real accounts yet.
+readers follow each service's published reference and are tested with synthetic
+answers. Buzzsprout has also been checked with a real account. The others have
+not yet. beehiiv creates a key only after an identity check with a document.
 
 ## Add LinkedIn, X, Instagram, newsletters and other posts
 

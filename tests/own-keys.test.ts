@@ -141,6 +141,7 @@ const services: Record<
         {
           id: 9,
           title: 'One',
+          audio_url: 'https://www.buzzsprout.com/5/episodes/9-one.mp3',
           published_at: '2026-10-05T03:00:00.000-04:00',
           total_downloads: 150,
           private: false,
@@ -148,7 +149,13 @@ const services: Record<
         { id: 10, title: 'Members', published_at: '2026-10-06T03:00:00Z', private: true },
       ],
     },
-    post: { key: '9', title: 'One', published: '2026-10-05', counts: { views: 150 } },
+    post: {
+      key: '9',
+      url: 'https://www.buzzsprout.com/5/episodes/9-one',
+      title: 'One',
+      published: '2026-10-05',
+      counts: { views: 150 },
+    },
   },
   transistor: {
     key: 'a'.repeat(24),

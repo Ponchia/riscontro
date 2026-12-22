@@ -52,7 +52,7 @@ export const keyedPlatforms = {
   beehiiv: {
     label: keyedLabels.beehiiv!,
     guide:
-      'In beehiiv open Settings, then API. Allow reading publications, posts and stats, nothing else.',
+      'In beehiiv open Settings, then API. beehiiv asks you to verify your identity before the first key. Allow reading publications, posts and stats, nothing else.',
     full: false,
     key: /^[A-Za-z0-9_-]{20,200}$/,
     counts: ['views', 'clicks'],
@@ -303,7 +303,8 @@ export const keyedPlatforms = {
         return [
           {
             key: plainId(row.id),
-            url: '',
+            // The audio address without its extension is the episode's own page.
+            url: typeof row.audio_url === 'string' ? link(row.audio_url.replace(/\.mp3$/, '')) : '',
             title: plainTitle(text(row.title)),
             format: 'episode',
             topic: '',
