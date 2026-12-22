@@ -439,6 +439,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
 
 test('a creator sees what worked, adds a post by hand and keeps Home up to date on a phone', async ({
   page,
+  browser,
 }) => {
   const root = await mkdtemp(join(tmpdir(), 'hosted-creator-'));
   const db = await accounts(root);
@@ -554,6 +555,33 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await button('Import 1 post').click();
     await expect(panel).toContainText('1 new post, 0 updated.');
     await expect(panel).toContainText('640 views');
+    // Private numbers wait for the owner's tick, and a page can be withdrawn.
+    await panel.getByText('Share your results').click();
+    await expect(panel.getByLabel('YouTube', { exact: true })).toBeChecked();
+    await expect(panel.getByLabel('LinkedIn (your private numbers)')).not.toBeChecked();
+    await panel.getByLabel('Name on the page').fill('Ada Studio');
+    await button('Preview first').click();
+    await expect(page.locator('body')).toContainText('Only you can see this');
+    expect(await width()).toBe(320);
+    await page.getByRole('link', { name: 'Back to your workspace' }).click();
+    await panel.getByText('Share your results').click();
+    await button('Publish page').click();
+    await expect(panel).toContainText('Page published.');
+    expect(await width()).toBe(320);
+    const address = (await panel.locator('a[href^="/p/"]').getAttribute('href'))!;
+    const visitor = await browser.newContext();
+    try {
+      const seen = await visitor.newPage();
+      await seen.goto(origin + address);
+      await expect(seen.locator('h1')).toHaveText('Ada Studio');
+      await expect(seen.locator('body')).toContainText('YouTube');
+      await expect(seen.locator('body')).not.toContainText('LinkedIn');
+      await button('Turn page off').click();
+      await expect(panel).toContainText('The old link no longer works.');
+      expect((await seen.goto(origin + address))!.status()).toBe(404);
+    } finally {
+      await visitor.close();
+    }
     await panel.getByText(places).click();
     await upload(
       'letters.csv',

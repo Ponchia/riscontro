@@ -191,6 +191,7 @@ export function contentPanel(
       );
     reach(report);
     posts(report);
+    publicPage();
     accounts(report, false);
     keyed(report);
     manual(report, false);
@@ -284,6 +285,119 @@ export function contentPanel(
     button(area, 'Download all posts (CSV)', async () =>
       download('riscontro-posts.csv', (await api('content-file')).csv, 'text/csv'),
     );
+  }
+  function publicPage() {
+    const section = box(area, 'Share your results');
+    section.className = 'content-section';
+    const body = el('div');
+    section.append(body);
+    // Most visits do not need it, so ask only when it opens.
+    section.ontoggle = () => {
+      if (section.open && !body.childElementCount) run(show);
+    };
+    async function show(note = '') {
+      const { path, settings, choices, saved } = await api('content-page');
+      body.replaceChildren();
+      if (note) {
+        const line = el('p', note, 'info');
+        line.setAttribute('role', 'status');
+        body.append(line);
+      }
+      if (path) {
+        const link = el('a', location.origin + path);
+        link.href = path;
+        link.target = '_blank';
+        link.rel = 'noopener';
+        const live = el('p', 'Your page is public: ');
+        live.append(link);
+        body.append(live);
+        button(body, 'Copy link', async () => {
+          await navigator.clipboard.writeText(location.origin + path);
+          await show('Link copied.');
+        });
+      }
+      body.append(
+        hint(
+          'A page for clients or sponsors with your audience, typical results and best posts. ' +
+            'Only people with the link can open it, and search engines are asked not to list it. ' +
+            'Enquiries, bookings and sales are never shown.',
+        ),
+      );
+      let live = true,
+        preview = false;
+      const page = form(body, path ? 'Update page' : 'Publish page', async (v) => {
+        const publish = live,
+          look = preview;
+        [live, preview] = [true, false];
+        const input = {
+          name: v.name,
+          intro: v.intro,
+          link: v.link,
+          days: Number(v.days),
+          platforms: choices.filter((c) => v['show-' + c.id]).map((c) => c.id),
+          followers: !!v.followers,
+          best: !!v.best,
+          live: publish,
+        };
+        await api('content-page-save', input);
+        if (look) location.assign('/account/page');
+        else
+          await show(
+            !publish
+              ? 'Page turned off. The old link no longer works.'
+              : path
+                ? 'Page updated.'
+                : 'Page published.',
+          );
+      });
+      field(page.f, 'Name on the page', 'name', 'text', settings.name).maxLength = 80;
+      field(
+        page.f,
+        'One or two sentences about you',
+        'intro',
+        'text',
+        settings.intro,
+        true,
+      ).maxLength = 280;
+      field(page.f, 'Contact link or email', 'link', 'text', settings.link, true).maxLength = 300;
+      field(
+        page.f,
+        'Period',
+        'days',
+        [
+          ['365', 'Last 12 months'],
+          ['90', 'Last 90 days'],
+        ],
+        String(settings.days),
+      );
+      const which = el('fieldset', '', 'page-choices');
+      which.append(el('legend', 'What to show'));
+      page.f.append(which);
+      for (const c of choices)
+        field(
+          which,
+          c.label + (c.open ? '' : ' (your private numbers)'),
+          'show-' + c.id,
+          'checkbox',
+          settings.platforms.includes(c.id),
+        );
+      field(which, 'Followers and subscribers', 'followers', 'checkbox', settings.followers);
+      field(which, 'Best posts', 'best', 'checkbox', settings.best);
+      page.end();
+      const other = (label, set) => {
+        const b = el('button', label, 'link');
+        b.type = 'submit';
+        // A handler that returns false would cancel the submission.
+        b.onclick = () => void set();
+        page.f.append(b);
+      };
+      if (path) other('Turn page off', () => (live = false));
+      else
+        other(
+          saved ? 'Save and preview' : 'Preview first',
+          () => ([live, preview] = [false, true]),
+        );
+    }
   }
   function accounts(report, open) {
     const section = box(area, 'Where you publish (' + report.accounts.length + ')');

@@ -680,6 +680,14 @@ details[open] summary {
 .post-result .early {
   color: #7a4a14;
 }
+.page-choices {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 14px 0 18px;
+}
+.page-choices ~ button + button {
+  margin-left: 16px;
+}
 .work-panel details.post-edit {
   grid-column: 1/-1;
 }

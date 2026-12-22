@@ -91,6 +91,7 @@ const hostedFiles = new Set([
   '/insights.js',
   '/acquisition.js',
   '/repair.js',
+  '/page.css',
   '/content.js',
   '/content-csv.js',
   '/content-import.js',

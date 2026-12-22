@@ -29,6 +29,7 @@ import {
 } from '../content/platforms.js';
 import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms } from '../content/keyed.js';
 import { canStore, contentKey, forgetContentKey, storeContentKey } from './vault.js';
+import { pageDraft, savePage } from './page.js';
 import { prefs } from './signals.js';
 import { object, text } from '../validation.js';
 
@@ -145,6 +146,10 @@ export async function contentCommand(
       }
       return { accounts: results };
     }
+    case 'content-page':
+      return pageDraft(users, id, now);
+    case 'content-page-save':
+      return savePage(users, id, value);
     case 'content-file':
       return { csv: contentCsv(db, id) };
     case 'content-check': {
