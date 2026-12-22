@@ -19,6 +19,14 @@ const origins = new Set([
   'api.typeform.com',
   'api.tally.so',
   'api.gumroad.com',
+  'acuityscheduling.com',
+  'api.jotform.com',
+  'eu-api.jotform.com',
+  'api.fillout.com',
+  'eu-api.fillout.com',
+  'api.hubapi.com',
+  'www.eventbriteapi.com',
+  'api.polar.sh',
 ]);
 export async function remote(
   fetcher: Fetcher | undefined,

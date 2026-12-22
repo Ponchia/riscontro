@@ -478,3 +478,57 @@ test('Google Analytics consent is bound to its session and offers only returned 
   );
   assert.equal(connected.portal.googleAnalytics.pending, undefined);
 });
+
+test('a pasted link is enough to follow an account, and an unknown one says so', async (t) => {
+  const fetcher: Fetcher = async (url) => {
+    assert.equal(new URL(String(url)).host, 'dev.to');
+    return Response.json([]);
+  };
+  const { login } = await fixture(t, fetcher);
+  const a = await login(first);
+  await a.send('/account/setup', {
+    ...creator(),
+    accounts: [{ platform: '', handle: 'https://dev.to/ada' }],
+  });
+  const { accounts: saved } = await (await a.tool('content', { days: 90 })).json();
+  assert.deepEqual([saved[0].platform, saved[0].handle], ['devto', 'ada']);
+  const added = await (
+    await a.tool('content-follow', { platform: '', handle: 'https://dev.to/grace' })
+  ).json();
+  assert.equal(added.label, 'DEV');
+  const unknown = await a.tool('content-follow', {
+    platform: '',
+    handle: 'https://example.org/ada',
+  });
+  assert.equal(unknown.status, 400);
+  assert.match((await unknown.json()).error, /do not recognize this link/);
+});
+test('a full-length Calendly token and an Acuity account are read back from the vault', async (t) => {
+  const token = 'eyJ' + 'a'.repeat(474);
+  const fetcher: Fetcher = async (url, init) => {
+    const { host, pathname } = new URL(String(url));
+    const { Authorization } = init!.headers as Record<string, string>;
+    if (host === 'acuityscheduling.com') {
+      assert.equal(Authorization, 'Basic ' + btoa('12345:' + 'b'.repeat(32)));
+      return Response.json([]);
+    }
+    assert.equal(Authorization, 'Bearer ' + token);
+    return Response.json(
+      pathname === '/users/me'
+        ? { resource: { uri: 'https://api.calendly.com/users/AB12' } }
+        : { collection: [], pagination: { next_page_token: null } },
+    );
+  };
+  const { users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  assert.equal((await a.tool('key', { source: 'calendly', key: token })).status, 200);
+  assert.equal(
+    (await a.tool('key', { source: 'acuity', key: 'b'.repeat(32), user: '12345' })).status,
+    200,
+  );
+  const owner = users.db.prepare('SELECT * FROM owners WHERE kind IS NOT NULL').get()!;
+  const tools = toolsFor(users, owner as never);
+  assert.equal(tools.calendly, token);
+  assert.deepEqual(tools.acuity, { key: 'b'.repeat(32), user: '12345' });
+});

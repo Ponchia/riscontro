@@ -1,8 +1,8 @@
 import type { Fetcher } from '../http.js';
 import { RiscontroError, invariant } from '../errors.js';
 import { array, object, text } from '../validation.js';
-import { addDays, dateInZone, days } from '../time.js';
-import { remote } from './remote.js';
+import { addDays, dateInZone, day, days } from '../time.js';
+import { post, remote } from './remote.js';
 import type { Tools } from './settings.js';
 import type { Reading } from './signals.js';
 
@@ -15,6 +15,12 @@ export const outcomeSources = {
   typeform: { metric: 'enquiries', goal: 'enquiries' },
   tally: { metric: 'enquiries', goal: 'enquiries' },
   gumroad: { metric: 'orders', goal: 'orders' },
+  acuity: { metric: 'bookings', goal: 'bookings' },
+  jotform: { metric: 'enquiries', goal: 'enquiries' },
+  fillout: { metric: 'enquiries', goal: 'enquiries' },
+  hubspot: { metric: 'enquiries', goal: 'enquiries' },
+  eventbrite: { metric: 'signups', goal: 'signups' },
+  polar: { metric: 'orders', goal: 'orders' },
 } as const;
 export type OutcomeSource = keyof typeof outcomeSources;
 export const isOutcomeSource = (source: string): source is OutcomeSource =>
@@ -41,6 +47,9 @@ export async function outcomes(
     const stamp = Date.parse(text(value));
     invariant(Number.isFinite(stamp), 'Missing date.');
     const day = new Date(stamp).toISOString().slice(0, 10);
+    tally(day);
+  };
+  const tally = (day: string) => {
     if (totals.has(day)) totals.set(day, totals.get(day)! + 1);
   };
   /** Follows pages to the end. A partial list would look like a quiet month. */
@@ -147,6 +156,174 @@ export async function outcomes(
       },
       (row) => add(row.submittedAt),
     );
+  } else if (source === 'acuity') {
+    const { user, key } = tools.acuity!;
+    const most = 1000;
+    // An appointment cannot take place before it was booked, so this covers every new booking.
+    const range = { minDate: from, max: String(most), direction: 'ASC', excludeForms: 'true' };
+    const rows = array(
+      await remote(fetcher, 'https://acuityscheduling.com/api/v1/appointments' + query(range), {
+        headers: { Authorization: 'Basic ' + Buffer.from(user + ':' + key).toString('base64') },
+      }),
+    );
+    if (rows.length >= most)
+      throw new RiscontroError('ROW_LIMIT', 'This account has more activity than we can read.');
+    // "June 17, 2026" is the business's own calendar day. Do not move it to another zone.
+    for (const row of rows) {
+      const stamp = Date.parse(text(object(row).dateCreated) + ' UTC');
+      invariant(Number.isFinite(stamp), 'Missing date.');
+      tally(new Date(stamp).toISOString().slice(0, 10));
+    }
+  } else if (source === 'jotform') {
+    const { key, form, region } = tools.jotform!;
+    const size = 100;
+    const base =
+      'https://' +
+      (region === 'eu' ? 'eu-api' : 'api') +
+      '.jotform.com/form/' +
+      form +
+      '/submissions';
+    let offset = 0;
+    const range = () =>
+      query({
+        limit: String(size),
+        offset: String(offset),
+        orderby: 'created_at',
+        filter: JSON.stringify({ 'created_at:gt': from + ' 00:00:00' }),
+      });
+    await every(
+      base + range(),
+      { APIKEY: key },
+      (answer) => {
+        const rows = array(answer.content);
+        offset += size;
+        return { rows, next: rows.length === size ? base + range() : undefined };
+      },
+      (row) => {
+        // The time has no zone, so its calendar day is used as it is.
+        if (row.status !== 'DELETED') tally(day(text(row.created_at).slice(0, 10)));
+      },
+    );
+  } else if (source === 'fillout') {
+    const { key, form, region } = tools.fillout!;
+    const size = 150;
+    const base =
+      'https://' +
+      (region === 'eu' ? 'eu-api' : 'api') +
+      '.fillout.com/v1/api/forms/' +
+      form +
+      '/submissions';
+    let offset = 0;
+    const range = () =>
+      query({
+        limit: String(size),
+        offset: String(offset),
+        afterDate: since,
+        beforeDate: until,
+      });
+    await every(
+      base + range(),
+      bearer(key),
+      (answer) => {
+        offset += size;
+        const more = Number(answer.totalResponses) > offset;
+        return { rows: array(answer.responses), next: more ? base + range() : undefined };
+      },
+      (row) => add(row.submissionTime),
+    );
+  } else if (source === 'hubspot') {
+    // Only the creation date is requested. Names and addresses are never sent to us.
+    const url = 'https://api.hubapi.com/crm/v3/objects/contacts/search';
+    let after: string | undefined;
+    for (let page = 0; ; page++) {
+      if (page === pages)
+        throw new RiscontroError('ROW_LIMIT', 'This account has more activity than we can read.');
+      const answer = object(
+        await remote(
+          fetcher,
+          url,
+          post(
+            {
+              filterGroups: [
+                {
+                  filters: [
+                    {
+                      propertyName: 'createdate',
+                      operator: 'BETWEEN',
+                      value: String(Date.parse(since)),
+                      highValue: String(Date.parse(until) - 1),
+                    },
+                  ],
+                },
+              ],
+              sorts: [{ propertyName: 'createdate', direction: 'ASCENDING' }],
+              properties: ['createdate'],
+              limit: 200,
+              ...(after ? { after } : {}),
+            },
+            tools.hubspot!,
+          ),
+        ),
+      );
+      for (const row of array(answer.results)) add(object(row).createdAt);
+      const next = answer.paging ? object(answer.paging).next : undefined;
+      if (!next) break;
+      after = text(object(next).after);
+    }
+  } else if (source === 'eventbrite') {
+    const headers = bearer(tools.eventbrite!);
+    const root = 'https://www.eventbriteapi.com/v3/';
+    const mine = object(await remote(fetcher, root + 'users/me/organizations/', { headers }));
+    for (const entry of array(mine.organizations)) {
+      const id = text(object(entry).id);
+      invariant(/^\d{1,24}$/.test(id), 'Unexpected organization.');
+      const base = root + 'organizations/' + id + '/attendees/';
+      const range = { status: 'attending', changed_since: since.slice(0, 19) + 'Z' };
+      await every(
+        base + query(range),
+        headers,
+        (answer) => {
+          const page = object(answer.pagination);
+          return {
+            rows: array(answer.attendees),
+            next:
+              page.has_more_items === true
+                ? base + query({ ...range, continuation: text(page.continuation) })
+                : undefined,
+          };
+        },
+        (row) => {
+          if (row.cancelled !== true && row.refunded !== true) add(row.created);
+        },
+      );
+    }
+  } else if (source === 'polar') {
+    const base = 'https://api.polar.sh/v1/orders/';
+    let page = 1;
+    const range = () =>
+      query({
+        created_after: since,
+        created_before: until,
+        sorting: 'created_at',
+        limit: '100',
+        page: String(page),
+      });
+    await every(
+      base + range(),
+      bearer(tools.polar!),
+      (answer) => {
+        const more = Number(object(answer.pagination).max_page) > page;
+        page++;
+        return { rows: array(answer.items), next: more ? base + range() : undefined };
+      },
+      (row) => {
+        // A renewal is not a new order.
+        const fresh =
+          row.billing_reason === 'purchase' || row.billing_reason === 'subscription_create';
+        if (fresh && (row.status === 'paid' || row.status === 'partially_refunded'))
+          add(row.created_at);
+      },
+    );
   } else {
     const base = 'https://api.gumroad.com/v2/sales';
     const range = { after: addDays(from, -1), before: addDays(today, 1) };
@@ -170,7 +347,11 @@ export async function outcomes(
     rows: [...totals].map(([day, count]) => ({ source, metric, day, count })),
     snapshot: {
       date: today,
-      note: 'Daily counts by the day they were made, UTC. Cancelled or refunded ones are left out.',
+      note:
+        (source === 'acuity' || source === 'jotform'
+          ? 'Daily counts by the day they were made, on the calendar of the service. '
+          : 'Daily counts by the day they were made, UTC. ') +
+        'Cancelled or refunded ones are left out.',
       items: [],
     },
   };

@@ -51,6 +51,7 @@ const mastodonServers = [
   'fosstodon.org',
   'infosec.exchange',
 ];
+const peertubeServers = ['framatube.org', 'tilvids.com', 'makertube.net', 'peertube.tv'];
 const fixedHosts = new Set([
   'www.youtube.com',
   'public.api.bsky.app',
@@ -61,9 +62,21 @@ const fixedHosts = new Set([
   'api.stackexchange.com',
   'vimeo.com',
   'speakerdeck.com',
+  'public-api.wordpress.com',
+  'api.dailymotion.com',
+  'api.mixcloud.com',
+  'lobste.rs',
+  'huggingface.co',
+  'qiita.com',
   ...mastodonServers,
+  ...peertubeServers,
 ]);
-const substack = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.substack\.com$/;
+/** One label under a service that gives every author a subdomain. */
+const label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const substack = new RegExp('^' + label + '\\.substack\\.com$');
+const ghost = new RegExp('^' + label + '\\.ghost\\.io$');
+const tumblr = new RegExp('^' + label + '\\.tumblr\\.com$');
+const domain = new RegExp('^(?:' + label + '\\.)+[a-z]{2,63}$');
 
 /** Every destination is a fixed platform host. An owner's handle never selects another origin. */
 function permitted(url: string) {
@@ -74,7 +87,10 @@ function permitted(url: string) {
       !target.username &&
       !target.password &&
       !target.hash &&
-      (fixedHosts.has(target.hostname) || substack.test(target.hostname)),
+      (fixedHosts.has(target.hostname) ||
+        substack.test(target.hostname) ||
+        ghost.test(target.hostname) ||
+        tumblr.test(target.hostname)),
     'Unapproved content source.',
   );
 }
@@ -289,6 +305,7 @@ const handleFrom = (input: string, prefixes: string[]) => {
   return value.replace(/^@/, '').split(/[/?#]/)[0]!;
 };
 
+const wordpress = 'https://public-api.wordpress.com/rest/v1.1/sites/';
 /** Answer number, title, score, comments, date and tags. No names or bodies. */
 const stackFields = '!)r(4-N)3gsMeVWt.OoiVzgg';
 
@@ -688,6 +705,329 @@ export const platforms = {
       });
     },
   },
+  wordpress: {
+    label: 'WordPress',
+    handle: 'Blog address',
+    example: 'yourname.wordpress.com',
+    counts: ['likes', 'comments'],
+    // WordPress.com answers for its own blogs and for sites connected through Jetpack.
+    // The address is a parameter. Requests go to WordPress.com only.
+    parse(input) {
+      const site = handleFrom(input, []).toLowerCase();
+      return domain.test(site) && site.length <= 253 ? site : undefined;
+    },
+    async audience(handle, get) {
+      const site = object(json(await get(wordpress + handle + '?fields=subscribers_count')));
+      return count(site.subscribers_count);
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            wordpress +
+              handle +
+              '/posts/?' +
+              new URLSearchParams({
+                number: String(maximumPosts),
+                type: 'post',
+                fields: 'ID,title,date,URL,like_count,discussion,categories',
+              }),
+          ),
+        ),
+      );
+      return array(data.posts).flatMap((row) => {
+        const post = object(row),
+          url = publicLink(text(post.URL));
+        if (!url) return [];
+        // Categories arrive in alphabetical order, so the first of several says nothing.
+        const categories = Object.keys(post.categories ? object(post.categories) : {});
+        const topic = categories.length === 1 ? categories[0]! : '';
+        return [
+          {
+            key: String(count(post.ID)),
+            url,
+            title: plainTitle(decode(words(post.title))),
+            format: 'article',
+            topic: topic === 'Uncategorized' ? '' : topicName(decode(topic)),
+            published: published(post.date),
+            counts: known({
+              likes: post.like_count,
+              comments: post.discussion ? object(post.discussion).comment_count : undefined,
+            }),
+          },
+        ];
+      });
+    },
+  },
+  ghost: {
+    label: 'Ghost',
+    handle: 'Publication name',
+    example: 'yourname.ghost.io',
+    counts: [],
+    parse(input) {
+      const name = handleFrom(input, [])
+        .toLowerCase()
+        .replace(/\.ghost\.io$/, '');
+      return ghost.test(name + '.ghost.io') ? name : undefined;
+    },
+    read: async (handle, get) => feedPosts(await get('https://' + handle + '.ghost.io/rss/')),
+  },
+  tumblr: {
+    label: 'Tumblr',
+    handle: 'Blog name',
+    example: 'yourname',
+    counts: [],
+    parse(input) {
+      const name = handleFrom(input, ['tumblr.com/'])
+        .toLowerCase()
+        .replace(/\.tumblr\.com$/, '');
+      return tumblr.test(name + '.tumblr.com') ? name : undefined;
+    },
+    read: async (handle, get) => feedPosts(await get('https://' + handle + '.tumblr.com/rss')),
+  },
+  dailymotion: {
+    label: 'Dailymotion',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['views', 'likes'],
+    parse(input) {
+      const name = handleFrom(input, ['dailymotion.com/user/', 'dailymotion.com/']);
+      return /^[A-Za-z0-9_.-]{1,60}$/.test(name) ? name : undefined;
+    },
+    async audience(handle, get) {
+      const user = await get(
+        'https://api.dailymotion.com/user/' + handle + '?fields=followers_total',
+      );
+      return count(object(json(user)).followers_total);
+    },
+    async read(handle, get) {
+      const data = object(
+        json(
+          await get(
+            'https://api.dailymotion.com/user/' +
+              handle +
+              '/videos?' +
+              new URLSearchParams({
+                fields: 'id,title,created_time,views_total,likes_total,tags',
+                sort: 'recent',
+                limit: String(maximumPosts),
+              }),
+          ),
+        ),
+      );
+      return array(data.list).map((row) => {
+        const post = object(row),
+          id = text(post.id);
+        invariant(/^x[a-z0-9]{1,20}$/.test(id), 'Unexpected video.');
+        return {
+          key: id,
+          url: 'https://www.dailymotion.com/video/' + id,
+          title: plainTitle(words(post.title)),
+          format: 'video',
+          topic: Array.isArray(post.tags) ? topicName(post.tags[0]) : '',
+          published: published(new Date(count(post.created_time) * 1000).toISOString()),
+          counts: known({ views: post.views_total, likes: post.likes_total }),
+        };
+      });
+    },
+  },
+  peertube: {
+    label: 'PeerTube',
+    handle: 'Full address',
+    example: 'name@tilvids.com',
+    counts: ['views', 'likes', 'comments'],
+    parse(input) {
+      const link = /^https:\/\/([a-z0-9.-]+)\/a\/([A-Za-z0-9_.]{1,50})(?:[/?#].*)?$/.exec(
+        input.trim(),
+      );
+      const [name, server] = link
+        ? [link[2]!, link[1]!]
+        : (input.trim().replace(/^@/, '').split('@') as [string, string | undefined]);
+      return server &&
+        /^[A-Za-z0-9_.]{1,50}$/.test(name) &&
+        peertubeServers.includes(server.toLowerCase())
+        ? name + '@' + server.toLowerCase()
+        : undefined;
+    },
+    async read(handle, get) {
+      const [name, server] = handle.split('@') as [string, string];
+      const data = object(
+        json(
+          await get(
+            'https://' + server + '/api/v1/accounts/' + name + '/videos?count=50&sort=-publishedAt',
+          ),
+        ),
+      );
+      return array(data.data).flatMap((row) => {
+        const post = object(row),
+          id = text(post.uuid),
+          url = publicLink(text(post.url));
+        invariant(/^[0-9a-f-]{36}$/.test(id), 'Unexpected video.');
+        if (!url) return [];
+        return [
+          {
+            key: id,
+            url,
+            title: plainTitle(words(post.name)),
+            format: 'video',
+            topic: Array.isArray(post.tags) ? topicName(post.tags[0]) : '',
+            published: published(post.publishedAt),
+            counts: known({ views: post.views, likes: post.likes, comments: post.comments }),
+          },
+        ];
+      });
+    },
+  },
+  mixcloud: {
+    label: 'Mixcloud',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['views', 'likes', 'comments'],
+    parse(input) {
+      const name = handleFrom(input, ['mixcloud.com/']);
+      return /^[A-Za-z0-9_-]{1,60}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const data = object(
+        json(await get('https://api.mixcloud.com/' + handle + '/cloudcasts/?limit=50')),
+      );
+      return array(data.data).map((row) => {
+        const post = object(row),
+          url = publicLink(text(post.url));
+        invariant(url && url.startsWith('https://www.mixcloud.com/'), 'Unexpected show.');
+        const plays = count(post.play_count),
+          // A creator who hides plays gets zeros for plays and favorites alike.
+          shown = plays > 0;
+        const tag = Array.isArray(post.tags) && post.tags.length ? object(post.tags[0]).name : '';
+        return {
+          key: url,
+          url,
+          title: plainTitle(words(post.name)),
+          format: 'episode',
+          topic: topicName(tag),
+          published: published(post.created_time),
+          counts: known({
+            views: shown ? plays : undefined,
+            likes: shown ? post.favorite_count : undefined,
+            comments: post.comment_count,
+          }),
+        };
+      });
+    },
+  },
+  huggingface: {
+    label: 'Hugging Face',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['likes'],
+    parse(input) {
+      const name = handleFrom(input, ['huggingface.co/', 'hf.co/']);
+      return /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const kinds = [
+        ['models', 'model', ''],
+        ['datasets', 'dataset', 'datasets/'],
+        ['spaces', 'app', 'spaces/'],
+      ] as const;
+      const found = await Promise.all(
+        kinds.map(async ([path, format, prefix]) => {
+          const rows = array(
+            json(
+              await get(
+                'https://huggingface.co/api/' +
+                  path +
+                  '?' +
+                  new URLSearchParams({
+                    author: handle,
+                    sort: 'createdAt',
+                    direction: '-1',
+                    limit: String(maximumPosts),
+                  }),
+              ),
+            ),
+          );
+          return rows.map((row) => {
+            const post = object(row),
+              id = text(post.id);
+            invariant(/^[\w.-]{1,96}\/[\w.-]{1,96}$/.test(id), 'Unexpected repository.');
+            return {
+              key: prefix + id,
+              url: 'https://huggingface.co/' + prefix + id,
+              title: plainTitle(id.slice(id.indexOf('/') + 1)),
+              format,
+              topic: topicName(post.pipeline_tag),
+              published: published(post.createdAt),
+              // Downloads cover the last 30 days only, so they are not a total to compare.
+              counts: known({ likes: post.likes }),
+            };
+          });
+        }),
+      );
+      return found.flat().sort((a, b) => (a.published < b.published ? 1 : -1));
+    },
+  },
+  lobsters: {
+    label: 'Lobsters',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['likes', 'comments'],
+    parse(input) {
+      const name = handleFrom(input, ['lobste.rs/~', 'lobste.rs/u/']);
+      return /^[A-Za-z0-9_-]{1,24}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      const rows = array(json(await get('https://lobste.rs/~' + handle + '/stories.json')));
+      return rows.map((row) => {
+        const post = object(row),
+          id = text(post.short_id),
+          score = Number(post.score);
+        invariant(/^[a-z0-9]{4,10}$/.test(id) && Number.isSafeInteger(score), 'Unexpected story.');
+        return {
+          key: id,
+          url: 'https://lobste.rs/s/' + id,
+          title: plainTitle(words(post.title)),
+          format: 'post',
+          topic: Array.isArray(post.tags) ? topicName(post.tags[0]) : '',
+          published: published(post.created_at),
+          counts: known({ likes: score < 0 ? undefined : score, comments: post.comment_count }),
+        };
+      });
+    },
+  },
+  qiita: {
+    label: 'Qiita',
+    handle: 'Username',
+    example: 'yourname',
+    counts: ['likes', 'comments'],
+    // Without a key the API answers 60 requests an hour for one address.
+    daily: 600,
+    parse(input) {
+      const name = handleFrom(input, ['qiita.com/']);
+      return /^[A-Za-z0-9_@-]{1,40}$/.test(name) ? name : undefined;
+    },
+    async read(handle, get) {
+      // Every entry carries its whole text, so ask for fewer of them.
+      const rows = array(
+        json(await get('https://qiita.com/api/v2/users/' + handle + '/items?per_page=20')),
+      );
+      return rows.map((row) => {
+        const post = object(row),
+          id = text(post.id);
+        invariant(/^[0-9a-f]{20}$/.test(id), 'Unexpected article.');
+        const tag = Array.isArray(post.tags) && post.tags.length ? object(post.tags[0]).name : '';
+        return {
+          key: id,
+          url: 'https://qiita.com/' + handle + '/items/' + id,
+          title: plainTitle(words(post.title)),
+          format: 'article',
+          topic: topicName(tag),
+          published: published(post.created_at),
+          counts: known({ likes: post.likes_count, comments: post.comments_count }),
+        };
+      });
+    },
+  },
 } satisfies Record<string, Platform>;
 export type PlatformId = keyof typeof platforms;
 export const platformIds = Object.keys(platforms) as PlatformId[];
@@ -717,9 +1057,63 @@ export const keyedLabels: Record<string, string> = {
   mailerlite: 'MailerLite',
   buzzsprout: 'Buzzsprout',
   transistor: 'Transistor',
+  buttondown: 'Buttondown',
+  emailoctopus: 'EmailOctopus',
+  getresponse: 'GetResponse',
 };
 export const platformLabel = (id: string) =>
   isPlatform(id) ? platforms[id].label : (keyedLabels[id] ?? manualPlatforms[id] ?? 'Other');
+const homes: [RegExp, PlatformId][] = [
+  [/(?:^|\.)youtube\.com$/, 'youtube'],
+  [/^bsky\.app$|\.bsky\.social$/, 'bluesky'],
+  [/\.substack\.com$/, 'substack'],
+  [/^medium\.com$/, 'medium'],
+  [/^dev\.to$/, 'devto'],
+  [/^podcasts\.apple\.com$/, 'podcast'],
+  [/^news\.ycombinator\.com$/, 'hackernews'],
+  [/^stackoverflow\.com$/, 'stackoverflow'],
+  [/^vimeo\.com$/, 'vimeo'],
+  [/^speakerdeck\.com$/, 'speakerdeck'],
+  [/\.wordpress\.com$/, 'wordpress'],
+  [/\.ghost\.io$/, 'ghost'],
+  [/(?:^|\.)tumblr\.com$/, 'tumblr'],
+  [/^dailymotion\.com$/, 'dailymotion'],
+  [/^mixcloud\.com$/, 'mixcloud'],
+  [/^(?:huggingface\.co|hf\.co)$/, 'huggingface'],
+  [/^lobste\.rs$/, 'lobsters'],
+  [/^qiita\.com$/, 'qiita'],
+];
+/** Which platform a pasted profile link belongs to. A plain name fits many, so it is not guessed. */
+export function platformOf(input: string): PlatformId | undefined {
+  const value = input.trim();
+  if (value.length > 300) return;
+  const address = /^@?[A-Za-z0-9_.]{1,50}@([a-z0-9.-]+)$/i.exec(value)?.[1]?.toLowerCase();
+  if (address)
+    return mastodonServers.includes(address)
+      ? 'mastodon'
+      : peertubeServers.includes(address)
+        ? 'peertube'
+        : undefined;
+  if (/^UC[A-Za-z0-9_-]{22}$/.test(value)) return 'youtube';
+  if (!/[./]/.test(value)) return;
+  const host = URL.parse(
+    /^https?:\/\//i.test(value) ? value : 'https://' + value,
+  )?.hostname.replace(/^www\./, '');
+  if (!host) return;
+  if (mastodonServers.includes(host)) return 'mastodon';
+  if (peertubeServers.includes(host)) return 'peertube';
+  return homes.find(([pattern]) => pattern.test(host))?.[1];
+}
+/** A chosen platform stays. Without one, the link has to tell. */
+export function choosePlatform(platform: string, input: string) {
+  const found = platform || platformOf(input);
+  if (!found)
+    throw new RiscontroError(
+      'CONFIG',
+      'We do not recognize this link. Choose the platform, or import a file for places we cannot read.',
+    );
+  return found;
+}
 export function parseHandle(platform: string, input: string) {
   invariant(isPlatform(platform), 'Choose a supported platform.');
   const handle = input.length <= 300 ? platforms[platform].parse(input) : undefined;
@@ -735,7 +1129,8 @@ export function parseHandle(platform: string, input: string) {
         (platform === 'youtube'
           ? ' On your channel page open More, then Share channel and Copy channel ID.'
           : '') +
-        (platform === 'mastodon' ? ' Supported servers: ' + mastodonServers.join(', ') + '.' : ''),
+        (platform === 'mastodon' ? ' Supported servers: ' + mastodonServers.join(', ') + '.' : '') +
+        (platform === 'peertube' ? ' Supported servers: ' + peertubeServers.join(', ') + '.' : ''),
     );
   return handle;
 }

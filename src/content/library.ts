@@ -456,13 +456,21 @@ export function libraryItems(db: DatabaseSync, workspace: string, from: string):
     )
     .all(workspace, from) as unknown as Omit<LibraryItem, 'counts'>[];
   const counts = new Map<string, Counts>();
-  const readings = db
-    .prepare(
-      `SELECT r.item,r.metric,r.value,MAX(r.day) FROM content_readings r
-       JOIN content_items i ON i.workspace=r.workspace AND i.id=r.item
-       WHERE r.workspace=? AND i.published>=? GROUP BY r.item,r.metric`,
-    )
-    .all(workspace, from);
+  // The whole library needs no join. The index already holds readings by day,
+  // so the last one written into the map is the latest.
+  const readings = from
+    ? db
+        .prepare(
+          `SELECT r.item,r.metric,r.value,MAX(r.day) FROM content_readings r
+           JOIN content_items i ON i.workspace=r.workspace AND i.id=r.item
+           WHERE r.workspace=? AND i.published>=? GROUP BY r.item,r.metric`,
+        )
+        .all(workspace, from)
+    : db
+        .prepare(
+          'SELECT item,metric,value FROM content_readings WHERE workspace=? ORDER BY item,metric,day',
+        )
+        .all(workspace);
   for (const r of readings) {
     const item = counts.get(String(r.item)) ?? {};
     item[r.metric as ContentMetric] = Number(r.value);

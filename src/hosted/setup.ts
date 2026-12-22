@@ -7,7 +7,7 @@ import { invariant } from '../errors.js';
 import { toolsSchema } from './settings.js';
 import { snapshot } from './signals.js';
 import { followAccount } from '../content/library.js';
-import { parseHandle } from '../content/platforms.js';
+import { choosePlatform, parseHandle } from '../content/platforms.js';
 import {
   type Grant,
   type Owner,
@@ -134,7 +134,11 @@ export function plan(input: unknown, grant?: Grant): Plan {
   if (s.kind === 'creator') {
     invariant(s.name.trim(), 'Add a name.');
     // Refuse a mistyped address before the workspace exists.
-    for (const account of s.accounts) parseHandle(account.platform, account.handle);
+    const accounts = s.accounts.map(({ platform, handle }) => ({
+      platform: choosePlatform(platform, handle),
+      handle,
+    }));
+    for (const account of accounts) parseHandle(account.platform, account.handle);
     return {
       kind: s.kind,
       host: null,
@@ -142,7 +146,7 @@ export function plan(input: unknown, grant?: Grant): Plan {
       source: 'manual',
       config: undefined,
       name: s.name.trim(),
-      accounts: s.accounts,
+      accounts,
     };
   }
   if (s.kind === 'website') {

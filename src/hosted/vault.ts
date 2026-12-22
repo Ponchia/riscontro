@@ -38,6 +38,7 @@ export function unseal(users: Accounts, bound: string, value: string) {
 }
 
 const key = z.string().check(z.minLength(8), z.maxLength(400), z.regex(/^[\x21-\x7e]+$/));
+const region = z.enum(['us', 'eu']);
 const forms = {
   plausible: z.strictObject({
     key,
@@ -67,6 +68,25 @@ const forms = {
     key: z.string().check(z.regex(/^tly-[A-Za-z0-9_-]{8,200}$/)),
     form: z.string().check(z.maxLength(300)),
   }),
+  jotform: z.strictObject({
+    key: z.string().check(z.regex(/^[A-Za-z0-9]{20,100}$/)),
+    form: z.string().check(z.maxLength(300)),
+    region,
+  }),
+  fillout: z.strictObject({
+    key: z.string().check(z.regex(/^[A-Za-z0-9_-]{20,300}$/)),
+    form: z.string().check(z.maxLength(300)),
+    region,
+  }),
+  acuity: z.strictObject({
+    key: z.string().check(z.regex(/^[A-Za-z0-9]{16,100}$/)),
+    user: z.string().check(z.regex(/^\d{1,12}$/)),
+  }),
+  hubspot: z.strictObject({
+    key: z.string().check(z.regex(/^pat-[a-z]{2,4}\d{0,2}-[A-Za-z0-9-]{20,100}$/)),
+  }),
+  eventbrite: z.strictObject({ key: z.string().check(z.regex(/^[A-Z0-9]{16,40}$/)) }),
+  polar: z.strictObject({ key: z.string().check(z.regex(/^polar_oat_[A-Za-z0-9_-]{16,200}$/)) }),
   slack: z.strictObject({
     key: z
       .string()
@@ -93,15 +113,19 @@ function grantFor(source: Source, input: unknown, host: string | null): Partial<
   const value = parsed.data as Record<string, string | undefined>;
   if (source === 'stripe') return { stripe: value.key };
   if (source === 'slack') return { slack: value.key };
-  if (source === 'calcom' || source === 'calendly' || source === 'gumroad')
+  if (['calcom', 'calendly', 'gumroad', 'hubspot', 'eventbrite', 'polar'].includes(source))
     return { [source]: value.key };
-  if (source === 'typeform' || source === 'tally') {
+  if (source === 'acuity') return { acuity: { key: value.key!, user: value.user! } };
+  if (['typeform', 'tally', 'jotform', 'fillout'].includes(source)) {
     // People copy the form's address. Its last part is the ID.
     const form =
-      /\/(?:to|r|forms?)\/([A-Za-z0-9]{4,40})(?:[/?#]|$)/.exec(value.form!)?.[1] ??
+      /\/(?:to|r|t|forms?)\/([A-Za-z0-9]{4,40})(?:[/?#]|$)/.exec(value.form!)?.[1] ??
+      /^https:\/\/(?:[a-z]+\.)?jotform\.com\/(\d{8,20})(?:[/?#]|$)/.exec(value.form!.trim())?.[1] ??
       /^[A-Za-z0-9]{4,40}$/.exec(value.form!.trim())?.[0];
     if (!form) throw new RiscontroError('CONFIG', 'Copy the form link or its ID.');
-    return { [source]: { key: value.key!, form } };
+    return {
+      [source]: { key: value.key!, form, ...(value.region ? { region: value.region } : {}) },
+    };
   }
   if (source === 'mailchimp')
     return {

@@ -65,9 +65,11 @@ riscontro init --project ID             Add any combination of the following sou
   --artifacthub PACKAGE_UUID --dockerhub OWNER/REPO --pypi NORMALIZED_NAME
   --gsc PROPERTY [--google-ai] --bing URL --bing-timezone ZONE [--bing-crawl]
 riscontro content [--days 90] [--demo] [--json]  See which of your posts did better than usual
-riscontro content add PLATFORM ACCOUNT   Follow a public account: youtube, bluesky, mastodon,
-                                         substack, medium, devto, podcast, hackernews,
-                                         stackoverflow, vimeo or speakerdeck
+riscontro content add LINK               Follow a public account by its profile link
+riscontro content add PLATFORM ACCOUNT   Or name it: youtube, bluesky, mastodon, substack, medium,
+                                         devto, podcast, hackernews, stackoverflow, vimeo,
+                                         speakerdeck, wordpress, ghost, tumblr, dailymotion,
+                                         peertube, mixcloud, huggingface, lobsters or qiita
 riscontro content sync                   Read your followed accounts again
 riscontro content import --input FILE    Add an export from LinkedIn, X, YouTube Studio or Meta,
                                          or your own CSV

@@ -13,7 +13,7 @@ Try the synthetic report, then follow one public account.
 
 ```sh
 node dist/cli.js content --demo
-node dist/cli.js content add bluesky name.bsky.social
+node dist/cli.js content add https://bsky.app/profile/name.bsky.social
 node dist/cli.js content
 ```
 
@@ -36,6 +36,9 @@ The menu follows it. Other pages stay in English.
 
 ## Accounts you can follow
 
+Paste the link of your public profile. Riscontro finds the platform from it. You
+can also choose the platform and enter the name as shown here.
+
 | Platform       | What to enter                                                                                                                       | Public counts                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | YouTube        | Channel ID starting with `UC`. On the channel page open More, then Share channel and Copy channel ID.                               | Views and likes                                     |
@@ -48,11 +51,21 @@ The menu follows it. Other pages stay in English.
 | Stack Overflow | Profile link or user number. Answers only.                                                                                          | Score as likes, comments                            |
 | Vimeo          | Username                                                                                                                            | Plays, likes and comments when the owner shows them |
 | Speaker Deck   | Username                                                                                                                            | None                                                |
+| WordPress      | Blog address on wordpress.com, or your own domain when the site is connected through Jetpack and public                             | Likes and comments                                  |
+| Ghost          | Publication name, for example `letters` for letters.ghost.io                                                                        | None                                                |
+| Tumblr         | Blog name                                                                                                                           | None                                                |
+| Dailymotion    | Username                                                                                                                            | Views and likes                                     |
+| PeerTube       | `name@tilvids.com`. Also framatube.org, makertube.net and peertube.tv.                                                              | Views, likes and comments                           |
+| Mixcloud       | Username                                                                                                                            | Plays, likes and comments when the owner shows them |
+| Hugging Face   | Username. Models, datasets and apps.                                                                                                | Likes                                               |
+| Lobsters       | Username. Stories only.                                                                                                             | Score as likes, comments                            |
+| Qiita          | Username                                                                                                                            | Likes and comments                                  |
 | Podcast        | Apple Podcasts link or number                                                                                                       | None                                                |
 
 Riscontro reads these without a password or key. Each check covers the latest
-posts the platform returns, up to 50. YouTube returns 15 and Vimeo 20. Stack Overflow answers few requests without a key, so one server checks at
-most 250 of its accounts a day. Older posts already
+posts the platform returns, up to 50. YouTube returns 15, Vimeo and Qiita 20 and
+Lobsters 25. Stack Overflow and Qiita answer few requests without a key, so one
+server checks at most 250 and 600 of their accounts a day. Older posts already
 in your library stay there, but their counts stop updating once they leave
 that list. Replies and reposts of other people are left out.
 
@@ -66,15 +79,18 @@ These services share your counts when you give them a key. In a workspace open
 **Content**, then **Connect a newsletter or podcast tool**. This appears when
 the operator has set an encryption key.
 
-| Service    | What is read                                                | Key                                        |
-| ---------- | ----------------------------------------------------------- | ------------------------------------------ |
-| beehiiv    | Unique email opens and clicks                               | Can be limited to reading. Needs ID check  |
-| Kit        | Opens and clicks on the Pro plan, otherwise titles only     | Can be limited to viewing emails           |
-| Mailchimp  | Unique opens and clicks for the last year                   | Full access. Create one only for Riscontro |
-| Brevo      | Unique opens and clicks of campaigns from the last 150 days | Full access. Create one only for Riscontro |
-| MailerLite | Unique opens and clicks for the last year                   | Full access. Create one only for Riscontro |
-| Buzzsprout | Total downloads of public episodes                          | Full access                                |
-| Transistor | Downloads of episodes published in the last year            | Full access                                |
+| Service      | What is read                                                                  | Key                                        |
+| ------------ | ----------------------------------------------------------------------------- | ------------------------------------------ |
+| beehiiv      | Unique email opens and clicks                                                 | Can be limited to reading. Needs ID check  |
+| Kit          | Opens and clicks on the Pro plan, otherwise titles only                       | Can be limited to viewing emails           |
+| Mailchimp    | Unique opens and clicks for the last year                                     | Full access. Create one only for Riscontro |
+| Brevo        | Unique opens and clicks of campaigns from the last 150 days                   | Full access. Create one only for Riscontro |
+| MailerLite   | Unique opens and clicks for the last year                                     | Full access. Create one only for Riscontro |
+| Buzzsprout   | Total downloads of public episodes                                            | Full access                                |
+| Transistor   | Downloads of episodes published in the last year                              | Full access                                |
+| Buttondown   | Opens and clicks for the last year, when tracking is on                       | Full access                                |
+| EmailOctopus | Unique opens and clicks of the latest 25 campaigns                            | Full access. Create one only for Riscontro |
+| GetResponse  | Unique opens and clicks of the latest 25 newsletters, without automatic opens | Full access. Create one only for Riscontro |
 
 Opens and downloads appear as views, and each service is compared only with
 itself. Mail programs that load images by themselves inflate opens, so clicks
@@ -150,7 +166,8 @@ follow is updated rather than added twice.
 
 ## Followers and subscribers
 
-Bluesky, Mastodon, Kit and Mailchimp also share how many people follow you.
+Bluesky, Mastodon, WordPress, Dailymotion, Kit and Mailchimp also share how many
+people follow you.
 Riscontro keeps one reading a day from the day you connect and shows the change
 within the chosen period. Earlier days cannot be recovered. When a platform
 withholds the number, your posts are still read and nothing is shown.
@@ -171,6 +188,11 @@ withholds the number, your posts are still read and nothing is shown.
 - **Home** compares your weekly results in weeks with and without a new post.
   It needs four known weeks of each. Weeks before the oldest post we know of
   an account are left out, because we cannot tell whether they were quiet.
+
+**Worth sharing again** lists up to three posts older than 120 days that got at
+least twice the usual result of your whole library on that platform. A post you
+already repeated under the same title is left out, and so are answers,
+repositories and link votes.
 
 A result above your usual is a reason to try something similar. It cannot tell
 you why a post did well, who read it or whether it brought in work.

@@ -107,6 +107,12 @@ const names = {
   typeform: 'Typeform',
   tally: 'Tally',
   gumroad: 'Gumroad',
+  acuity: 'Acuity',
+  jotform: 'Jotform',
+  fillout: 'Fillout',
+  hubspot: 'HubSpot contacts',
+  eventbrite: 'Eventbrite',
+  polar: 'Polar',
   dependents: 'Package dependents',
   health: 'Website health',
   mailchimp: 'Mailchimp',
@@ -460,10 +466,20 @@ export function workspace(model, request, load, run, resume) {
           (s.source === 'matomo' && s.metric === 'visits')) &&
           model.source === 'manual') ||
         ((s.source === 'forms' || s.source === 'netlify') && s.metric === model.goal) ||
-        (['cal', 'calcom', 'calendly'].includes(s.source) &&
+        (['cal', 'calcom', 'calendly', 'acuity'].includes(s.source) &&
           model.goal === 'bookings' &&
           s.metric === 'bookings') ||
-        (['typeform', 'tally', 'gumroad'].includes(s.source) && s.metric === model.goal) ||
+        ([
+          'typeform',
+          'tally',
+          'jotform',
+          'fillout',
+          'hubspot',
+          'gumroad',
+          'polar',
+          'eventbrite',
+        ].includes(s.source) &&
+          s.metric === model.goal) ||
         (s.source === 'plausible' && s.metric === 'goals');
       if (local && r && model.host && s.recentDays === 7 && usable) {
         const input = { source: s.source, metric: s.metric, tag: s.tag, from: r.window.from };
@@ -820,6 +836,14 @@ export function workspace(model, request, load, run, resume) {
       tally: 'In Tally open Settings, then API keys.',
       gumroad:
         'In Gumroad open Settings, then Advanced, create an application and generate a token.',
+      acuity: 'In Acuity open Integrations, then API, and view your credentials.',
+      jotform: 'In Jotform open Settings, then API, and create a key with Read Access.',
+      fillout: 'In Fillout open Settings, then Developer, and copy the API key.',
+      hubspot:
+        'In HubSpot create a private app with one permission, crm.objects.contacts.read, and copy its token. We count new contacts a day.',
+      eventbrite:
+        'In Eventbrite open Account settings, then Developer links, then API keys, and copy the private token.',
+      polar: 'In Polar create an organization access token with orders:read only.',
       slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
     };
     source.onchange = () => {
@@ -831,7 +855,7 @@ export function workspace(model, request, load, run, resume) {
         'password',
       );
       key.autocomplete = 'off';
-      key.maxLength = 400;
+      key.maxLength = 2000;
       if (source.value === 'plausible') {
         field(
           area,
@@ -843,8 +867,15 @@ export function workspace(model, request, load, run, resume) {
         field(area, 'Goal name (optional)', 'goal', 'text', '', true).maxLength = 80;
       }
       if (source.value === 'umami') field(area, 'Website ID', 'website');
-      if (['typeform', 'tally'].includes(source.value)) field(area, 'Form link', 'form');
-      if (['calcom', 'tally', 'gumroad'].includes(source.value))
+      if (source.value === 'acuity') field(area, 'User ID', 'user').inputMode = 'numeric';
+      if (['typeform', 'tally', 'jotform', 'fillout'].includes(source.value))
+        field(area, 'Form link', 'form');
+      if (['jotform', 'fillout'].includes(source.value))
+        field(area, 'Where your account is kept', 'region', [
+          ['us', 'Standard (US)'],
+          ['eu', 'Europe'],
+        ]);
+      if (['calcom', 'tally', 'gumroad', 'acuity', 'fillout', 'eventbrite'].includes(source.value))
         area.append(
           hint(
             'This kind of key can also make changes in ' +
@@ -852,7 +883,7 @@ export function workspace(model, request, load, run, resume) {
               '. We only read with it. Create one just for this, so you can remove it any time.',
           ),
         );
-      if (['calcom', 'calendly', 'typeform', 'tally', 'gumroad'].includes(source.value))
+      if (!['plausible', 'umami', 'stripe', 'slack'].includes(source.value))
         area.append(hint('We keep daily counts only. Names, answers and amounts are not stored.'));
     };
     source.onchange();

@@ -194,6 +194,82 @@ const services: Record<
     },
     post: { key: '9', title: 'One', published: '2026-10-05', counts: { views: 12 } },
   },
+  buttondown: {
+    key: 'a1b2c3d4-0000-4000-8000-000000000000',
+    host: 'api.buttondown.com',
+    name: 'ada',
+    answers: {
+      '/v1/accounts/me': { username: 'ada', email_address: 'hidden' },
+      '/v1/emails': {
+        results: [
+          {
+            id: 'em_1',
+            subject: 'October',
+            absolute_url: 'https://buttondown.com/ada/archive/october/',
+            publish_date: '2026-10-05T08:00:00Z',
+            analytics: { opens: 40, clicks: 0, recipients: 90 },
+          },
+        ],
+      },
+    },
+    post: {
+      key: 'em_1',
+      url: 'https://buttondown.com/ada/archive/october/',
+      title: 'October',
+      published: '2026-10-05',
+      counts: { views: 40, clicks: 0 },
+    },
+  },
+  emailoctopus: {
+    key: 'eo_' + 'a'.repeat(60),
+    host: 'api.emailoctopus.com',
+    name: 'EmailOctopus',
+    answers: {
+      '/campaigns': {
+        data: [
+          { id: 'c-1', status: 'sent', subject: 'October', sent_at: '2026-10-05T08:00:00+00:00' },
+          { id: 'c-2', status: 'draft', subject: 'Later', sent_at: null },
+          { id: 'c-3', status: 'sent', subject: 'Old', sent_at: '2024-10-05T08:00:00+00:00' },
+        ],
+      },
+      '/campaigns/c-1/reports/summary': {
+        opened: { total: 60, unique: 41 },
+        clicked: { total: 9, unique: 7 },
+      },
+    },
+    post: {
+      key: 'c-1',
+      title: 'October',
+      published: '2026-10-05',
+      counts: { views: 41, clicks: 7 },
+    },
+  },
+  getresponse: {
+    key: 'a'.repeat(32),
+    host: 'api.getresponse.com',
+    name: 'Studio',
+    answers: {
+      '/v3/accounts': { accountId: 'VfEy1', companyName: 'Studio' },
+      '/v3/newsletters': [
+        {
+          newsletterId: 'N',
+          subject: 'October',
+          sendOn: '2026-10-05T08:00:00+0000',
+          sendMetrics: { status: 'finished' },
+        },
+        {
+          newsletterId: 'M',
+          subject: 'Next year',
+          sendOn: '2027-01-05T08:00:00+0000',
+          sendMetrics: { status: 'scheduled' },
+        },
+      ],
+      '/v3/newsletters/N/statistics': [
+        { uniqueOpened: 80, uniqueHumanOpened: 50, uniqueClicked: 9, uniqueHumanClicked: 6 },
+      ],
+    },
+    post: { key: 'N', title: 'October', published: '2026-10-05', counts: { views: 50, clicks: 6 } },
+  },
 };
 for (const id of keyedIds)
   test(id + ' reads posts with a key that reaches one host only', async () => {
@@ -296,6 +372,67 @@ const sources: Record<
       ],
     }),
   },
+  acuity: {
+    tools: { acuity: { key: 'a'.repeat(32), user: '12345' } },
+    count: 1,
+    answer: (url) => {
+      assert.equal(url.searchParams.get('excludeForms'), 'true');
+      return [
+        { dateCreated: 'December 18, 2026', datetime: '2027-01-05T10:00:00-0500' },
+        { dateCreated: 'June 1, 2026', datetime: '2027-01-06T10:00:00-0500' },
+      ];
+    },
+  },
+  jotform: {
+    tools: { jotform: { key: 'a'.repeat(32), form: '12345678' } },
+    count: 1,
+    answer: () => ({
+      content: [
+        { created_at: '2026-12-18 23:30:00', status: 'ACTIVE', answers: { 1: 'x' } },
+        { created_at: '2026-12-18 23:40:00', status: 'DELETED' },
+      ],
+    }),
+  },
+  fillout: {
+    tools: { fillout: { key: 'a'.repeat(32), form: 'aBcD1234' } },
+    count: 2,
+    answer: (url) => ({
+      responses: [{ submissionTime: booked, questions: ['x'] }],
+      totalResponses: 151,
+      pageCount: url.searchParams.get('offset') === '0' ? 2 : 1,
+    }),
+  },
+  hubspot: {
+    tools: { hubspot: 'pat-eu1-' + 'a'.repeat(36) },
+    count: 1,
+    answer: () => ({ total: 1, results: [{ id: '1', createdAt: booked }] }),
+  },
+  eventbrite: {
+    tools: { eventbrite: 'A'.repeat(20) },
+    count: 1,
+    answer: (url) =>
+      url.pathname === '/v3/users/me/organizations/'
+        ? { organizations: [{ id: '77' }] }
+        : {
+            attendees: [
+              { created: '2026-12-18T10:00:00Z', cancelled: false, refunded: false },
+              { created: '2026-12-18T11:00:00Z', cancelled: true, refunded: false },
+            ],
+            pagination: { has_more_items: false },
+          },
+  },
+  polar: {
+    tools: { polar: 'polar_oat_' + 'a'.repeat(30) },
+    count: 1,
+    answer: () => ({
+      items: [
+        { created_at: booked, status: 'paid', billing_reason: 'purchase' },
+        { created_at: booked, status: 'paid', billing_reason: 'subscription_cycle' },
+        { created_at: booked, status: 'refunded', billing_reason: 'purchase' },
+      ],
+      pagination: { total_count: 3, max_page: 1 },
+    }),
+  },
 };
 for (const id of Object.keys(sources) as OutcomeSource[])
   test(id + ' becomes daily counts without names, answers or amounts', async () => {
@@ -312,6 +449,39 @@ for (const id of Object.keys(sources) as OutcomeSource[])
     );
     assert.deepEqual(Object.keys(active[0]!).sort(), ['count', 'day', 'metric', 'source']);
   });
+test('untracked Buttondown letters have no counts instead of zeros', async () => {
+  const [post] = await readKeyed('buttondown', 'account', services.buttondown.key, now, async () =>
+    Response.json({
+      results: [
+        {
+          id: 'em_2',
+          subject: 'Quiet',
+          publish_date: '2026-10-05T08:00:00Z',
+          analytics: { opens: 0, clicks: 0 },
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(post!.counts, {});
+});
+test('HubSpot is asked for dates only, and European accounts use the European address', async () => {
+  let asked = '';
+  await outcomes('hubspot', { hubspot: 'pat-eu1-x' }, now, async (_url, init) => {
+    asked = String(init!.body);
+    return Response.json({ results: [] });
+  });
+  assert.deepEqual(JSON.parse(asked).properties, ['createdate']);
+  for (const [id, host] of [
+    ['jotform', 'eu-api.jotform.com'],
+    ['fillout', 'eu-api.fillout.com'],
+  ] as const) {
+    const access = { key: 'a'.repeat(32), form: '12345678', region: 'eu' as const };
+    await outcomes(id, { [id]: access }, now, async (input) => {
+      assert.equal(new URL(String(input)).hostname, host);
+      return Response.json({ content: [], responses: [], totalResponses: 0 });
+    });
+  }
+});
 test('an endless list is refused rather than cut short', async () => {
   await assert.rejects(
     outcomes('gumroad', { gumroad: 'a'.repeat(43) }, now, async () =>
