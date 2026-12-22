@@ -227,6 +227,13 @@ installed packages and the original npm source node remain in the full audit;
 no advisory, bundled dependency or failing gate is omitted. The tar replacement
 addresses [GHSA-mhqm-9wj8-w7r4](https://github.com/advisories/GHSA-mhqm-9wj8-w7r4).
 
+`init-package-json` and its dependency `promzard` are not installed, because
+[GHSA-fc4x-77cm-c82f](https://github.com/advisories/GHSA-fc4x-77cm-c82f) has no
+fixed version. Only `npm init` loads them, and the publisher never runs it.
+`reviewedRemovals` in `source.json` records the source range, the only file that
+uses it and the GHSA. Any other missing dependency still fails the check. Add
+the package back when a fixed version exists.
+
 Tar 8 uses different stream APIs. A separately hash-pinned `publisher-cli.cjs`
 entry point beside the upstream source adapts only the pinned npm/pacote archive
 calls: bounded creation, synchronous listing and validated extraction. It admits
