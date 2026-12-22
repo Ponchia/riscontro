@@ -49,7 +49,8 @@ export interface Platform {
   /** The owner names the host. Read only through the guarded site transport. */
   open?: true;
   parse(input: string): string | undefined;
-  read(handle: string, get: Get): Promise<Post[]>;
+  /** `named` receives the public name where the same answer holds it. */
+  read(handle: string, get: Get, named?: (name: string) => void): Promise<Post[]>;
   /** Public followers right now, where one extra request reveals them. */
   audience?(handle: string, get: Get): Promise<number>;
 }
@@ -243,9 +244,20 @@ export const platforms = {
       const id = handleFrom(input, ['youtube.com/channel/', 'm.youtube.com/channel/']);
       return /^UC[A-Za-z0-9_-]{22}$/.test(id) ? id : undefined;
     },
-    async read(handle, get) {
-      const xml = await get('https://www.youtube.com/feeds/videos.xml?channel_id=' + handle);
+    async read(handle, get, named) {
+      const feed = 'https://www.youtube.com/feeds/videos.xml?';
+      let xml = await get(feed + 'channel_id=' + handle);
       invariant(xml.includes('<feed'), 'Expected a channel feed.');
+      const name = plainTitle(between(xml.split('<entry>')[0]!, 'title'));
+      if (name) named?.(name);
+      // A new channel's own feed stays empty for a while. Its uploads list does not.
+      if (!xml.includes('<entry>'))
+        try {
+          xml = await get(feed + 'playlist_id=UU' + handle.slice(2));
+        } catch (error) {
+          // A channel without any video has no uploads list.
+          if (!(error instanceof RiscontroError && error.code === 'NOT_FOUND')) throw error;
+        }
       return blocks(xml, 'entry').map((entry) => {
         const id = between(entry, 'yt:videoId');
         invariant(/^[A-Za-z0-9_-]{11}$/.test(id), 'Unexpected video.');
@@ -1065,9 +1077,14 @@ export function readAudience(platform: PlatformId, handle: string, fetcher?: Fet
   const entry: Platform = platforms[platform];
   return entry.audience?.(handle, contentTransport(fetcher));
 }
-export async function readPlatform(platform: PlatformId, handle: string, fetcher?: Fetcher) {
+export async function readPlatform(
+  platform: PlatformId,
+  handle: string,
+  fetcher?: Fetcher,
+  named?: (name: string) => void,
+) {
   const entry: Platform = platforms[platform];
   const get = entry.open ? siteTransport(fetcher) : contentTransport(fetcher);
-  const posts = await entry.read(handle, get);
+  const posts = await entry.read(handle, get, named);
   return [...new Map(posts.slice(0, maximumPosts).map((post) => [post.key, post])).values()];
 }
