@@ -96,6 +96,14 @@ function count(cell, where) {
     throw Error(where + ' is not a whole number: ' + value.slice(0, 40));
   return Number(plain);
 }
+/** Captions often end with hashtags and credits. What comes first names the post. */
+const caption = (value) => {
+  const text = String(value ?? '');
+  const lead = text.slice(0, Math.max(0, text.search(/(?:^|\s)#\p{L}/u))).trim();
+  return lead.length >= 10 ? lead : text;
+};
+const hashtag = (value) =>
+  /(?:^|\s)#(\p{L}[\p{L}\p{N}_]{1,39})/u.exec(String(value ?? ''))?.[1].toLowerCase();
 const shorten = (value) => {
   const points = [
     ...String(value ?? '')
@@ -220,6 +228,7 @@ const tables = [
     comments: ['total comments'],
     shares: ['total shares'],
     format: () => 'video',
+    caption: true,
     platform: () => 'tiktok',
   },
   {
@@ -267,6 +276,7 @@ const tables = [
     likes: ['likes', 'reactions', 'me gusta'],
     comments: ['comments', 'comentarios'],
     shares: ['shares', 'veces que se ha compartido'],
+    caption: true,
     platform: (url) =>
       /(?:^|\.)instagram\.com$/.test(new URL(url).hostname) ? 'instagram' : 'facebook',
   },
@@ -300,8 +310,9 @@ function table(rows, layout, order) {
     const post = {
       date: posted(at('date'), url, order),
       platform: url || layout.source.startsWith('X') ? layout.platform(url) : undefined,
-      title: shorten(at('title')),
+      title: shorten(layout.caption ? caption(at('title')) : at('title')),
       url: url || undefined,
+      topic: layout.caption ? hashtag(at('title')) : undefined,
       format: typeof layout.format === 'function' ? layout.format() : format(at('format')),
     };
     for (const key of counts) if (places[key]) post[key] = count(at(key), where + key);

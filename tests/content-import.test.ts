@@ -85,7 +85,7 @@ test('a TikTok export gets its year from the video number, as CSV or spreadsheet
   const rows = [
     [
       'January 5',
-      'A bell at night',
+      'A bell at night #Legends #Sea Photo by Ada, CC BY 4.0',
       video('2026-12-31T23:30:00Z'),
       'January 1',
       '5',
@@ -102,6 +102,7 @@ test('a TikTok export gets its year from the video number, as CSV or spreadsheet
       platform: 'tiktok',
       title: 'A bell at night',
       url: rows[0]![2],
+      topic: 'legends',
       format: 'video',
       views: 546,
       likes: 5,

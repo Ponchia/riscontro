@@ -134,7 +134,8 @@ it found before anything is saved.
 | TikTok Studio, Analytics, Content, Download data (`.zip`)     | Total views, likes, comments and shares. Choose the longest period                                      |
 | Meta Business Suite, Content, Export lifetime totals (`.csv`) | Views, likes, comments and shares for Instagram or Facebook                                             |
 
-TikTok writes dates without a year. Riscontro takes the year from the number in
+TikTok, Instagram and Facebook posts are titled by the caption up to its first
+hashtag, which becomes the topic. TikTok writes dates without a year. Riscontro takes the year from the number in
 the video's link, which holds the time it was made.
 
 LinkedIn's account export has no post text. A post gets its title from the
@@ -202,8 +203,8 @@ withholds the number, your posts are still read and nothing is shown.
   Views on one platform are never added to or ranked against views on another.
 - Topics and formats need three settled posts. A topic comes from the
   platform's first tag. Change it under **Edit**. Your choice is kept.
-- A weekday is named only when it has five settled posts, another weekday has
-  five as well, and it reached at least 1.3× your usual result. Days are UTC.
+- A weekday is named only when it has five settled posts on three different
+  dates, another weekday has as many, and it reached at least 1.3× your usual result. Days are UTC.
 - **Home** compares your weekly results in weeks with and without a new post.
   It needs four known weeks of each. Weeks before the oldest post we know of
   an account are left out, because we cannot tell whether they were quiet.

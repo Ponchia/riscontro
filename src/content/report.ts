@@ -23,6 +23,7 @@ const restingDays = 120;
 const oneOff = new Set(['stackoverflow', 'huggingface', 'hackernews', 'lobsters']);
 /** Every post has a weekday, so chance alone makes one look good. Ask for more. */
 const minimumWeekday = 5;
+const minimumDates = 3;
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export interface ReportedPost {
@@ -280,18 +281,23 @@ export function contentReport(
     ['format', (p: ReportedPost) => p.format],
     ['weekday', (p: ReportedPost) => weekdays[new Date(p.published + 'T00:00Z').getUTCDay()]!],
   ] as const) {
-    const groups = new Map<string, number[]>();
+    const groups = new Map<string, number[]>(),
+      dates = new Map<string, Set<string>>();
     for (const post of posts) {
       const key = name(post);
       if (!key || !multiples.has(post.id)) continue;
       // A platform's only format always equals its own usual result.
       if (kind === 'format' && !varied.has(post.platform)) continue;
       groups.set(key, [...(groups.get(key) ?? []), multiples.get(post.id)!]);
+      dates.set(key, (dates.get(key) ?? new Set()).add(post.published));
     }
     // One group has nothing to be compared with.
     if (groups.size < 2) continue;
-    const ready = [...groups].filter(
-      ([, values]) => values.length >= (kind === 'weekday' ? minimumWeekday : minimumGroup),
+    const ready = [...groups].filter(([key, values]) =>
+      kind === 'weekday'
+        ? // Seven posts on one Saturday say something about that day, not about Saturdays.
+          values.length >= minimumWeekday && dates.get(key)!.size >= minimumDates
+        : values.length >= minimumGroup,
     );
     for (const [key, values] of ready)
       // A single group is worth a line only when it stands out.
@@ -376,6 +382,14 @@ export function rhythm(
     quiet: { weeks: quiet.length, typical: median(quiet) },
   };
 }
+/** Captions can be long. A suggestion needs only enough to recognize the post. */
+function brief(title: string) {
+  if ([...title].length <= 70) return title;
+  const cut = [...title].slice(0, 69).join('');
+  return (
+    (cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : cut).replace(/[\s,;:.]+$/, '') + '…'
+  );
+}
 function suggest(
   platforms: PlatformSummary[],
   best: ReportedPost[],
@@ -398,7 +412,7 @@ function suggest(
     };
   if (rising)
     return {
-      title: '“' + rising.title + '” is off to a strong start',
+      title: '“' + brief(rising.title) + '” is off to a strong start',
       detail:
         'After ' +
         rising.pace!.days +
@@ -419,7 +433,7 @@ function suggest(
   if (top && top.multiple! >= 2) {
     const { metric } = platforms.find((p) => p.platform === top.platform)!;
     return {
-      title: 'Follow up on “' + top.title + '”',
+      title: 'Follow up on “' + brief(top.title) + '”',
       detail:
         (top.basis === 'week' ? 'In its first week it got ' : 'It got ') +
         top.multiple +
