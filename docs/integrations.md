@@ -70,19 +70,19 @@ A hosted workspace shows the state beside a service before you connect it.
 
 ### Bookings, forms and sales, own key
 
-| Integration | State          | Last real check | Note                                               |
-| ----------- | -------------- | --------------- | -------------------------------------------------- |
-| Cal.com     | Not tested     |                 |                                                    |
-| Calendly    | Lightly tested | 2026-12-22      | A real key works. No booking has been counted yet. |
-| Typeform    | Not tested     |                 |                                                    |
-| Tally       | Tested         | 2026-12-22      |                                                    |
-| Gumroad     | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.    |
-| Acuity      | Not tested     |                 | Acuity includes its API in the Premium plan only.  |
-| Jotform     | Not tested     |                 |                                                    |
-| Fillout     | Not tested     |                 |                                                    |
-| HubSpot     | Not tested     |                 |                                                    |
-| Eventbrite  | Not tested     |                 |                                                    |
-| Polar       | Not tested     |                 |                                                    |
+| Integration | State          | Last real check | Note                                                                      |
+| ----------- | -------------- | --------------- | ------------------------------------------------------------------------- |
+| Cal.com     | Not tested     |                 |                                                                           |
+| Calendly    | Lightly tested | 2026-12-22      | A real key works. No booking has been counted yet.                        |
+| Typeform    | Not tested     |                 |                                                                           |
+| Tally       | Tested         | 2026-12-22      |                                                                           |
+| Gumroad     | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.                           |
+| Acuity      | Not tested     |                 | Acuity includes its API in the Premium plan only.                         |
+| Jotform     | Not tested     |                 |                                                                           |
+| Fillout     | Not tested     |                 | New accounts open Zite, a newer product. We found no forms there to test. |
+| HubSpot     | Not tested     |                 |                                                                           |
+| Eventbrite  | Not tested     |                 |                                                                           |
+| Polar       | Not tested     |                 |                                                                           |
 
 ### Websites, search and packages
 

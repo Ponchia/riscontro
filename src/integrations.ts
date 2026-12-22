@@ -71,7 +71,7 @@ export const resultStates: Record<OutcomeSource, TestState> = {
   gumroad: partly(today, 'A real key works. No sale has been counted yet.'),
   acuity: never('Acuity includes its API in the Premium plan only.'),
   jotform: never(),
-  fillout: never(),
+  fillout: never('New accounts open Zite, a newer product. We found no forms there to test.'),
   hubspot: never(),
   eventbrite: never(),
   polar: never(),
