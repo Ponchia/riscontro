@@ -328,6 +328,44 @@ test('accounts cannot select another origin and redirects are refused', async ()
   assert.equal(platformIds.length, 21);
 });
 
+test('a new YouTube channel is read from its uploads list and shown by name', async () => {
+  const db = library();
+  followAccount(db, 'n', 'youtube', channel, now);
+  const [account] = contentAccounts(db, 'n');
+  const asked: string[] = [];
+  const answers = (uploads: Response) => async (url: string | URL | Request) => {
+    const { searchParams } = new URL(String(url));
+    asked.push(searchParams.get('playlist_id') ?? 'channel');
+    return searchParams.has('playlist_id')
+      ? uploads
+      : new Response('<feed><title>Ada &amp; Films</title></feed>');
+  };
+  const none = await checkAccount(
+    db,
+    'n',
+    account!,
+    now,
+    answers(new Response('', { status: 404 })),
+  );
+  assert.deepEqual([none.status, none.posts], ['success', 0]);
+  const waiting = contentReport(db, 'n', now);
+  assert.equal(waiting.accounts[0]!.name, 'Ada & Films');
+  assert.match(waiting.suggestion.title, /will appear here/);
+  // Only a missing list means no videos. Any other failure is reported.
+  const failed = await checkAccount(
+    db,
+    'n',
+    account!,
+    at(1),
+    answers(new Response('', { status: 500 })),
+  );
+  assert.equal(failed.status, 'failed');
+  const first = feed(video('abcdefghijk', 'First film', '2026-07-01', 0));
+  const found = await checkAccount(db, 'n', account!, at(2), answers(new Response(first)));
+  assert.deepEqual([found.status, found.added], ['success', 1]);
+  assert.deepEqual(new Set(asked), new Set(['channel', 'UU' + 'a'.repeat(22)]));
+  db.close();
+});
 test('checks store changes only, keep history on failure and respect an owner’s topic', async () => {
   const db = library();
   followAccount(db, 'a', 'youtube', channel, now);

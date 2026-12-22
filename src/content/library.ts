@@ -248,6 +248,7 @@ async function readAccount(
   now: Date,
   fetcher?: Fetcher,
   secret?: string,
+  named?: (name: string) => void,
 ) {
   if (isKeyed(platform)) {
     if (!secret)
@@ -255,7 +256,7 @@ async function readAccount(
     return readKeyed(platform, handle, secret, now, fetcher);
   }
   invariant(isPlatform(platform), 'Unsupported platform.');
-  return readPlatform(platform, handle, fetcher);
+  return readPlatform(platform, handle, fetcher, named);
 }
 /** Extra detail. Posts are still saved when a platform withholds it. */
 async function followers(
@@ -324,9 +325,9 @@ export async function checkAccount(
   ).run(+now + oneDay, ...key);
   try {
     const today = dateInZone(now);
-    const posts = (await readAccount(platform, handle, now, fetcher, secret)).filter(
-      (post) => post.published <= today,
-    );
+    let name: string | undefined;
+    const read = await readAccount(platform, handle, now, fetcher, secret, (v) => (name = v));
+    const posts = read.filter((post) => post.published <= today);
     const reach = await followers(platform, handle, fetcher, secret);
     const added = atomic(db, () => {
       // The owner may have removed the account while the request was in flight.
@@ -354,8 +355,8 @@ export async function checkAccount(
           reach,
         );
       db.prepare(
-        'UPDATE content_accounts SET checked=?,issue=NULL WHERE workspace=? AND platform=? AND handle=?',
-      ).run(+now, ...key);
+        'UPDATE content_accounts SET checked=?,issue=NULL,name=COALESCE(?,name) WHERE workspace=? AND platform=? AND handle=?',
+      ).run(+now, name ?? null, ...key);
       return count;
     });
     return { platform, handle, status: 'success', posts: posts.length, added };

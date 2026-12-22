@@ -313,6 +313,7 @@ export function contentReport(
       posts: items.filter((item) => item.published >= start && item.published <= end).length,
     };
   });
+  const followed = contentAccounts(db, workspace);
   return {
     window: { from, to },
     total,
@@ -322,8 +323,16 @@ export function contentReport(
     again: library ? worthRepeating(library, to) : [],
     patterns,
     weeks,
-    suggestion: suggest(summaries, best, patterns, to, latest, rising),
-    accounts: contentAccounts(db, workspace).map(({ platform, handle, checked, issue, name }) => ({
+    suggestion: suggest(
+      summaries,
+      best,
+      patterns,
+      to,
+      latest,
+      followed.some((account) => account.checked !== null),
+      rising,
+    ),
+    accounts: followed.map(({ platform, handle, checked, issue, name }) => ({
       platform,
       label: platformLabel(platform),
       handle,
@@ -373,8 +382,15 @@ function suggest(
   patterns: Pattern[],
   today: string,
   latest: string | null,
+  connected: boolean,
   rising?: ReportedPost,
 ) {
+  if (!latest && connected)
+    return {
+      title: 'Your posts will appear here',
+      detail:
+        'Your account is connected, and we found no post yet. We look again every day. You can also import a list.',
+    };
   if (!latest)
     return {
       title: 'Add the places you publish',
