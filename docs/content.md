@@ -131,7 +131,11 @@ it found before anything is saved.
 | LinkedIn, one post's analytics, Export (`.xlsx`)              | Impressions, reactions, comments, reposts, link clicks and interactions                                 |
 | X, Analytics, Content (`.csv`)                                | Impressions, likes, replies, reposts, link clicks and interactions. Your replies to others are left out |
 | YouTube Studio, Advanced mode, Export (`.zip` or `.csv`)      | Views, and likes, comments and shares when those columns are included. Include Video publish time       |
+| TikTok Studio, Analytics, Content, Download data (`.zip`)     | Total views, likes, comments and shares. Choose the longest period                                      |
 | Meta Business Suite, Content, Export lifetime totals (`.csv`) | Views, likes, comments and shares for Instagram or Facebook                                             |
+
+TikTok writes dates without a year. Riscontro takes the year from the number in
+the video's link, which holds the time it was made.
 
 LinkedIn's account export has no post text. A post gets its title from the
 link when the link contains one. Otherwise it shows its date, and you can name
@@ -140,7 +144,7 @@ keeps that count unknown.
 
 Platforms change these files without notice, and column names follow your
 language. When a file is not recognized, you match its columns yourself. This
-also works for Substack, TikTok and other tools. On the command
+also works for Substack and other tools. On the command
 line, name the columns:
 
 ```sh

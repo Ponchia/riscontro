@@ -67,6 +67,22 @@ function toDay(cell, order) {
   return month && year && day ? iso(+year, month, +day) : undefined;
 }
 
+/** TikTok leaves out the year. A video's number holds the second it was made, so
+ * the year is the one that puts the written day next to that moment. */
+function posted(cell, url, order) {
+  const id =
+    /^https:\/\/(?:www\.)?tiktok\.com\/@[^/]+\/(?:video|photo)\/(\d{18,20})(?:[/?#]|$)/.exec(
+      url,
+    )?.[1];
+  if (!id || typeof cell === 'number' || /\d{4}/.test(String(cell ?? '')))
+    return toDay(cell, order);
+  const made = Number(BigInt(id) >> 32n) * 1000;
+  const year = new Date(made).getUTCFullYear();
+  return [year - 1, year, year + 1]
+    .map((y) => toDay(cell + ' ' + y, order))
+    .find((day) => day && Math.abs(Date.parse(day) - made) < 3 * 86400000);
+}
+
 /* ---------- cells ---------- */
 /** Blank stays unknown. Counts are whole, so 1.840 and 1,840 both mean 1840 here. */
 function count(cell, where) {
@@ -194,6 +210,19 @@ function linkedinPost(sheets, order) {
 }
 const tables = [
   {
+    source: 'TikTok Studio',
+    needs: [['video link'], ['post time'], ['total views']],
+    date: ['post time'],
+    title: ['video title'],
+    url: ['video link'],
+    views: ['total views'],
+    likes: ['total likes'],
+    comments: ['total comments'],
+    shares: ['total shares'],
+    format: () => 'video',
+    platform: () => 'tiktok',
+  },
+  {
     source: 'X analytics',
     needs: [['post text'], ['post link'], ['impressions']],
     date: ['date'],
@@ -269,7 +298,7 @@ function table(rows, layout, order) {
     const where = 'Row ' + (top + i + 2) + ': ';
     const url = link(layout.address ? layout.address(at('url')) : at('url'));
     const post = {
-      date: toDay(at('date'), order),
+      date: posted(at('date'), url, order),
       platform: url || layout.source.startsWith('X') ? layout.platform(url) : undefined,
       title: shorten(at('title')),
       url: url || undefined,
@@ -359,9 +388,9 @@ function mapped(rows, { platform, columns: places }, order) {
     if (!row.some((c) => String(c).trim())) return;
     const at = (key) => (places[key] >= 0 ? row[places[key]] : undefined);
     const where = 'Row ' + (top + i + 2) + ': ';
-    const date = toDay(at('date'), order);
-    if (!date) throw Error(where + 'the date needs a day, month and year.');
     const url = platform === 'linkedin' ? linkedin(at('url')).url : link(at('url'));
+    const date = posted(at('date'), url, order);
+    if (!date) throw Error(where + 'the date needs a day, month and year.');
     const post = {
       date,
       platform,
@@ -400,8 +429,10 @@ export async function readPosts(bytes, mapping) {
     const zip = unzip(bytes);
     if (zip.names.includes('xl/workbook.xml')) sheets = await workbook(zip);
     else {
-      // YouTube Studio downloads an archive with several tables.
+      // YouTube Studio and TikTok download an archive with one or more tables.
       sheets = [];
+      for (const name of zip.names.filter((n) => /\.xlsx$/i.test(n)).slice(0, 3))
+        sheets.push(...(await workbook(unzip(await zip.read(name)))));
       for (const name of zip.names.filter((n) => /\.csv$/i.test(n)).slice(0, 10))
         sheets.push({ name, rows: lines(await zip.read(name)) });
     }

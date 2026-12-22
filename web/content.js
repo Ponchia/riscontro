@@ -484,6 +484,7 @@ export function contentPanel(
       'LinkedIn: Analytics, then Posts, then Export. The file holds your 50 strongest posts of the period. A single post’s analytics page has its own export with more detail.',
       'X: Analytics, then Content, then Download.',
       'YouTube: Studio, then Analytics, then Advanced mode, then Export.',
+      'TikTok: Studio, then Analytics, then Content. Choose the longest period, then Download data.',
       'Instagram and Facebook: Meta Business Suite, then Insights, then Content, then Export. Choose lifetime totals.',
       'Newsletters and other tools: download any list with dates and titles. You match its columns once.',
     ])

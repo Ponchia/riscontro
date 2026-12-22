@@ -11,6 +11,7 @@
   platforms and numbers it shows, preview it, and turn it off at any time.
 - Compare new posts by their first seven days, so older posts have no head
   start. From day two, show how a new post does against others at the same age.
+- Read the posts file that TikTok Studio downloads, as a spreadsheet or CSV.
 - Follow any website, blog or podcast that has a public feed. Enter its address
   and Riscontro finds the feed.
 - Add an Expert or creator workspace that shows weekly enquiries, bookings
