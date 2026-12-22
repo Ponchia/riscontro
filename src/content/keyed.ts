@@ -52,7 +52,7 @@ export const keyedPlatforms = {
   beehiiv: {
     label: keyedLabels.beehiiv!,
     guide:
-      'In beehiiv open Settings, then API. Allow reading publications, posts and stats, nothing else.',
+      'In beehiiv open Settings, then API. beehiiv asks you to verify your identity before the first key. Allow reading publications, posts and stats, nothing else.',
     full: false,
     key: /^[A-Za-z0-9_-]{20,200}$/,
     counts: ['views', 'clicks'],
@@ -303,7 +303,8 @@ export const keyedPlatforms = {
         return [
           {
             key: plainId(row.id),
-            url: '',
+            // The audio address without its extension is the episode's own page.
+            url: typeof row.audio_url === 'string' ? link(row.audio_url.replace(/\.mp3$/, '')) : '',
             title: plainTitle(text(row.title)),
             format: 'episode',
             topic: '',
@@ -373,6 +374,155 @@ export const keyedPlatforms = {
           },
         ];
       });
+    },
+  },
+  buttondown: {
+    label: keyedLabels.buttondown!,
+    guide:
+      'In Buttondown open Settings, then API, and copy the key. Turn on tracking there if you want opens and clicks.',
+    full: true,
+    key: /^[A-Za-z0-9-]{20,100}$/,
+    counts: ['views', 'clicks'],
+    host: () => 'api.buttondown.com',
+    headers: (key) => ({ Authorization: 'Token ' + key }),
+    async accounts(get) {
+      const row = object(await get('/v1/accounts/me'));
+      const name = typeof row.username === 'string' ? row.username : '';
+      return [{ handle: 'account', name: plainTitle(name, 'Buttondown') }];
+    },
+    async read(_handle, get, now) {
+      const answer = object(
+        await get(
+          '/v1/emails' +
+            query({
+              status: 'sent',
+              ordering: '-publish_date',
+              publish_date__start: yearAgo(now),
+              excluded_fields: 'body',
+            }),
+        ),
+      );
+      return array(answer.results).flatMap((entry) => {
+        const row = object(entry);
+        if (!row.publish_date) return [];
+        const stats = row.analytics ? object(row.analytics) : {};
+        // Without tracking every email reports zero opens and zero clicks.
+        const tracked = Number(stats.opens) > 0 || Number(stats.clicks) > 0;
+        return [
+          {
+            key: plainId(row.id),
+            url: link(row.absolute_url),
+            title: letter(row.subject),
+            format: 'issue',
+            topic: '',
+            published: published(row.publish_date),
+            counts: tracked ? known({ views: stats.opens, clicks: stats.clicks }) : {},
+          },
+        ];
+      });
+    },
+  },
+  emailoctopus: {
+    label: keyedLabels.emailoctopus!,
+    guide: 'In EmailOctopus open Settings, then API keys, and create one only for this.',
+    full: true,
+    key: /^[A-Za-z0-9_-]{20,200}$/,
+    counts: ['views', 'clicks'],
+    host: () => 'api.emailoctopus.com',
+    headers: bearer,
+    async accounts(get) {
+      // There is no account name to read, so prove the key on the list we need.
+      array(object(await get('/campaigns?limit=1')).data);
+      return [{ handle: 'account', name: 'EmailOctopus' }];
+    },
+    async read(_handle, get, now) {
+      const from = yearAgo(now);
+      const sent = array(object(await get('/campaigns?limit=100')).data)
+        .map((entry) => object(entry))
+        .filter((row) => row.status === 'sent' && row.sent_at)
+        .map((row) => ({ row, date: published(row.sent_at) }))
+        .filter(({ date }) => date >= from)
+        .sort((a, b) => b.date.localeCompare(a.date))
+        // Each count is a request of its own. The latest letters are the ones still moving.
+        .slice(0, 25);
+      const posts: Post[] = [];
+      for (const { row, date } of sent) {
+        const id = plainId(row.id);
+        const stats = object(await get('/campaigns/' + id + '/reports/summary'));
+        posts.push({
+          key: id,
+          url: '',
+          title: letter(row.subject || row.name),
+          format: 'issue',
+          topic: '',
+          published: date,
+          counts: known({
+            views: stats.opened ? object(stats.opened).unique : undefined,
+            clicks: stats.clicked ? object(stats.clicked).unique : undefined,
+          }),
+        });
+      }
+      return posts;
+    },
+  },
+  getresponse: {
+    label: keyedLabels.getresponse!,
+    guide: 'In GetResponse open Tools, then Integrations and API, then API, and generate a key.',
+    full: true,
+    key: /^[A-Za-z0-9]{20,100}$/,
+    counts: ['views', 'clicks'],
+    host: () => 'api.getresponse.com',
+    headers: (key) => ({ 'X-Auth-Token': 'api-key ' + key }),
+    async accounts(get) {
+      const row = object(await get('/v3/accounts?fields=accountId,companyName'));
+      const name = typeof row.companyName === 'string' ? row.companyName : '';
+      return [{ handle: plainId(row.accountId), name: plainTitle(name, 'GetResponse') }];
+    },
+    async read(_handle, get, now) {
+      const rows = array(
+        await get(
+          '/v3/newsletters' +
+            query({
+              'query[type]': 'broadcast',
+              'query[sendOn][from]': yearAgo(now),
+              'sort[sendOn]': 'DESC',
+              fields: 'newsletterId,subject,name,sendOn,sendMetrics',
+              perPage: '50',
+            }),
+        ),
+      )
+        .map((entry) => object(entry))
+        .filter(
+          (row) => row.sendOn && row.sendMetrics && object(row.sendMetrics).status === 'finished',
+        );
+      const posts: Post[] = [];
+      // Totals over several newsletters come as one sum, so ask for each. Five at a time.
+      for (let at = 0; at < Math.min(rows.length, 25); at += 5)
+        posts.push(
+          ...(await Promise.all(
+            rows.slice(at, Math.min(at + 5, 25)).map(async (row) => {
+              const id = plainId(row.newsletterId);
+              const [entry] = array(
+                await get('/v3/newsletters/' + id + '/statistics?query%5BgroupBy%5D=total'),
+              );
+              const stats = entry ? object(entry) : {};
+              return {
+                key: id,
+                url: '',
+                title: letter(row.subject || row.name),
+                format: 'issue',
+                topic: '',
+                published: published(row.sendOn),
+                counts: known({
+                  // Counts without the mail programs that open every letter by themselves.
+                  views: stats.uniqueHumanOpened ?? stats.uniqueOpened,
+                  clicks: stats.uniqueHumanClicked ?? stats.uniqueClicked,
+                }),
+              };
+            }),
+          )),
+        );
+      return posts;
     },
   },
 } satisfies Record<string, KeyedPlatform>;

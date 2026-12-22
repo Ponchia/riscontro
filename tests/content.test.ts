@@ -20,9 +20,11 @@ import {
   contentTransport,
   parseHandle,
   platformIds,
+  platformOf,
   readPlatform,
 } from '../src/content/platforms.js';
 import { contentReport, rhythm } from '../src/content/report.js';
+import { formatContent } from '../src/content/cli.js';
 import { contentRows, contentTemplate } from '../web/content-csv.js';
 
 const now = new Date('2026-07-20T12:00:00Z');
@@ -141,6 +143,136 @@ test('answers, videos and talks keep only what the platform publishes', async ()
   assert.equal(parseHandle('stackoverflow', 'https://stackoverflow.com/users/12/ada'), '12');
 });
 
+test('newer platforms keep hidden counts unknown and never use a partial total', async () => {
+  const [article] = await readPlatform(
+    'wordpress',
+    'ada.wordpress.com',
+    answer({
+      posts: [
+        {
+          ID: 4,
+          title: 'Fees &amp; terms',
+          URL: 'https://ada.wordpress.com/2026/07/01/fees/',
+          date: '2026-07-01T08:00:00+02:00',
+          like_count: 3,
+          discussion: { comment_count: 1 },
+          categories: { Pricing: {} },
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    [article!.title, article!.topic, article!.counts],
+    ['Fees & terms', 'pricing', { likes: 3, comments: 1 }],
+  );
+  const show = {
+    name: 'Set',
+    created_time: '2026-07-01T08:00:00Z',
+    tags: [{ name: 'Folk' }],
+    comment_count: 2,
+  };
+  const shows = await readPlatform(
+    'mixcloud',
+    'ada',
+    answer({
+      data: [
+        { ...show, url: 'https://www.mixcloud.com/ada/one/', play_count: 9, favorite_count: 0 },
+        { ...show, url: 'https://www.mixcloud.com/ada/two/', play_count: 0, favorite_count: 0 },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    shows.map((s) => s.counts),
+    [{ views: 9, likes: 0, comments: 2 }, { comments: 2 }],
+  );
+  const repositories = await readPlatform('huggingface', 'ada', async (url) =>
+    Response.json(
+      String(url).includes('/api/spaces')
+        ? [{ id: 'ada/demo', createdAt: '2026-07-02T08:00:00Z', likes: 4, downloads: 900 }]
+        : [],
+    ),
+  );
+  assert.deepEqual(repositories[0]!.counts, { likes: 4 });
+  assert.equal(repositories[0]!.url, 'https://huggingface.co/spaces/ada/demo');
+  const [video] = await readPlatform(
+    'dailymotion',
+    'ada',
+    answer({
+      list: [{ id: 'x1ab', title: 'Reel', created_time: 1782900000, views_total: 5, tags: [] }],
+    }),
+  );
+  assert.deepEqual([video!.published, video!.counts], ['2026-07-01', { views: 5 }]);
+  const [clip] = await readPlatform(
+    'peertube',
+    'ada@tilvids.com',
+    answer({
+      data: [
+        {
+          uuid: '44b952f8-b95b-479b-ae99-317bc02324e5',
+          url: 'https://tilvids.com/videos/watch/44b952f8-b95b-479b-ae99-317bc02324e5',
+          name: 'Reel',
+          publishedAt: '2026-07-01T08:00:00Z',
+          views: 8,
+          likes: 1,
+          comments: 0,
+        },
+      ],
+    }),
+  );
+  assert.deepEqual(clip!.counts, { views: 8, likes: 1, comments: 0 });
+  const [story] = await readPlatform(
+    'lobsters',
+    'ada',
+    answer([
+      { short_id: 'ab12cd', title: 'Go', created_at: '2026-07-01T08:00:00Z', score: -1, tags: [] },
+    ]),
+  );
+  assert.deepEqual(story!.counts, {});
+  const [note] = await readPlatform(
+    'qiita',
+    'ada',
+    answer([
+      {
+        id: '643e7eacf7ce862e2ad2',
+        title: 'Go',
+        created_at: '2026-07-01T23:30:00+09:00',
+        likes_count: 2,
+        comments_count: 0,
+        tags: [],
+      },
+    ]),
+  );
+  assert.deepEqual([note!.published, note!.counts], ['2026-07-01', { likes: 2, comments: 0 }]);
+});
+test('a profile link names its platform and a plain name does not', () => {
+  for (const [link, platform, handle] of [
+    ['https://bsky.app/profile/ada.example', 'bluesky', 'ada.example'],
+    ['ada.bsky.social', 'bluesky', 'ada.bsky.social'],
+    ['@ada@mastodon.social', 'mastodon', 'ada@mastodon.social'],
+    ['https://hachyderm.io/@ada', 'mastodon', 'ada@hachyderm.io'],
+    ['https://tilvids.com/a/ada/videos', 'peertube', 'ada@tilvids.com'],
+    ['https://letters.substack.com/about', 'substack', 'letters'],
+    ['https://medium.com/@ada', 'medium', 'ada'],
+    ['https://dev.to/ada', 'devto', 'ada'],
+    ['https://www.tumblr.com/ada', 'tumblr', 'ada'],
+    ['https://ada.tumblr.com/', 'tumblr', 'ada'],
+    ['ada.ghost.io', 'ghost', 'ada'],
+    ['https://ada.wordpress.com/blog', 'wordpress', 'ada.wordpress.com'],
+    ['https://www.dailymotion.com/ada', 'dailymotion', 'ada'],
+    ['https://www.mixcloud.com/ada/', 'mixcloud', 'ada'],
+    ['https://huggingface.co/ada', 'huggingface', 'ada'],
+    ['https://lobste.rs/~ada', 'lobsters', 'ada'],
+    ['https://qiita.com/ada', 'qiita', 'ada'],
+    ['https://news.ycombinator.com/user?id=ada', 'hackernews', 'ada'],
+    ['https://podcasts.apple.com/ch/podcast/talk/id1000000001', 'podcast', '1000000001'],
+  ] as const) {
+    assert.equal(platformOf(link), platform, link);
+    assert.equal(parseHandle(platform, link), handle, link);
+  }
+  for (const unknown of ['ada', '@ada', 'https://example.org/ada', 'https://dev.to.example.org/a'])
+    assert.equal(platformOf(unknown), undefined, unknown);
+});
+
 test('accounts cannot select another origin and redirects are refused', async () => {
   let requests = 0;
   const get = contentTransport(async () => {
@@ -154,6 +286,9 @@ test('accounts cannot select another origin and redirects are refused', async ()
     'https://127.0.0.1/',
     'https://a.b.substack.com/feed',
     'https://substack.com.example.org/feed',
+    'https://a.b.ghost.io/rss/',
+    'https://ghost.io.example.org/rss/',
+    'https://a.b.tumblr.com/rss',
   ])
     await assert.rejects(get(url), /Unapproved/);
   assert.equal(requests, 0);
@@ -167,6 +302,10 @@ test('accounts cannot select another origin and redirects are refused', async ()
     ['youtube', '@handle'],
     ['bluesky', 'localhost'],
     ['devto', 'a?b=c&d'],
+    ['wordpress', '127.0.0.1'],
+    ['wordpress', 'localhost'],
+    ['peertube', 'me@unlisted.example'],
+    ['ghost', 'a.b'],
   ]) {
     try {
       const parsed = parseHandle(platform!, handle!);
@@ -178,7 +317,7 @@ test('accounts cannot select another origin and redirects are refused', async ()
   }
   assert.throws(() => parseHandle('youtube', '@handle'), /Copy channel ID/);
   assert.equal(parseHandle('mastodon', 'https://mastodon.social/@me'), 'me@mastodon.social');
-  assert.equal(platformIds.length, 11);
+  assert.equal(platformIds.length, 20);
 });
 
 test('checks store changes only, keep history on failure and respect an owner’s topic', async () => {
@@ -270,6 +409,42 @@ test('posts are compared with the usual result on their own platform, and only w
   assert.deepEqual(report.patterns, []); // Two posts do not make a pattern.
   assert.doesNotMatch(JSON.stringify(report.suggestion), /because|caused/);
   assert.match(contentReport(db, 'empty', now).suggestion.title, /Add the places/);
+});
+test('old strong posts come back once, and a quiet period is not an empty library', () => {
+  const db = library();
+  const row = (date: string, title: string, views: number, platform = 'linkedin') => ({
+    date,
+    platform,
+    title,
+    views,
+  });
+  importPosts(
+    db,
+    'a',
+    [
+      row('2025-01-01', 'Pricing', 900),
+      row('2025-01-02', 'Repeated', 800),
+      row('2025-01-03', 'plain', 100),
+      row('2025-01-04', 'also plain', 100),
+      row('2025-01-05', 'third plain', 100),
+      row('2025-02-05', 'repeated', 100),
+      row('2025-02-06', 'fourth plain', 100),
+      row('2025-01-06', 'Lonely letter', 9000, 'newsletter'),
+    ],
+    now,
+  );
+  const report = contentReport(db, 'a', now, 90, true);
+  assert.deepEqual(
+    report.again.map((p) => [p.title, p.multiple]),
+    [['Pricing', 9]],
+  );
+  assert.equal(report.posts.length, 0);
+  assert.equal(report.total, 8);
+  assert.match(report.suggestion.title, /Publish something small/);
+  assert.match(
+    formatContent(report),
+    /Worth sharing again\n  9.0×  LinkedIn {8}Pricing, 2025-01-01/,
+  );
 });
 
 test('CSV rows are checked before import and a repeated import updates counts', () => {

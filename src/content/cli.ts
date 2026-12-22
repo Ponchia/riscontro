@@ -20,7 +20,7 @@ import {
   unfollowAccount,
 } from './library.js';
 import { contentReport, type ContentReport } from './report.js';
-import { platformIds, platforms } from './platforms.js';
+import { platformIds, platformOf, platforms } from './platforms.js';
 import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms, type KeyedId } from './keyed.js';
 
 // One local library per database file. The hosted service uses workspace IDs here.
@@ -54,6 +54,18 @@ export function formatContent(report: ContentReport, demo = false) {
     for (const post of report.best)
       lines.push(
         '  ' + (post.multiple!.toFixed(1) + '×').padEnd(6) + post.label.padEnd(16) + post.title,
+      );
+  }
+  if (report.again.length) {
+    lines.push('', 'Worth sharing again');
+    for (const post of report.again)
+      lines.push(
+        '  ' +
+          (post.multiple!.toFixed(1) + '×').padEnd(6) +
+          post.label.padEnd(16) +
+          post.title +
+          ', ' +
+          post.published,
       );
   }
   if (report.patterns.length) {
@@ -195,7 +207,7 @@ export async function contentCli(
     switch (action) {
       case 'report': {
         if (options.demo) seed(db, now);
-        const report = contentReport(db, workspace, now, Number(options.days ?? 90));
+        const report = contentReport(db, workspace, now, Number(options.days ?? 90), true);
         write(
           { schemaVersion: 1, demo: !!options.demo, ...report },
           formatContent(report, options.demo),
@@ -207,7 +219,10 @@ export async function contentCli(
         process.stdout.write(contentCsv(db, workspace));
         return 0;
       case 'add': {
-        const [, platform, handle] = args;
+        let [, platform, handle] = args;
+        // A profile link says which platform it is.
+        if (platform && !handle && platformOf(platform))
+          [platform, handle] = [platformOf(platform), platform];
         if (platform && isKeyed(platform)) {
           const secret = environmentKey(platform);
           if (!secret)
@@ -237,7 +252,7 @@ export async function contentCli(
         if (!platform || !handle)
           throw new RiscontroError(
             'CONFIG',
-            'Use riscontro content add PLATFORM ACCOUNT. Platforms: ' +
+            'Use riscontro content add LINK or riscontro content add PLATFORM ACCOUNT. Platforms: ' +
               platformIds.map((id) => id + ' (' + platforms[id].example + ')').join(', ') +
               '. With your own key in the environment: ' +
               keyedIds.join(', ') +

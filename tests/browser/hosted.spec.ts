@@ -497,10 +497,16 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await page.getByLabel('Sign-in code').fill(code);
     await button('Open workspace').click();
     await page.getByLabel('Your name or brand').fill('Ada Studio');
-    await page.getByLabel('Your account').fill('not a channel');
+    await page.getByLabel('Your profile link').fill('not a link');
+    await button('Create my workspace').click();
+    await expect(page.locator('#problem')).toContainText('do not recognize this link');
+    await page.getByLabel('Where do you publish?').selectOption('youtube');
     await button('Create my workspace').click();
     await expect(page.locator('#problem')).toContainText('Copy channel ID');
-    await page.getByLabel('Your account').fill('UC' + 'a'.repeat(22));
+    await page.getByLabel('Where do you publish?').selectOption('');
+    await page
+      .getByLabel('Your profile link')
+      .fill('https://www.youtube.com/channel/UC' + 'a'.repeat(22));
     await button('Create my workspace').click();
     const panel = page.locator('#activePanel');
     await expect(panel).toContainText('Follow up on “Lesson 2”');

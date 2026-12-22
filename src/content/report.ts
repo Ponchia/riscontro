@@ -14,6 +14,10 @@ export const settleDays = 7;
 /** Fewer posts than this have no meaningful "usual". */
 export const minimumPosts = 4;
 const minimumGroup = 3;
+/** Long enough for most followers to have forgotten a post, or to have missed it. */
+const restingDays = 120;
+/** Answers, repositories and link votes are not posts that an author publishes twice. */
+const oneOff = new Set(['stackoverflow', 'huggingface', 'hackernews', 'lobsters']);
 /** Every post has a weekday, so chance alone makes one look good. Ask for more. */
 const minimumWeekday = 5;
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -50,9 +54,13 @@ export interface Pattern {
 }
 export interface ContentReport {
   window: { from: string; to: string };
+  /** Posts in the whole library, not only in this period. */
+  total: number;
   posts: ReportedPost[];
   platforms: PlatformSummary[];
   best: ReportedPost[];
+  /** Older strong posts, whatever period is on screen. Compared with the whole library. */
+  again: ReportedPost[];
   patterns: Pattern[];
   weeks: { from: string; posts: number }[];
   suggestion: { title: string; detail: string };
@@ -84,6 +92,55 @@ const round = (value: number) => Math.round(value * 10) / 10;
 const monday = (date: string) => addDays(date, -((new Date(date + 'T00:00Z').getUTCDay() + 6) % 7));
 const settled = (item: LibraryItem) => item.seen >= addDays(item.published, settleDays);
 
+const reported = (item: LibraryItem, multiple?: number): ReportedPost => {
+  const { handle, seen: _, ...rest } = item;
+  return {
+    ...rest,
+    title:
+      item.title || platformLabel(item.platform) + ' ' + item.format + ', ' + dated(item.published),
+    own: !handle,
+    label: platformLabel(item.platform),
+    multiple: multiple === undefined ? null : round(multiple),
+    settled: settled(item),
+  };
+};
+/** Strong posts old enough to share again and not repeated since. */
+function worthRepeating(library: LibraryItem[], today: string) {
+  const until = addDays(today, -restingDays);
+  const groups = new Map<string, LibraryItem[]>();
+  // Newest first, so a title met before belongs to a later post.
+  const titles = new Set<string>();
+  const old: LibraryItem[] = [];
+  for (const item of library) {
+    const group = groups.get(item.platform);
+    if (group) group.push(item);
+    else groups.set(item.platform, [item]);
+    const title = item.title.trim().toLowerCase();
+    if (title && item.published <= until && !titles.has(title) && !oneOff.has(item.platform))
+      old.push(item);
+    titles.add(title);
+  }
+  const usual = new Map(
+    [...groups].map(([platform, items]) => {
+      const ready = items.filter(settled),
+        metric = leading(ready);
+      const values = metric ? ready.flatMap((item) => item.counts[metric] ?? []) : [];
+      return [platform, { metric, value: values.length >= minimumPosts ? median(values) : 0 }];
+    }),
+  );
+  return old
+    .flatMap((item) => {
+      const { metric, value } = usual.get(item.platform)!;
+      const count = metric ? item.counts[metric] : undefined;
+      return count !== undefined && value > 0 && count / value >= 2
+        ? [{ item, multiple: count / value }]
+        : [];
+    })
+    .sort((a, b) => b.multiple - a.multiple || a.item.id.localeCompare(b.item.id))
+    .slice(0, 3)
+    .map(({ item, multiple }) => reported(item, multiple));
+}
+
 /** The metric most settled posts have. Ties follow the order of contentMetrics. */
 function leading(items: LibraryItem[]): ContentMetric | null {
   let best: ContentMetric | null = null,
@@ -100,10 +157,20 @@ export function contentReport(
   workspace: string,
   now: Date,
   days = 90,
+  /** Reads the whole library, so only the page that shows older posts asks for it. */
+  older = false,
 ): ContentReport {
   const to = dateInZone(now),
     from = addDays(to, 1 - days);
-  const items = libraryItems(db, workspace, from);
+  const library = older ? libraryItems(db, workspace, '') : undefined;
+  const items = library
+    ? library.filter((item) => item.published >= from)
+    : libraryItems(db, workspace, from);
+  const { total, latest } = db
+    .prepare(
+      'SELECT count(*) AS total,MAX(published) AS latest FROM content_items WHERE workspace=?',
+    )
+    .get(workspace) as { total: number; latest: string | null };
   const summaries: PlatformSummary[] = [];
   const multiples = new Map<string, number>();
   for (const platform of [...new Set(items.map((item) => item.platform))].sort()) {
@@ -126,15 +193,7 @@ export function contentReport(
       settled: ready.length,
     });
   }
-  const posts = items.map(({ handle, seen: _, ...item }, i) => ({
-    ...item,
-    title:
-      item.title || platformLabel(item.platform) + ' ' + item.format + ', ' + dated(item.published),
-    own: !handle,
-    label: platformLabel(item.platform),
-    multiple: multiples.has(item.id) ? round(multiples.get(item.id)!) : null,
-    settled: settled(items[i]!),
-  }));
+  const posts = items.map((item) => reported(item, multiples.get(item.id)));
   const best = posts
     .filter((post) => post.multiple !== null && post.multiple >= 1.2)
     .sort((a, b) => multiples.get(b.id)! - multiples.get(a.id)! || a.id.localeCompare(b.id))
@@ -192,12 +251,14 @@ export function contentReport(
   });
   return {
     window: { from, to },
+    total,
     posts,
     platforms: summaries,
     best,
+    again: library ? worthRepeating(library, to) : [],
     patterns,
     weeks,
-    suggestion: suggest(posts, summaries, best, patterns, to),
+    suggestion: suggest(summaries, best, patterns, to, latest),
     accounts: contentAccounts(db, workspace).map(({ platform, handle, checked, issue, name }) => ({
       platform,
       label: platformLabel(platform),
@@ -243,18 +304,18 @@ export function rhythm(
   };
 }
 function suggest(
-  posts: ReportedPost[],
   platforms: PlatformSummary[],
   best: ReportedPost[],
   patterns: Pattern[],
   today: string,
+  latest: string | null,
 ) {
-  if (!posts.length)
+  if (!latest)
     return {
       title: 'Add the places you publish',
       detail: 'Connect an account or import a list. You’ll see which posts did better than usual.',
     };
-  const gap = Math.round((Date.parse(today) - Date.parse(posts[0]!.published)) / 86400000);
+  const gap = Math.round((Date.parse(today) - Date.parse(latest)) / 86400000);
   if (gap >= 21)
     return {
       title: 'Publish something small this week',

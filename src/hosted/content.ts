@@ -16,7 +16,10 @@ import {
 } from '../content/library.js';
 import { contentReport } from '../content/report.js';
 import {
+  choosePlatform,
   isPlatform,
+  platformLabel,
+  platformOf,
   manualPlatforms,
   platformIds,
   platforms,
@@ -78,7 +81,7 @@ export async function contentCommand(
         }),
         value,
       );
-      const report = contentReport(db, id, now, days);
+      const report = contentReport(db, id, now, days, true);
       return {
         ...report,
         posts: report.posts.slice(0, shownPosts),
@@ -90,9 +93,10 @@ export async function contentCommand(
       };
     }
     case 'content-follow': {
-      const { platform, handle } = read(account, value);
+      const { platform: chosen, handle } = read(account, value);
       if (prefs(users, id).stop)
         throw new RiscontroError('CONFIG', 'Allow connections in Settings first.');
+      const platform = choosePlatform(chosen, handle);
       const saved = followAccount(
         db,
         id,
@@ -100,7 +104,10 @@ export async function contentCommand(
         platform === 'youtube' ? await channelId(users, id, handle, now, fetcher) : handle,
         now,
       );
-      return { checked: await check(users, owner, saved, now, fetcher) };
+      return {
+        label: platformLabel(platform),
+        checked: await check(users, owner, saved, now, fetcher),
+      };
     }
     case 'content-key': {
       const v = read(
@@ -241,7 +248,9 @@ export async function withChannels(
   const resolved = [];
   for (const entry of accounts as { platform?: unknown; handle?: unknown }[])
     resolved.push(
-      entry?.platform === 'youtube' && typeof entry.handle === 'string'
+      typeof entry?.handle === 'string' &&
+        (entry.platform === 'youtube' ||
+          (!entry.platform && platformOf(entry.handle) === 'youtube'))
         ? { ...entry, handle: await channelId(users, id, entry.handle, now, fetcher) }
         : entry,
     );

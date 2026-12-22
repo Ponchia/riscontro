@@ -13,6 +13,8 @@ const shortDate = (value) =>
     timeZone: 'UTC',
     day: 'numeric',
     month: 'short',
+    // A date from another year is unclear without it.
+    ...(value.slice(0, 4) === new Date().toISOString().slice(0, 4) ? {} : { year: 'numeric' }),
   });
 const amount = (value) => value.toLocaleString();
 const many = (n, word = 'post') => amount(n) + ' ' + word + (n === 1 ? '' : 's');
@@ -41,7 +43,7 @@ export function postLine(el, post, platforms) {
     ),
   );
   const result = el('div', '', 'post-result');
-  const metric = platforms.find((p) => p.platform === post.platform)?.metric;
+  const metric = platforms.find((p) => p.platform === post.platform)?.metric ?? 'result';
   if (post.multiple != null) {
     const badge = el('b', times(post.multiple), post.multiple >= 1.2 ? 'up' : '');
     badge.title = 'Compared with your usual ' + metric + ' on ' + post.label;
@@ -101,7 +103,7 @@ export function contentPanel(
       note.setAttribute('role', 'status');
       area.append(note);
     }
-    const empty = !report.posts.length;
+    const empty = !report.total;
     const advice = el('article', '', 'content-advice');
     advice.append(el('strong', report.suggestion.title), el('p', report.suggestion.detail));
     area.append(advice);
@@ -132,6 +134,15 @@ export function contentPanel(
     if (report.best.length) {
       area.append(el('h3', 'What did better than usual'));
       standouts(el, area, report, 5);
+    }
+    if (report.again.length) {
+      area.append(el('h3', 'Worth sharing again'));
+      for (const post of report.again) area.append(postLine(el, post, report.platforms));
+      area.append(
+        hint(
+          'Over four months old, and at least twice the usual result of everything in your library on that platform. Update it or adapt it for another channel.',
+        ),
+      );
     }
     if (report.patterns.length) {
       area.append(el('h3', 'What tends to work'));
@@ -290,9 +301,7 @@ export function contentPanel(
       section.append(row);
     }
     const add = form(section, 'Add account', (v) =>
-      act('content-follow', { platform: v.platform, handle: v.handle }, (r) =>
-        outcome(r, report.available.find((p) => p.id === v.platform).label),
-      ),
+      act('content-follow', { platform: v.platform, handle: v.handle }, (r) => outcome(r, r.label)),
     );
     accountFields(add.f, report.available, { el, hint, field }, false, report.youtubeHandles);
     add.end();
@@ -498,9 +507,11 @@ export function accountFields(
     fields,
     'Where do you publish?',
     'platform',
-    available.map((p) => [p.id, p.label]),
+    [['', 'Find it from my link'], ...available.map((p) => [p.id, p.label])],
+    '',
+    true,
   );
-  const handle = field(fields, 'Your account', 'handle', 'text', '', optional);
+  const handle = field(fields, 'Your profile link', 'handle', 'text', '', optional);
   handle.maxLength = 300;
   handle.autocapitalize = 'off';
   handle.spellcheck = false;
@@ -508,6 +519,12 @@ export function accountFields(
   target.append(note);
   const update = () => {
     const p = available.find((entry) => entry.id === platform.value);
+    handle.labels[0].firstChild.textContent = p ? 'Your account' : 'Your profile link';
+    if (!p) {
+      handle.placeholder = 'bsky.app/profile/yourname';
+      note.textContent = 'Works with ' + available.map((entry) => entry.label).join(', ') + '.';
+      return;
+    }
     const named = handles && p.id === 'youtube';
     handle.placeholder = named ? '@yourname' : p.example;
     note.textContent =
