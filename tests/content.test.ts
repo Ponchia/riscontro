@@ -269,7 +269,15 @@ test('a profile link names its platform and a plain name does not', () => {
     assert.equal(platformOf(link), platform, link);
     assert.equal(parseHandle(platform, link), handle, link);
   }
-  for (const unknown of ['ada', '@ada', 'https://example.org/ada', 'https://dev.to.example.org/a'])
+  for (const site of ['example.org', 'https://example.org/ada', 'https://dev.to.example.org/a'])
+    assert.equal(platformOf(site), 'website', site);
+  for (const unknown of [
+    'ada',
+    '@ada',
+    'ada@example.org',
+    'https://127.0.0.1/ada',
+    'http://[::1]/',
+  ])
     assert.equal(platformOf(unknown), undefined, unknown);
 });
 
@@ -317,7 +325,7 @@ test('accounts cannot select another origin and redirects are refused', async ()
   }
   assert.throws(() => parseHandle('youtube', '@handle'), /Copy channel ID/);
   assert.equal(parseHandle('mastodon', 'https://mastodon.social/@me'), 'me@mastodon.social');
-  assert.equal(platformIds.length, 20);
+  assert.equal(platformIds.length, 21);
 });
 
 test('checks store changes only, keep history on failure and respect an owner’s topic', async () => {

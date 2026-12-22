@@ -498,10 +498,16 @@ test('a pasted link is enough to follow an account, and an unknown one says so',
   assert.equal(added.label, 'DEV');
   const unknown = await a.tool('content-follow', {
     platform: '',
-    handle: 'https://example.org/ada',
+    handle: 'ada',
   });
   assert.equal(unknown.status, 400);
   assert.match((await unknown.json()).error, /do not recognize this link/);
+  const closed = await a.tool('content-follow', {
+    platform: '',
+    handle: 'https://www.linkedin.com/in/ada',
+  });
+  assert.equal(closed.status, 400);
+  assert.match((await closed.json()).error, /LinkedIn does not let/);
 });
 test('a full-length Calendly token and an Acuity account are read back from the vault', async (t) => {
   const token = 'eyJ' + 'a'.repeat(474);

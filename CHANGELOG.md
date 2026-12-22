@@ -7,6 +7,8 @@
   Hacker News, Substack, Medium and podcast accounts. Add LinkedIn,
   Instagram, newsletters and others by form or CSV. See
   [compare what you publish](docs/content.md).
+- Follow any website, blog or podcast that has a public feed. Enter its address
+  and Riscontro finds the feed.
 - Add an Expert or creator workspace that shows weekly enquiries, bookings
   or signups beside what you published.
 - Let owners connect Google Analytics, Plausible, Umami Cloud, Stripe,

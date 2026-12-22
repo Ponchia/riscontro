@@ -29,6 +29,7 @@ Lifecycle: current
 | [Connectors](connectors.md)                                         | Curated source catalog and Plausible/Umami reference adapters             |
 | [Self-hosted analytics sources](self-hosted-provider-adapters.md)   | Plausible CE and Umami instances: setup, limits, maturity                 |
 | [ADR 0004](adr/0004-self-hosted-connector-egress.md)                | SSRF, DNS/TLS pinning, private-network trust boundaries                   |
+| [ADR 0005](adr/0005-public-site-feeds.md)                           | Reading a public feed from an address the owner names                     |
 | [Product direction](product-strategy.md)                            | Competitive niche and staged roadmap (proposal)                           |
 | [ADR 0002](adr/0002-curated-connectors-and-provider-semantics.md)   | Fixed egress and source-native metrics                                    |
 | [Providers](providers.md)                                           | API permissions, configuration and limitations                            |

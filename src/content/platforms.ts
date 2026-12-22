@@ -2,7 +2,20 @@ import { RiscontroError, invariant } from '../errors.js';
 import { retryAfterSeconds } from '../retry-after.js';
 import type { Fetcher } from '../http.js';
 import { array, number, object, text } from '../validation.js';
-import { day } from '../time.js';
+import {
+  between,
+  blocks,
+  decode,
+  label,
+  maximumPosts,
+  plainTitle,
+  publicLink,
+  published,
+  topicName,
+} from './feed.js';
+import { limitedBody, siteTransport, website } from './site.js';
+
+export { plainTitle, publicLink, published } from './feed.js';
 
 export const contentMetrics = [
   'views',
@@ -33,15 +46,15 @@ export interface Platform {
   counts: readonly ContentMetric[];
   /** Requests a server may make per day where the platform allows few without a key. */
   daily?: number;
+  /** The owner names the host. Read only through the guarded site transport. */
+  open?: true;
   parse(input: string): string | undefined;
   read(handle: string, get: Get): Promise<Post[]>;
   /** Public followers right now, where one extra request reveals them. */
   audience?(handle: string, get: Get): Promise<number>;
 }
-type Get = (url: string) => Promise<string>;
+export type Get = (url: string) => Promise<string>;
 
-const maximumBytes = 3 * 1024 * 1024;
-const maximumPosts = 50;
 const mastodonServers = [
   'mastodon.social',
   'mastodon.online',
@@ -71,8 +84,7 @@ const fixedHosts = new Set([
   ...mastodonServers,
   ...peertubeServers,
 ]);
-/** One label under a service that gives every author a subdomain. */
-const label = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+/** Services that give every author a subdomain. */
 const substack = new RegExp('^' + label + '\\.substack\\.com$');
 const ghost = new RegExp('^' + label + '\\.ghost\\.io$');
 const tumblr = new RegExp('^' + label + '\\.tumblr\\.com$');
@@ -158,102 +170,13 @@ export function contentTransport(fetcher: Fetcher = fetch, access?: PrivateAcces
         wait,
       );
     }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const reader = response.body?.getReader();
-    while (reader) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > maximumBytes) {
-        await reader.cancel();
-        throw new RiscontroError('ROW_LIMIT', 'This feed is too large to read.');
-      }
-      chunks.push(value);
-    }
-    return Buffer.concat(chunks).toString('utf8');
+    const { bytes, complete } = await limitedBody(response);
+    if (!complete) throw new RiscontroError('ROW_LIMIT', 'This feed is too large to read.');
+    return bytes.toString('utf8');
   };
 }
 
-const names: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-};
-/** One pass only, so an encoded entity cannot decode twice into markup. */
-function decode(value: string) {
-  return value.replace(
-    /&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]{2,6}));/gi,
-    (all, dec, hex, name) => {
-      if (name) return names[String(name).toLowerCase()] ?? all;
-      const point = dec ? Number(dec) : parseInt(hex, 16);
-      return point > 31 && point <= 0x10ffff ? String.fromCodePoint(point) : ' ';
-    },
-  );
-}
-/** Titles are the owner's own words. Keep one short plain line and no markup. */
-export function plainTitle(value: string, fallback = 'Untitled') {
-  const clean = value
-    .replace(/<[^<>]{0,2000}>/g, ' ')
-    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const points = [...clean];
-  return points.length > 140 ? points.slice(0, 139).join('').trimEnd() + '…' : clean || fallback;
-}
-function between(block: string, name: string) {
-  const open = new RegExp('<' + name + '(?:\\s[^>]{0,500})?>').exec(block);
-  if (!open) return '';
-  const start = open.index + open[0].length;
-  const end = block.indexOf('</' + name + '>', start);
-  if (end < 0) return '';
-  const raw = block.slice(start, end).trim();
-  return raw.startsWith('<![CDATA[') && raw.endsWith(']]>') ? raw.slice(9, -3) : decode(raw);
-}
-function blocks(xml: string, name: string) {
-  const found: string[] = [];
-  let at = 0;
-  while (found.length < maximumPosts) {
-    const start = xml.indexOf('<' + name, at);
-    if (start < 0) break;
-    const after = xml[start + name.length + 1];
-    const end = xml.indexOf('</' + name + '>', start);
-    if (end < 0) break;
-    if (after === '>' || after === ' ' || after === '\n') found.push(xml.slice(start, end));
-    at = end + name.length + 3;
-  }
-  return found;
-}
-export function published(value: unknown) {
-  const stamp = Date.parse(typeof value === 'string' ? value : '');
-  invariant(Number.isFinite(stamp), 'Missing publication date.');
-  return day(new Date(stamp).toISOString().slice(0, 10));
-}
-const tracking =
-  /^(?:utm_.*|fbclid|gclid|igshid|igsh|mc_[a-z]+|si|source|ref|ref_src|trk.*|rcm|s|t)$/i;
-/** A public https link without tracking parameters or a fragment. Others can identify the post. */
-export function publicLink(value: string) {
-  const url = URL.parse(value);
-  if (
-    !url ||
-    url.protocol !== 'https:' ||
-    url.port ||
-    url.username ||
-    url.password ||
-    !url.hostname.includes('.')
-  )
-    return;
-  for (const name of [...url.searchParams.keys()])
-    if (tracking.test(name)) url.searchParams.delete(name);
-  const link = url.origin + url.pathname + url.search;
-  return link.length <= 500 ? link : undefined;
-}
 const hashtag = (value: string) => value.match(/(?:^|\s)#([\p{L}][\p{L}\p{N}_]{1,39})/u)?.[1] ?? '';
-const topicName = (value: unknown) =>
-  typeof value === 'string' ? plainTitle(value, '').toLowerCase().slice(0, 40) : '';
 export const json = (value: string) => {
   try {
     return JSON.parse(value) as unknown;
@@ -310,6 +233,7 @@ const wordpress = 'https://public-api.wordpress.com/rest/v1.1/sites/';
 const stackFields = '!)r(4-N)3gsMeVWt.OoiVzgg';
 
 export const platforms = {
+  website,
   youtube: {
     label: 'YouTube',
     handle: 'Channel ID',
@@ -1102,7 +1026,10 @@ export function platformOf(input: string): PlatformId | undefined {
   if (!host) return;
   if (mastodonServers.includes(host)) return 'mastodon';
   if (peertubeServers.includes(host)) return 'peertube';
-  return homes.find(([pattern]) => pattern.test(host))?.[1];
+  return (
+    homes.find(([pattern]) => pattern.test(host))?.[1] ??
+    (website.parse(value) ? 'website' : undefined)
+  );
 }
 /** A chosen platform stays. Without one, the link has to tell. */
 export function choosePlatform(platform: string, input: string) {
@@ -1139,6 +1066,8 @@ export function readAudience(platform: PlatformId, handle: string, fetcher?: Fet
   return entry.audience?.(handle, contentTransport(fetcher));
 }
 export async function readPlatform(platform: PlatformId, handle: string, fetcher?: Fetcher) {
-  const posts = await platforms[platform].read(handle, contentTransport(fetcher));
+  const entry: Platform = platforms[platform];
+  const get = entry.open ? siteTransport(fetcher) : contentTransport(fetcher);
+  const posts = await entry.read(handle, get);
   return [...new Map(posts.slice(0, maximumPosts).map((post) => [post.key, post])).values()];
 }

@@ -39,28 +39,29 @@ The menu follows it. Other pages stay in English.
 Paste the link of your public profile. Riscontro finds the platform from it. You
 can also choose the platform and enter the name as shown here.
 
-| Platform       | What to enter                                                                                                                       | Public counts                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| YouTube        | Channel ID starting with `UC`. On the channel page open More, then Share channel and Copy channel ID.                               | Views and likes                                     |
-| Bluesky        | `name.bsky.social`                                                                                                                  | Likes, comments, reposts                            |
-| Mastodon       | `name@mastodon.social`. Also mastodon.online, mstdn.social, mas.to, hachyderm.io, fosstodon.org and infosec.exchange.               | Likes, comments, boosts                             |
-| DEV            | Username                                                                                                                            | Reactions and comments                              |
-| Hacker News    | Username. Stories only.                                                                                                             | Points and comments                                 |
-| Substack       | Publication name, for example `letters` for letters.substack.com. A publication on its own domain redirects and cannot be followed. | None                                                |
-| Medium         | Username                                                                                                                            | None                                                |
-| Stack Overflow | Profile link or user number. Answers only.                                                                                          | Score as likes, comments                            |
-| Vimeo          | Username                                                                                                                            | Plays, likes and comments when the owner shows them |
-| Speaker Deck   | Username                                                                                                                            | None                                                |
-| WordPress      | Blog address on wordpress.com, or your own domain when the site is connected through Jetpack and public                             | Likes and comments                                  |
-| Ghost          | Publication name, for example `letters` for letters.ghost.io                                                                        | None                                                |
-| Tumblr         | Blog name                                                                                                                           | None                                                |
-| Dailymotion    | Username                                                                                                                            | Views and likes                                     |
-| PeerTube       | `name@tilvids.com`. Also framatube.org, makertube.net and peertube.tv.                                                              | Views, likes and comments                           |
-| Mixcloud       | Username                                                                                                                            | Plays, likes and comments when the owner shows them |
-| Hugging Face   | Username. Models, datasets and apps.                                                                                                | Likes                                               |
-| Lobsters       | Username. Stories only.                                                                                                             | Score as likes, comments                            |
-| Qiita          | Username                                                                                                                            | Likes and comments                                  |
-| Podcast        | Apple Podcasts link or number                                                                                                       | None                                                |
+| Platform       | What to enter                                                                                                          | Public counts                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Website        | Address of your site, blog or podcast feed, for example `yourname.com`                                                 | None                                                |
+| YouTube        | Channel ID starting with `UC`. On the channel page open More, then Share channel and Copy channel ID.                  | Views and likes                                     |
+| Bluesky        | `name.bsky.social`                                                                                                     | Likes, comments, reposts                            |
+| Mastodon       | `name@mastodon.social`. Also mastodon.online, mstdn.social, mas.to, hachyderm.io, fosstodon.org and infosec.exchange.  | Likes, comments, boosts                             |
+| DEV            | Username                                                                                                               | Reactions and comments                              |
+| Hacker News    | Username. Stories only.                                                                                                | Points and comments                                 |
+| Substack       | Publication name, for example `letters` for letters.substack.com. Follow a publication on its own domain as a website. | None                                                |
+| Medium         | Username                                                                                                               | None                                                |
+| Stack Overflow | Profile link or user number. Answers only.                                                                             | Score as likes, comments                            |
+| Vimeo          | Username                                                                                                               | Plays, likes and comments when the owner shows them |
+| Speaker Deck   | Username                                                                                                               | None                                                |
+| WordPress      | Blog address on wordpress.com, or your own domain when the site is connected through Jetpack and public                | Likes and comments                                  |
+| Ghost          | Publication name, for example `letters` for letters.ghost.io                                                           | None                                                |
+| Tumblr         | Blog name                                                                                                              | None                                                |
+| Dailymotion    | Username                                                                                                               | Views and likes                                     |
+| PeerTube       | `name@tilvids.com`. Also framatube.org, makertube.net and peertube.tv.                                                 | Views, likes and comments                           |
+| Mixcloud       | Username                                                                                                               | Plays, likes and comments when the owner shows them |
+| Hugging Face   | Username. Models, datasets and apps.                                                                                   | Likes                                               |
+| Lobsters       | Username. Stories only.                                                                                                | Score as likes, comments                            |
+| Qiita          | Username                                                                                                               | Likes and comments                                  |
+| Podcast        | Apple Podcasts link or number                                                                                          | None                                                |
 
 Riscontro reads these without a password or key. Each check covers the latest
 posts the platform returns, up to 50. YouTube returns 15, Vimeo and Qiita 20 and
@@ -68,6 +69,12 @@ Lobsters 25. Stack Overflow and Qiita answer few requests without a key, so one
 server checks at most 250 and 600 of their accounts a day. Older posts already
 in your library stay there, but their counts stop updating once they leave
 that list. Replies and reposts of other people are left out.
+
+A website needs an RSS or Atom feed, which most blogs and every podcast have.
+Enter the front page and Riscontro looks for the feed. If it finds none, paste
+the link of the feed itself. This also works for a newsletter on its own domain
+and for Mastodon servers outside the list. Links with a password or token, such
+as paid podcast feeds, are refused.
 
 When the operator has set `youtubeKey`, a workspace also accepts a YouTube
 @name or channel link. The name is looked up once and only the channel ID is
@@ -203,6 +210,7 @@ A workspace follows up to 10 accounts and keeps up to 2,000 posts. Hosted
 accounts are checked once a day. **Check now** works up to 24 times a day. A
 failed check keeps the saved history and shows the reason beside the account.
 
-Requests go only to fixed platform addresses. An account name cannot select
-another host, and redirects are refused. Arbitrary feed addresses are not
-supported for that reason. Public platform data can change without notice.
+Requests for a platform go only to its fixed address, and redirects are refused.
+Your own website is the exception. Riscontro reads it over `https` from public
+addresses only and sends no key or cookie. See
+[ADR 0005](adr/0005-public-site-feeds.md). Public data can change without notice.

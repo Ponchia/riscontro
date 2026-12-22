@@ -521,8 +521,14 @@ export function accountFields(
     const p = available.find((entry) => entry.id === platform.value);
     handle.labels[0].firstChild.textContent = p ? 'Your account' : 'Your profile link';
     if (!p) {
-      handle.placeholder = 'bsky.app/profile/yourname';
-      note.textContent = 'Works with ' + available.map((entry) => entry.label).join(', ') + '.';
+      handle.placeholder = 'yourname.com or bsky.app/profile/yourname';
+      note.textContent =
+        'Your own website, blog or podcast feed, or your profile on ' +
+        available
+          .filter((entry) => entry.id !== 'website')
+          .map((entry) => entry.label)
+          .join(', ') +
+        '.';
       return;
     }
     const named = handles && p.id === 'youtube';

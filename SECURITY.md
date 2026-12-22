@@ -19,7 +19,8 @@ own access, retention and recovery review.
 The browser gets no provider credentials and makes no calls to provider APIs.
 Its reporting token produces an HTTP-only HMAC-signed session. The API is
 read-only, denies cross-origin login, has no permissive CORS policy, applies a
-restrictive CSP and does not accept SQL or arbitrary fetch URLs. The local
+restrictive CSP and does not accept SQL or arbitrary fetch URLs, apart from
+the public feed address described below. The local
 server binds and accepts Host headers only on loopback. A Worker must have a
 strong API token; otherwise it fails closed. Access identity headers are not
 trusted without verification; place Cloudflare Access in front as an additional
@@ -27,6 +28,9 @@ layer rather than replacing built-in auth with a header check.
 
 Collectors only reach approved HTTPS API origins, reject redirects, cap bytes
 and rows, validate finite values, and keep upstream error bodies out of logs.
+An owner can also follow a public website feed. That one reader accepts public
+addresses only and sends no credential; see
+[ADR 0005](docs/adr/0005-public-site-feeds.md).
 Query text collection is explicit opt-in. URL queries and fragments are removed.
 No stars/contributor profile database is collected. This does not make every
 possible input anonymous or establish a blanket GDPR exemption.
