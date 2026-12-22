@@ -571,6 +571,19 @@ test('a weekday is named only with five posts, another day to compare and a clea
   assert.deepEqual(plan(5, 300), [{ kind: 'weekday', name: 'Tuesday', posts: 5, multiple: 1.5 }]);
   assert.deepEqual(plan(4, 300), []);
   assert.deepEqual(plan(5, 120), []);
+  // A launch day with many posts is one good day, not a good weekday.
+  const db = library();
+  const day = (date: string, views: number, count = 5) =>
+    Array.from({ length: count }, (_, i) => ({
+      date,
+      platform: 'tiktok',
+      title: 'A film with a caption that goes on well past what a suggestion needs, number ' + i,
+      views: views + i,
+    }));
+  importPosts(db, 'l', [...day('2026-07-04', 500), ...day('2026-07-06', 100, 7)], now);
+  const launch = contentReport(db, 'l', now);
+  assert.deepEqual(launch.patterns, []);
+  assert.match(launch.suggestion.title, /^Follow up on “A film with .{30,60}…”$/);
 });
 
 test('weeks with and without a post are compared only where the library is complete', () => {

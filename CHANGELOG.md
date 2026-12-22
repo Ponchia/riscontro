@@ -11,6 +11,7 @@
   platforms and numbers it shows, preview it, and turn it off at any time.
 - Compare new posts by their first seven days, so older posts have no head
   start. From day two, show how a new post does against others at the same age.
+- Name a strong weekday only when its posts span three different dates.
 - Read new YouTube channels before their own feed fills, and show a channel by
   its name.
 - Read the posts file that TikTok Studio downloads, as a spreadsheet or CSV.
