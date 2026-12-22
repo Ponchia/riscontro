@@ -207,10 +207,11 @@ const services: Record<
             subject: 'October',
             absolute_url: 'https://buttondown.com/ada/archive/october/',
             publish_date: '2026-10-05T08:00:00Z',
-            analytics: { opens: 40, clicks: 0, recipients: 90 },
+            analytics: null,
           },
         ],
       },
+      '/v1/emails/em_1/analytics': { opens: 40, clicks: 0, recipients: 90 },
     },
     post: {
       key: 'em_1',

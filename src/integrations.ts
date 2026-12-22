@@ -59,7 +59,7 @@ export const keyStates: Record<KeyedId, TestState> = {
   mailerlite: never(),
   buzzsprout: seen(today),
   transistor: never(),
-  buttondown: never(),
+  buttondown: seen(today),
   emailoctopus: never(),
   getresponse: never(),
 };
