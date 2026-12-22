@@ -56,12 +56,12 @@ export const keyStates: Record<KeyedId, TestState> = {
   kit: never(),
   mailchimp: never(),
   brevo: never(),
-  mailerlite: never(),
+  mailerlite: never('MailerLite limits API access on its free plan.'),
   buzzsprout: seen(today),
   transistor: never(),
   buttondown: seen(today),
   emailoctopus: never(),
-  getresponse: never(),
+  getresponse: never('GetResponse includes its API in paid plans only.'),
 };
 export const resultStates: Record<OutcomeSource, TestState> = {
   calcom: never(),
@@ -69,9 +69,9 @@ export const resultStates: Record<OutcomeSource, TestState> = {
   typeform: never(),
   tally: seen(today),
   gumroad: partly(today, 'A real key works. No sale has been counted yet.'),
-  acuity: never(),
+  acuity: never('Acuity includes its API in the Premium plan only.'),
   jotform: never(),
-  fillout: never(),
+  fillout: never('New accounts open Zite, a newer product. We found no forms there to test.'),
   hubspot: never(),
   eventbrite: never(),
   polar: never(),
@@ -87,8 +87,8 @@ export const connectorStates: Record<Provider, TestState> = {
   bing: seen(today),
   matomo: seen('2026-12-21', 'Read from one self-hosted installation.'),
   sense6: seen(today),
-  plausible: never(),
-  umami: never(),
+  plausible: never('Plausible includes its Stats API in the Business plan only.'),
+  umami: never('Umami Cloud creates keys only on a paid plan.'),
 };
 export const fileStates = {
   tiktok: seen(today),
