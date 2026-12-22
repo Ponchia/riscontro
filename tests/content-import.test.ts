@@ -68,6 +68,85 @@ test('a LinkedIn export joins both post tables and leaves missing counts unknown
   assert.equal(contentReport(db, 'a', now).posts[2]!.title, 'Named by me');
   db.close();
 });
+test('a TikTok export gets its year from the video number, as CSV or spreadsheet', async () => {
+  const head = [
+    'Time',
+    'Video title',
+    'Video link',
+    'Post time',
+    'Total likes',
+    'Total comments',
+    'Total shares',
+    'Total views',
+  ];
+  // The number's upper bits hold the second the video was made.
+  const video = (made: string) =>
+    'https://www.tiktok.com/@example/video/' + ((BigInt(Date.parse(made) / 1000) << 32n) + 7n);
+  const rows = [
+    [
+      'January 5',
+      'A bell at night',
+      video('2026-12-31T23:30:00Z'),
+      'January 1',
+      '5',
+      '0',
+      '1',
+      '546',
+    ],
+    ['January 5', '', video('2026-12-20T12:00:00Z'), 'December 20', '0', '0', '0', '0'],
+  ];
+  const csv = [head, ...rows].map((r) => r.map((c) => '"' + c + '"').join(',')).join('\n');
+  const expected = [
+    {
+      date: '2027-01-01',
+      platform: 'tiktok',
+      title: 'A bell at night',
+      url: rows[0]![2],
+      format: 'video',
+      views: 546,
+      likes: 5,
+      comments: 0,
+      shares: 1,
+    },
+    {
+      date: '2026-12-20',
+      platform: 'tiktok',
+      title: '',
+      url: rows[1]![2],
+      format: 'video',
+      views: 0,
+      likes: 0,
+      comments: 0,
+      shares: 0,
+    },
+  ];
+  for (const file of [
+    zip({ 'Content.csv': '\uFEFF' + csv }),
+    zip({ 'Content.xlsx': sheet({ Content: [head, ...rows] }) }),
+  ]) {
+    const found = await known(file);
+    assert.equal(found.source, 'TikTok Studio');
+    assert.deepEqual(found.rows, expected);
+  }
+  // In another language the owner matches the columns, and the year still works.
+  const own = (await readPosts(
+    bytes('Pubblicato,Link\n12 dicembre,' + video('2026-12-12T20:00:00Z')),
+    {
+      platform: 'tiktok',
+      columns: { date: 0, url: 1 },
+    },
+  )) as Recognized;
+  assert.equal(own.rows[0]!.date, '2026-12-12');
+  // A day that contradicts the video's number is not guessed.
+  await assert.rejects(
+    known(
+      bytes(
+        [head.join(','), 'x,Title,' + video('2026-12-12T20:00:00Z') + ',May 3,1,1,1,1'].join('\n'),
+      ),
+    ),
+    /publication date/,
+  );
+});
 test('one LinkedIn post, X, YouTube and Meta exports are recognized', async () => {
   const single = await known(
     sheet({

@@ -2,7 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import type { Cell } from '../web/unzip.js';
 
 // Synthetic files in the documented layouts. No real account is used.
-export function zip(files: Record<string, string>) {
+export function zip(files: Record<string, string | Uint8Array>) {
   const parts: Buffer[] = [],
     central: Buffer[] = [];
   let offset = 0;
