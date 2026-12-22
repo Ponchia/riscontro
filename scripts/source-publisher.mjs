@@ -187,6 +187,40 @@ export function verifyReviewedPublisherDependencies(source, manifest, policy) {
     );
     expected[name] = replacement.version;
   }
+  // A vulnerable package without a fix may be left out when no admitted command
+  // loads it. The source still names it, so any other command fails to start.
+  const removals = policy.reviewedRemovals ?? {};
+  assert.ok(
+    removals && typeof removals === 'object' && !Array.isArray(removals),
+    'Invalid reviewed removal policy',
+  );
+  for (const [name, removal] of Object.entries(removals)) {
+    assert.ok(
+      Object.hasOwn(source.dependencies, name),
+      `Unrecognized upstream dependency: ${name}`,
+    );
+    assert.ok(!Object.hasOwn(replacements, name), `Both replaced and removed: ${name}`);
+    assert.ok(
+      removal && typeof removal === 'object' && !Array.isArray(removal),
+      `Invalid security removal: ${name}`,
+    );
+    assert.deepEqual(
+      Object.keys(removal).sort(),
+      ['advisory', 'sourceRange', 'usedBy'],
+      `Incomplete security removal: ${name}`,
+    );
+    assert.equal(
+      source.dependencies[name],
+      removal.sourceRange,
+      `Upstream source dependency range changed: ${name}`,
+    );
+    assert.match(
+      removal.advisory,
+      /^GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}$/,
+      `Missing security rationale: ${name}`,
+    );
+    delete expected[name];
+  }
   assert.deepEqual(
     manifest.dependencies,
     expected,

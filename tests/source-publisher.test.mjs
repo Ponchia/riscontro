@@ -203,6 +203,29 @@ test('source dependency upgrades require exact reviewed security replacements', 
   );
   assert.deepEqual(source.dependencies, { glob: '^13.0.6', minimatch: '^10.2.5', other: '^1.0.0' });
 });
+test('only a reviewed removal may leave an upstream dependency out', () => {
+  const source = { dependencies: { prompt: '^8.0.0', other: '^1.0.0' } };
+  const manifest = { dependencies: { other: '^1.0.0' }, overrides: {} };
+  const removal = {
+    sourceRange: '^8.0.0',
+    usedBy: 'lib/commands/init.js',
+    advisory: 'GHSA-aaaa-bbbb-cccc',
+  };
+  const check = (reviewedRemovals, extra = {}) =>
+    verifyReviewedPublisherDependencies(source, manifest, {
+      overrides: {},
+      reviewedRemovals,
+      ...extra,
+    });
+  assert.doesNotThrow(() => check({ prompt: removal }));
+  assert.throws(() => check(undefined), /differs from original/);
+  assert.throws(() => check({}), /differs from original/);
+  assert.throws(() => check({ prompt: removal, other: { ...removal, sourceRange: '^1.0.0' } }));
+  assert.throws(() => check({ prompt: { ...removal, sourceRange: '^8.0.1' } }), /range changed/);
+  assert.throws(() => check({ prompt: { ...removal, advisory: '' } }), /security rationale/);
+  assert.throws(() => check({ prompt: { sourceRange: '^8.0.0' } }), /Incomplete/);
+  assert.throws(() => check({ prompt: removal, unknown: removal }), /Unrecognized/);
+});
 
 test('audit graph includes unchanged CLI identity plus every dependency', async (t) => {
   const { createAuditGraph } = await import('../scripts/source-publisher.mjs');
