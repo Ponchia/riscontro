@@ -51,12 +51,12 @@ A hosted workspace shows the state beside a service before you connect it.
 | Kit          | Not tested |                 |                                                     |
 | Mailchimp    | Not tested |                 |                                                     |
 | Brevo        | Not tested |                 |                                                     |
-| MailerLite   | Not tested |                 |                                                     |
+| MailerLite   | Not tested |                 | MailerLite limits API access on its free plan.      |
 | Buzzsprout   | Tested     | 2026-12-22      |                                                     |
 | Transistor   | Not tested |                 |                                                     |
 | Buttondown   | Tested     | 2026-12-22      |                                                     |
 | EmailOctopus | Not tested |                 |                                                     |
-| GetResponse  | Not tested |                 |                                                     |
+| GetResponse  | Not tested |                 | GetResponse includes its API in paid plans only.    |
 
 ### Downloaded files
 
@@ -77,7 +77,7 @@ A hosted workspace shows the state beside a service before you connect it.
 | Typeform    | Not tested     |                 |                                                    |
 | Tally       | Tested         | 2026-12-22      |                                                    |
 | Gumroad     | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.    |
-| Acuity      | Not tested     |                 |                                                    |
+| Acuity      | Not tested     |                 | Acuity includes its API in the Premium plan only.  |
 | Jotform     | Not tested     |                 |                                                    |
 | Fillout     | Not tested     |                 |                                                    |
 | HubSpot     | Not tested     |                 |                                                    |
@@ -86,20 +86,20 @@ A hosted workspace shows the state beside a service before you connect it.
 
 ### Websites, search and packages
 
-| Integration              | State      | Last real check | Note                                    |
-| ------------------------ | ---------- | --------------- | --------------------------------------- |
-| GitHub                   | Tested     | 2026-12-22      |                                         |
-| npm                      | Tested     | 2026-12-22      |                                         |
-| Artifact Hub             | Tested     | 2026-12-22      |                                         |
-| Docker Hub               | Tested     | 2026-12-22      |                                         |
-| PyPI                     | Tested     | 2026-12-22      |                                         |
-| Cloudflare Web Analytics | Tested     | 2026-12-22      |                                         |
-| Google Search Console    | Tested     | 2026-12-22      |                                         |
-| Bing Webmaster Tools     | Tested     | 2026-12-22      |                                         |
-| Matomo                   | Tested     | 2026-12-21      | Read from one self-hosted installation. |
-| Sense6                   | Tested     | 2026-12-22      |                                         |
-| Plausible                | Not tested |                 |                                         |
-| Umami                    | Not tested |                 |                                         |
+| Integration              | State      | Last real check | Note                                                        |
+| ------------------------ | ---------- | --------------- | ----------------------------------------------------------- |
+| GitHub                   | Tested     | 2026-12-22      |                                                             |
+| npm                      | Tested     | 2026-12-22      |                                                             |
+| Artifact Hub             | Tested     | 2026-12-22      |                                                             |
+| Docker Hub               | Tested     | 2026-12-22      |                                                             |
+| PyPI                     | Tested     | 2026-12-22      |                                                             |
+| Cloudflare Web Analytics | Tested     | 2026-12-22      |                                                             |
+| Google Search Console    | Tested     | 2026-12-22      |                                                             |
+| Bing Webmaster Tools     | Tested     | 2026-12-22      |                                                             |
+| Matomo                   | Tested     | 2026-12-21      | Read from one self-hosted installation.                     |
+| Sense6                   | Tested     | 2026-12-22      |                                                             |
+| Plausible                | Not tested |                 | Plausible includes its Stats API in the Business plan only. |
+| Umami                    | Not tested |                 | Umami Cloud creates keys only on a paid plan.               |
 
 ### Hosted extras
 
