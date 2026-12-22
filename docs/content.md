@@ -95,7 +95,7 @@ the operator has set an encryption key.
 | MailerLite   | Unique opens and clicks for the last year                                     | Full access. Create one only for Riscontro |
 | Buzzsprout   | Total downloads of public episodes                                            | Full access                                |
 | Transistor   | Downloads of episodes published in the last year                              | Full access                                |
-| Buttondown   | Opens and clicks for the last year, when tracking is on                       | Full access                                |
+| Buttondown   | Opens and clicks for the last year, when tracking is on                       | Emails set to Read                         |
 | EmailOctopus | Unique opens and clicks of the latest 25 campaigns                            | Full access. Create one only for Riscontro |
 | GetResponse  | Unique opens and clicks of the latest 25 newsletters, without automatic opens | Full access. Create one only for Riscontro |
 
