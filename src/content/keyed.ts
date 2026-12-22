@@ -379,8 +379,8 @@ export const keyedPlatforms = {
   buttondown: {
     label: keyedLabels.buttondown!,
     guide:
-      'In Buttondown open Settings, then API, and copy the key. Turn on tracking there if you want opens and clicks.',
-    full: true,
+      'In Buttondown open API, then Keys, and create a key with Emails set to Read and everything else off. Turn on tracking in Settings if you want opens and clicks.',
+    full: false,
     key: /^[A-Za-z0-9-]{20,100}$/,
     counts: ['views', 'clicks'],
     host: () => 'api.buttondown.com',

@@ -144,10 +144,12 @@ the approved aggregate reports.
 Synthetic fixtures cover Bing request/authentication contracts, native days,
 missing dates, weighted page variants, Matomo report allowlists, suppressed
 uniques and a real local TLS exchange proving form-only token authentication.
-Actual-account credentials, authorization, privacy settings and live archive
-availability remain a separate deployment acceptance step. The connector
-catalogue retains `synthetic-tested-account-unverified` for self-hosted sources
-until a real deployment is qualified.
+Your own credentials, authorization, privacy settings and archive availability
+remain a separate deployment acceptance step. The connector catalogue marks
+Matomo `verified-on-one-installation`, because one self-hosted installation is
+read daily. Self-hosted Plausible and Umami keep
+`synthetic-tested-account-unverified` until a real deployment is qualified. See
+[which integrations are tested](integrations.md).
 
 ## Primary contracts
 

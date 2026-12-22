@@ -65,6 +65,7 @@ const contracts: Readonly<Record<string, Contract>> = {
     required: ['input'],
   },
   connectors: { options: ['json'], minimum: 0, maximum: 0 },
+  integrations: { options: ['json'], minimum: 0, maximum: 0 },
   graph: { options: ['config', 'json'], minimum: 1, maximum: 1 },
   plan: {
     options: ['config', ...selection, ...dates, 'chunk-days', 'max-jobs', 'json'],

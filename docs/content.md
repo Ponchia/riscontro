@@ -95,7 +95,7 @@ the operator has set an encryption key.
 | MailerLite   | Unique opens and clicks for the last year                                     | Full access. Create one only for Riscontro |
 | Buzzsprout   | Total downloads of public episodes                                            | Full access                                |
 | Transistor   | Downloads of episodes published in the last year                              | Full access                                |
-| Buttondown   | Opens and clicks for the last year, when tracking is on                       | Full access                                |
+| Buttondown   | Opens and clicks for the last year, when tracking is on                       | Emails set to Read                         |
 | EmailOctopus | Unique opens and clicks of the latest 25 campaigns                            | Full access. Create one only for Riscontro |
 | GetResponse  | Unique opens and clicks of the latest 25 newsletters, without automatic opens | Full access. Create one only for Riscontro |
 
@@ -114,10 +114,10 @@ export BEEHIIV_API_KEY='...'
 node dist/cli.js content add beehiiv
 ```
 
-The other names follow the same pattern, for example `KIT_API_KEY`. These
-readers follow each service's published reference and are tested with synthetic
-answers. Buzzsprout has also been checked with a real account. The others have
-not yet. beehiiv creates a key only after an identity check with a document.
+The other names follow the same pattern, for example `KIT_API_KEY`. Most of
+these readers have only seen made-up answers so far. See
+[which integrations are tested](integrations.md) before you rely on one.
+beehiiv creates a key only after an identity check with a document.
 
 ## Add LinkedIn, X, Instagram, newsletters and other posts
 

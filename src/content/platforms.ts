@@ -147,7 +147,7 @@ export function contentTransport(fetcher: Fetcher = fetch, access?: PrivateAcces
       await response.body?.cancel();
       throw new RiscontroError(
         'REDIRECT',
-        'This account redirects to another address. Import a CSV instead.',
+        'This account redirects to another address. If it has its own domain, add that address as a website.',
       );
     }
     if (access && (response.status === 401 || response.status === 403)) {

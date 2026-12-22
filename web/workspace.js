@@ -847,7 +847,9 @@ export function workspace(model, request, load, run, resume) {
       slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
     };
     source.onchange = () => {
-      area.replaceChildren(hint(guides[source.value]));
+      area.replaceChildren(
+        hint([guides[source.value], p.keys.states?.[source.value]].filter(Boolean).join(' ')),
+      );
       const key = field(
         area,
         source.value === 'slack' ? 'Webhook address' : 'Key',
