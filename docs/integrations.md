@@ -128,6 +128,18 @@ A hosted workspace shows the state beside a service before you connect it.
 The list lives in `src/integrations.ts`. A new integration does not build until
 its state is written there, and a test compares this page with it.
 
+For a booking, form or sales service, build first and read it once with a real key:
+
+```sh
+printf '{"key":"%s"}' "$KEY" | node scripts/try-source.mjs calcom --recent
+```
+
+It prints daily counts and the shape of each answer: field names, kinds of values
+and short states such as `paid`. Contents are not printed or saved, but a field
+name can come from a form you made. Services with a form also need `"form"`, and
+Acuity needs `"user"`. Add `--link NAME` to see whether a link name arrives, and
+`--sandbox` for the free test environments of Polar and Paddle.
+
 Move an entry to **Tested** only after it read a real account you may use, and
 record the day. Never add the account's name, key or numbers. When a service
 changes and a real read fails, move the entry back until it works again.

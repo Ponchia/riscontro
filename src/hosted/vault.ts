@@ -129,7 +129,7 @@ const plainKeys = {
 };
 const needsSite = (source: string) => source === 'plausible' || source === 'umami';
 
-function grantFor(source: Source, input: unknown, host: string | null): Partial<Tools> {
+export function grantFor(source: Source, input: unknown, host: string | null): Partial<Tools> {
   const parsed = forms[source].safeParse(input);
   if (!parsed.success)
     throw new RiscontroError(
