@@ -339,7 +339,17 @@ export function workspace(model, request, load, run, resume) {
   };
   // Content edits change the numbers on Home. Read them again on the way back.
   let stale = false;
-  const usable = (page) => page !== 'campaigns' || !!model.host;
+  // Experts and creators see a page about websites or packages only once it has something to show.
+  const busy = p.signals.length > 0 || p.mappings.length > 0;
+  const usable = (page) =>
+    page === 'campaigns'
+      ? !!model.host
+      : model.kind !== 'creator' ||
+        (page === 'review' || page === 'trends'
+          ? busy || !!p.pair
+          : page === 'portfolio'
+            ? p.spaces.length > 1
+            : page !== 'acquisition');
   for (const key of Object.keys(sections)) {
     const b = button(nav, words[key], () => open(sections[key][0]), '');
     b.dataset.section = key;
@@ -348,7 +358,7 @@ export function workspace(model, request, load, run, resume) {
   const news = el('div');
   news.dataset.page = 'overview';
   root.append(news, panel);
-  const next = weeklyOpportunity(p.signals, set, r);
+  const next = model.kind === 'creator' ? undefined : weeklyOpportunity(p.signals, set, r);
   if (next) {
     const highlight = el('article', '', 'acquisition-notice');
     highlight.lang = set.language;
@@ -367,7 +377,8 @@ export function workspace(model, request, load, run, resume) {
     button(highlight, next.compare, () => open('acquisition', next.pick));
     news.append(highlight);
   }
-  if (r?.digest && set.language !== 'en') {
+  // Home already says the same to a creator, with buttons to answer.
+  if (r?.digest && set.language !== 'en' && model.kind !== 'creator') {
     const banner = el('article', '', 'work-brief');
     banner.lang = set.language;
     banner.append(el('strong', r.digest.subject), ...r.digest.lines.map((t) => el('p', t)));
@@ -892,6 +903,12 @@ export function workspace(model, request, load, run, resume) {
     add.end();
   }
   function imports() {
+    if (model.kind === 'creator') {
+      panel.append(
+        hint('Add earlier weeks of ' + model.goal + ' here. Posts are imported under Content.'),
+      );
+      return;
+    }
     views.packages(panel);
     panel.append(
       hint(
@@ -1357,20 +1374,27 @@ export function workspace(model, request, load, run, resume) {
       ],
       set.language,
     );
-    field(fields, 'Weeks per comparison period', 'weeks', ['4', '8'], set.reviewWeeks);
+    // Rarely needed by somebody who works alone. Kept, so saving changes nothing unseen.
+    const extra = model.kind === 'creator' ? el('div', '', 'split') : fields;
+    if (extra !== fields) {
+      const more = box(o.f, 'More options');
+      more.append(extra);
+    }
+    field(extra, 'Weeks per comparison period', 'weeks', ['4', '8'], set.reviewWeeks);
     field(
-      fields,
-      'Closure Mondays (YYYY-MM-DD, separated by commas)',
+      extra,
+      'Weeks to leave out, as their Mondays (YYYY-MM-DD, separated by commas)',
       'closed',
       'text',
       set.closed.join(', '),
       true,
     );
-    const threshold = field(fields, 'Response wait in days', 'days', 'number', set.threshold);
+    const threshold = field(extra, 'Response wait in days', 'days', 'number', set.threshold);
     threshold.min = 1;
     threshold.max = 90;
+    if (model.kind === 'creator') threshold.parentNode.hidden = true;
     field(
-      fields,
+      extra,
       'Daily check hour (UTC)',
       'hour',
       Array.from({ length: 24 }, (_, i) => String(i)),
@@ -1378,7 +1402,9 @@ export function workspace(model, request, load, run, resume) {
     );
     field(
       o.f,
-      'Send changes in source health and waiting threads via ' +
+      (model.kind === 'creator'
+        ? 'Tell me when a connected service stops working, via '
+        : 'Send changes in source health and waiting threads via ') +
         (p.slack ? 'the configured Slack channel' : 'email'),
       'notify',
       'checkbox',
@@ -1391,13 +1417,16 @@ export function workspace(model, request, load, run, resume) {
         (p.paid ? 'Paid' : 'Standard') +
           ' · ' +
           p.max +
-          ' workspaces · ' +
-          (p.paid ? 480 : 96) +
-          ' signed total deliveries per day.',
+          ' workspaces' +
+          (model.kind === 'creator'
+            ? '.'
+            : ' · ' + (p.paid ? 480 : 96) + ' signed total deliveries per day.'),
       ),
     );
-    account.append(hint('Workspace ID · ' + p.id));
-    for (const u of p.usage) account.append(hint(title(u.kind) + ' today · ' + u.count));
+    if (model.kind !== 'creator') {
+      account.append(hint('Workspace ID · ' + p.id));
+      for (const u of p.usage) account.append(hint(title(u.kind) + ' today · ' + u.count));
+    }
     if (p.billing)
       button(account, p.paid ? 'Manage subscription' : 'View payment options', async () =>
         location.assign((await api('billing')).url),
