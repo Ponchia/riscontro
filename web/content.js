@@ -132,6 +132,76 @@ export const followText = ({ first, label, ready, compared }, goal) =>
         '” with “' +
         first.label +
         '”, because the service was not read on all the days we need.';
+/** A short review the owner can edit and send. It holds totals and names of the
+ * owner's own posts. What we do not know is said, never left out. */
+export function reviewText(
+  { goal, window, results, counted, posts, omitted, best, suggestion },
+  weeks,
+) {
+  const inside = weeks.filter(
+    (week) =>
+      week.from >= window.from &&
+      new Date(Date.parse(week.from) + 6 * 86400000).toISOString().slice(0, 10) <= window.to,
+  );
+  const known = inside.filter((week) => week.outcomes !== null);
+  const missing = inside.length - known.length;
+  const lines = [
+    goal[0].toUpperCase() +
+      goal.slice(1) +
+      ' and posts ' +
+      // “Everything” starts long before the first post.
+      (Date.parse(window.to) - Date.parse(window.from) > 366 * 86400000
+        ? 'until '
+        : 'from ' + shortDate(window.from) + ' to ') +
+      shortDate(window.to),
+    '',
+    known.length
+      ? amount(known.reduce((sum, week) => sum + week.outcomes, 0)) +
+        ' ' +
+        goal +
+        ' in ' +
+        many(known.length, 'full week') +
+        '.' +
+        (missing ? ' ' + many(missing, 'week') + ' without a number.' : '')
+      : 'No weekly number of ' + goal + ' yet.',
+    many(posts.length + omitted) + ' published.',
+  ];
+  const used = results.links.filter((link) => link.count);
+  if (used.length) {
+    lines.push('', 'Through the link in a post:');
+    for (const link of used.slice(0, 5))
+      lines.push('- “' + link.label + '” (' + link.where + '): ' + amount(link.count));
+    if (used.length > 5)
+      lines.push(
+        '- Other links: ' + amount(used.slice(5).reduce((sum, link) => sum + link.count, 0)),
+      );
+  }
+  const sum = (key) => counted.reduce((total, entry) => total + (entry.names ? entry[key] : 0), 0);
+  if (sum('without')) lines.push(amount(sum('without')) + ' came without one of these links.');
+  if (sum('unknown'))
+    lines.push('For ' + amount(sum('unknown')) + ' we could not check which link was used.');
+  if (results.heard.length)
+    lines.push(
+      'When asked, people said: ' +
+        results.heard.map((h) => h.label + ' (' + amount(h.count) + ')').join(', ') +
+        '.',
+    );
+  if (best.length)
+    lines.push(
+      '',
+      'Best post compared with what is usual there: “' +
+        best[0].title +
+        '” (' +
+        best[0].label +
+        '), ' +
+        times(best[0].multiple) +
+        '.',
+    );
+  if (suggestion.key && !suggestion.done) lines.push('', 'Next: ' + suggestion.title + '.');
+  if (used.length)
+    lines.push('', 'A link shows the last step, not everything that led to the decision.');
+  return lines.join('\n');
+}
 export function standouts(el, parent, report, limit = 3) {
   if (!report.best.length) {
     parent.append(el('p', report.suggestion.detail, 'hint'));
@@ -143,7 +213,7 @@ export function standouts(el, parent, report, limit = 3) {
 
 export function contentPanel(
   parent,
-  { api, el, hint, box, field, button, form, download, run, changed },
+  { api, el, hint, box, field, button, form, download, run, changed, weeks },
 ) {
   const area = el('div', '', 'content-area');
   parent.append(area);
@@ -331,6 +401,7 @@ export function contentPanel(
       );
     makeLink(report);
     heard(report);
+    review(report);
   }
   /** One test per address shows whether the booking page, form or shop keeps the name. */
   function linkTest(more, link, goal) {
@@ -437,6 +508,34 @@ export function contentPanel(
     ]);
     if (chosen && [...where.options].some((option) => option.value === chosen))
       where.value = chosen;
+  }
+  function review(report) {
+    const section = box(area, 'Send somebody a short review');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'For a partner, coach or client. Change or delete what they should not see. Nothing is sent or published from here.',
+      ),
+    );
+    const wrap = el('label', 'Your review');
+    const input = el('textarea');
+    input.rows = 14;
+    input.value = reviewText(report, weeks);
+    wrap.append(input);
+    section.append(wrap);
+    const status = hint('');
+    status.setAttribute('role', 'status');
+    button(section, 'Copy text', async () => {
+      try {
+        await navigator.clipboard.writeText(input.value);
+        status.textContent = 'Copied. Paste it into an email or a message.';
+      } catch {
+        input.select();
+        status.textContent = 'Your browser did not allow copying. The text is selected.';
+      }
+    });
+    button(section, 'Download', () => download('review.txt', input.value, 'text/plain'));
+    section.append(status);
   }
   /** Offered after "Done", so the new post can be compared with the one that worked. */
   function nextLink(report) {

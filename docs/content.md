@@ -285,6 +285,17 @@ or first call, then enter the numbers for each week under **Somebody told you ho
 found you**. They are shown separately, because the same person may also have
 used a link.
 
+## Send somebody a short review
+
+Open **Send somebody a short review** under the results of your links. Riscontro
+writes a short text for the period on screen: your weekly totals, the links that
+brought results, what could not be counted, your best post and the next suggestion.
+Change it, then copy or download it. Nothing is sent or published, and no link to
+your workspace is included.
+
+The text holds titles of your posts and links. It never holds names of people who
+booked, bought or wrote. Weeks without a number are counted as missing, not as zero.
+
 ## Followers and subscribers
 
 Bluesky, Mastodon, WordPress, Dailymotion, Kit and Mailchimp also share how many
