@@ -530,6 +530,19 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Letter about pricing');
     expect(await page.content()).not.toContain(letters);
     expect(await width()).toBe(320);
+    // A link for one post, and what people said when asked.
+    await panel.getByText('Make a link for a post').click();
+    await panel.getByLabel('Which post is it for?').fill('Lesson 2');
+    await panel.getByLabel('Your booking page, form or shop').fill('calendly.com/ada/first-call');
+    await button('Make link').click();
+    await expect(panel).toContainText(
+      'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-2',
+    );
+    expect(await width()).toBe(320);
+    await panel.getByText('Somebody told you how they found you').click();
+    await button('Save answer').click();
+    await expect(panel).toContainText('People told you they came from: A recommendation (1).');
+    expect(await width()).toBe(320);
     const places = 'LinkedIn, Instagram, newsletters and other places';
     const upload = (name: string, data: Uint8Array | string) =>
       panel

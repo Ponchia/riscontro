@@ -159,17 +159,15 @@ const names: Record<string, string> = {
   'youtube-mentions': 'YouTube mentions',
   'linkedin-mentions': 'LinkedIn mentions',
 };
+export const serviceName = (id: string) => names[id] ?? id;
 export interface Integration extends TestState {
   group: string;
   id: string;
   name: string;
 }
 export function integrations(): Integration[] {
-  const list = (
-    group: string,
-    states: Record<string, TestState>,
-    name = (id: string) => names[id] ?? id,
-  ) => Object.entries(states).map(([id, state]) => ({ group, id, name: name(id), ...state }));
+  const list = (group: string, states: Record<string, TestState>, name = serviceName) =>
+    Object.entries(states).map(([id, state]) => ({ group, id, name: name(id), ...state }));
   return [
     ...list('Public accounts', postStates, (id) => platforms[id as PlatformId].label),
     ...list('Newsletters and podcasts, own key', keyStates, (id) => keyedLabels[id] ?? id),

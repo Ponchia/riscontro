@@ -375,6 +375,81 @@ test('bookings from an owner’s key fill blank weeks and never replace typed on
   );
 });
 
+test('a link made for a post is credited with its bookings, in its own workspace only', async (t) => {
+  const booking = (days: number, tag?: string) => ({
+    createdAt: new Date(+now - 86400000 * days).toISOString(),
+    status: 'accepted',
+    bookingFieldsResponses: { email: 'guest@example.org', ...(tag ? { utm_campaign: tag } : {}) },
+  });
+  let bookings: object[] = [];
+  const fetcher: Fetcher = async () =>
+    Response.json({ data: bookings, pagination: { nextCursor: null } });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  const link = { label: 'Preis & Wért', platform: 'linkedin', url: 'cal.com/ada/call?month=1' };
+  const made = await (await a.tool('content-link', link)).json();
+  assert.equal(
+    made.url,
+    'https://cal.com/ada/call?month=1&utm_source=linkedin&utm_medium=post&utm_campaign=preis-wert',
+  );
+  // Pasting a finished link makes a second one instead of nesting names.
+  const again = await (await a.tool('content-link', { ...link, url: made.url })).json();
+  assert.match(
+    again.url,
+    /\?month=1&utm_source=linkedin&utm_medium=post&utm_campaign=preis-wert-2$/,
+  );
+  for (const url of ['http://cal.com/ada', 'javascript:alert(1)', 'https://a:b@cal.com/x', ''])
+    assert.equal((await a.tool('content-link', { ...link, url })).status, 400);
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  bookings = [booking(3, 'preis-wert'), booking(4, 'preis-wert'), booking(4), booking(5, 'other')];
+  const pass = (minutes: number) =>
+    new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+  const read = async (owner: typeof a) => (await owner.tool('content', { days: 90 })).json();
+  await pass(1);
+  let report = await read(a);
+  assert.deepEqual(
+    report.results.links.map((l: { tag: string; count: number }) => [l.tag, l.count]),
+    [
+      ['preis-wert', 2],
+      ['preis-wert-2', 0],
+    ],
+  );
+  assert.equal(report.results.through, 2);
+  assert.deepEqual(report.counted, [
+    { label: 'Cal.com', total: 4, names: true, setup: report.counted[0].setup },
+  ]);
+  bookings = [booking(3, 'preis-wert')]; // One was cancelled since.
+  await pass(1500);
+  report = await read(a);
+  assert.equal(report.results.through, 1);
+  const from = (await a.me()).review.weeks[0].from;
+  for (const count of [3, 2])
+    assert.equal(
+      (await a.tool('content-heard', { week: from, place: 'recommendation', count })).status,
+      200,
+    );
+  assert.equal((await a.tool('content-heard', { week: from, place: 'Bob', count: 1 })).status, 400);
+  report = await read(a);
+  assert.deepEqual(report.results.heard, [
+    { place: 'recommendation', label: 'A recommendation', count: 2 },
+  ]);
+  assert.equal(report.results.through, 1); // Answers never add to what links brought.
+  const other = await read(b);
+  assert.deepEqual(other.results, { links: [], through: 0, heard: [] });
+  await b.tool('content-unlink', 'preis-wert');
+  assert.equal((await read(a)).results.links.length, 2);
+  const archive = await (await a.tool('export', {})).json();
+  assert.equal(archive.content.links.length, 2);
+  assert.doesNotMatch(JSON.stringify(archive), /guest@example/);
+  await a.tool('content-unlink', 'preis-wert');
+  report = await read(a);
+  assert.equal(report.results.through, 0);
+  assert.equal(report.results.links.length, 1);
+});
+
 test('a YouTube channel name is resolved with the operator’s key', async (t) => {
   const youtubeKey = 'A'.repeat(39);
   const hosts: string[] = [];

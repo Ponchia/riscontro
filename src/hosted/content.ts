@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import type { Accounts, Owner } from './accounts.js';
+import { hasWeeks, type Accounts, type Owner } from './accounts.js';
 import type { Fetcher } from '../http.js';
 import { RiscontroError, invariant } from '../errors.js';
 import {
@@ -15,6 +15,9 @@ import {
   unfollowAccount,
 } from '../content/library.js';
 import { contentReport } from '../content/report.js';
+import { addLink, heardPlaces, linkReport, removeLink, saveHeard } from '../content/links.js';
+import { isOutcomeSource, linkSources, outcomeSources, type OutcomeSource } from './outcomes.js';
+import { dateInZone } from '../time.js';
 import {
   choosePlatform,
   isPlatform,
@@ -27,7 +30,7 @@ import {
   json,
   type Platform,
 } from '../content/platforms.js';
-import { keyStates, postStates, testText } from '../integrations.js';
+import { keyStates, postStates, serviceName, testText } from '../integrations.js';
 import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms } from '../content/keyed.js';
 import { canStore, contentKey, forgetContentKey, storeContentKey } from './vault.js';
 import { pageDraft, savePage } from './page.js';
@@ -93,8 +96,26 @@ export async function contentCommand(
         youtubeHandles: !!users.services.youtubeKey,
         keyed: canStore(users) ? keyedChoices : [],
         manual: manualPlatforms,
+        ...(hasWeeks(owner)
+          ? {
+              goal: owner.goal,
+              heardPlaces,
+              results: linkReport(db, id, report.window.from, report.window.to),
+              counted: counted(users, owner, report.window),
+            }
+          : {}),
       };
     }
+    case 'content-link':
+      invariant(hasWeeks(owner), 'Choose a result to count first.');
+      return addLink(db, id, value, dateInZone(now));
+    case 'content-unlink':
+      removeLink(db, id, read(z.string().check(z.maxLength(60)), value));
+      break;
+    case 'content-heard':
+      invariant(hasWeeks(owner), 'Choose a result to count first.');
+      saveHeard(db, id, value, dateInZone(now));
+      break;
     case 'content-follow': {
       const { platform: chosen, handle } = read(account, value);
       if (prefs(users, id).stop)
@@ -200,6 +221,26 @@ export async function contentCommand(
       invariant(false, 'Unknown action.');
   }
   return { saved: true };
+}
+/** Services that count the owner's result, and whether each one names the link behind it. */
+function counted(users: Accounts, owner: Owner, window: { from: string; to: string }) {
+  const total = users.db.prepare(
+    "SELECT SUM(count) AS n FROM daily WHERE workspace=? AND source=? AND metric=? AND tag='' AND day BETWEEN ? AND ?",
+  );
+  return users.db
+    .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1 ORDER BY source')
+    .all(owner.id)
+    .map((row) => String(row.source))
+    .filter((source): source is OutcomeSource => isOutcomeSource(source))
+    .filter((source) => outcomeSources[source].goal === owner.goal)
+    .map((source) => ({
+      label: serviceName(source),
+      total: Number(
+        total.get(owner.id, source, outcomeSources[source].metric, window.from, window.to)?.n ?? 0,
+      ),
+      names: Object.hasOwn(linkSources, source),
+      setup: linkSources[source] ?? '',
+    }));
 }
 function allowance(users: Accounts, platform: string, now: Date) {
   const daily = isPlatform(platform) && (platforms[platform] as Platform).daily;

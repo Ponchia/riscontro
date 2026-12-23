@@ -26,8 +26,27 @@ export type OutcomeSource = keyof typeof outcomeSources;
 export const isOutcomeSource = (source: string): source is OutcomeSource =>
   Object.hasOwn(outcomeSources, source);
 const pages = 10;
+/** Calendly names the link only on the guest, which takes one request per booking. */
+const guestLookups = 100;
+/** These services repeat the name in a link. The others give totals only. */
+export const linkSources: Partial<Record<OutcomeSource, string>> = {
+  calendly: '',
+  polar: '',
+  fillout: 'In Fillout, add a URL parameter called utm_campaign to the form.',
+  typeform: 'In Typeform, add a hidden field called utm_campaign to the form.',
+  calcom:
+    'In Cal.com, add a hidden booking question with the identifier utm_campaign to the event type.',
+};
 
 type Row = Record<string, unknown>;
+const campaign = 'utm_campaign';
+const field = (holder: unknown) => {
+  const value =
+    holder !== null && typeof holder === 'object' && !Array.isArray(holder)
+      ? (holder as Row)[campaign]
+      : undefined;
+  return typeof value === 'string' ? value : undefined;
+};
 const bearer = (key: string) => ({ Authorization: 'Bearer ' + key });
 const query = (values: Record<string, string>) => '?' + new URLSearchParams(values);
 
@@ -36,18 +55,35 @@ export async function outcomes(
   tools: Tools,
   now: Date,
   fetcher?: Fetcher,
-): Promise<{ rows: Reading[]; snapshot: { date: string; note: string; items: [] } }> {
+  /** Names of the owner's own links. Any other campaign name is ignored and never stored. */
+  tags: ReadonlySet<string> = new Set(),
+): Promise<{
+  rows: Reading[];
+  links?: { from: string; to: string; rows: { tag: string; day: string; count: number }[] };
+  snapshot: { date: string; note: string; items: [] };
+}> {
   const today = dateInZone(now),
     from = addDays(today, -28),
     to = addDays(today, -1);
   const since = from + 'T00:00:00.000Z',
     until = today + 'T00:00:00.000Z';
   const totals = new Map(days({ from, to }).map((day) => [day, 0]));
-  const add = (value: unknown) => {
+  const through = new Map<string, { tag: string; day: string; count: number }>();
+  let linked = !!tags.size && Object.hasOwn(linkSources, source);
+  const credit = (value: unknown, tag: unknown) => {
+    if (!linked || typeof tag !== 'string' || !tags.has(tag)) return;
+    const day = new Date(Date.parse(text(value))).toISOString().slice(0, 10);
+    if (!totals.has(day)) return;
+    const entry = through.get(day + tag) ?? { tag, day, count: 0 };
+    entry.count++;
+    through.set(day + tag, entry);
+  };
+  const add = (value: unknown, tag?: unknown) => {
     const stamp = Date.parse(text(value));
     invariant(Number.isFinite(stamp), 'Missing date.');
     const day = new Date(stamp).toISOString().slice(0, 10);
     tally(day);
+    credit(value, tag);
   };
   const tally = (day: string) => {
     if (totals.has(day)) totals.set(day, totals.get(day)! + 1);
@@ -90,7 +126,8 @@ export async function outcomes(
       },
       (row) => {
         // A moved meeting is a cancelled one and a new one. Count it once.
-        if (row.status !== 'cancelled' && row.status !== 'rejected') add(row.createdAt);
+        if (row.status !== 'cancelled' && row.status !== 'rejected')
+          add(row.createdAt, field(row.bookingFieldsResponses) ?? field(row.metadata));
       },
     );
   } else if (source === 'calendly') {
@@ -106,6 +143,7 @@ export async function outcomes(
     const base = 'https://api.calendly.com/scheduled_events';
     // A meeting cannot start before it was booked, so this covers every new booking.
     const range = { user, status: 'active', min_start_time: since, count: '100' };
+    const recent: { event: string; created: unknown }[] = [];
     await every(
       base + query(range),
       headers,
@@ -116,8 +154,33 @@ export async function outcomes(
           next: token ? base + query({ ...range, page_token: text(token) }) : undefined,
         };
       },
-      (row) => add(row.created_at),
+      (row) => {
+        add(row.created_at);
+        if (linked && text(row.created_at) >= since && text(row.created_at) < until)
+          recent.push({ event: text(row.uri), created: row.created_at });
+      },
     );
+    // A partial answer would credit some links and not others.
+    if (recent.length > guestLookups) linked = false;
+    else
+      for (const { event, created } of recent) {
+        invariant(
+          /^https:\/\/api\.calendly\.com\/scheduled_events\/[A-Za-z0-9-]{1,80}$/.test(event),
+          'Unexpected booking.',
+        );
+        const guests = object(
+          await remote(fetcher, event + '/invitees' + query({ status: 'active', count: '10' }), {
+            headers,
+          }),
+        );
+        // One booking counts once, also when several people joined it.
+        credit(
+          created,
+          array(guests.collection)
+            .map((guest) => field(object(guest).tracking))
+            .find((tag) => tag !== undefined && tags.has(tag)),
+        );
+      }
   } else if (source === 'typeform') {
     const { key, form } = tools.typeform!;
     const base = 'https://api.typeform.com/forms/' + form + '/responses';
@@ -130,7 +193,7 @@ export async function outcomes(
         const last = rows.length === 200 ? text(object(rows.at(-1)).token) : undefined;
         return { rows, next: last ? base + query({ ...range, before: last }) : undefined };
       },
-      (row) => add(row.submitted_at),
+      (row) => add(row.submitted_at, field(row.hidden)),
     );
   } else if (source === 'tally') {
     const { key, form } = tools.tally!;
@@ -229,7 +292,15 @@ export async function outcomes(
         const more = Number(answer.totalResponses) > offset;
         return { rows: array(answer.responses), next: more ? base + range() : undefined };
       },
-      (row) => add(row.submissionTime),
+      (row) =>
+        add(
+          row.submissionTime,
+          Array.isArray(row.urlParameters)
+            ? row.urlParameters
+                .map((entry) => object(entry))
+                .find((entry) => entry.name === campaign)?.value
+            : undefined,
+        ),
     );
   } else if (source === 'hubspot') {
     // Only the creation date is requested. Names and addresses are never sent to us.
@@ -321,7 +392,7 @@ export async function outcomes(
         const fresh =
           row.billing_reason === 'purchase' || row.billing_reason === 'subscription_create';
         if (fresh && (row.status === 'paid' || row.status === 'partially_refunded'))
-          add(row.created_at);
+          add(row.created_at, field(row.metadata));
       },
     );
   } else {
@@ -345,6 +416,7 @@ export async function outcomes(
   return {
     // The whole period was read, so a day without activity is a real zero.
     rows: [...totals].map(([day, count]) => ({ source, metric, day, count })),
+    ...(linked ? { links: { from, to, rows: [...through.values()] } } : {}),
     snapshot: {
       date: today,
       note:

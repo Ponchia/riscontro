@@ -176,6 +176,44 @@ Import a post again to update its counts. It is matched by link, or by
 platform, date and title when there is no link. A post from an account you
 follow is updated rather than added twice.
 
+## See what a post led to
+
+Under **What led to enquiries**, or the result you chose, open **Make a link
+for a post**. Name the post, choose where you will share it and paste the
+address of your booking page, form or shop. Use the link you get in that post.
+Everybody who books through it is counted beside its name.
+
+The link carries the name you gave it as `utm_campaign`. The service you connected
+under **Sources** repeats that name, so nothing runs on your website and no
+visitor is followed.
+
+| Service  | What to set up first                                                           |
+| -------- | ------------------------------------------------------------------------------ |
+| Calendly | Nothing                                                                        |
+| Polar    | Nothing. Use the link of a checkout                                            |
+| Fillout  | A URL parameter called `utm_campaign` in the form                              |
+| Typeform | A hidden field called `utm_campaign` in the form                               |
+| Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
+
+The other services give totals only. Link names have been tested with made-up
+answers, so make one test booking before you rely on them.
+
+- Counts cover the last 28 days at each daily check and stay after that. A
+  cancelled booking is taken off again.
+- Only names you made here are kept. Other campaign names, guests and answers
+  are read past.
+- Somebody can read a post today and book next month without the link. The page
+  says how many came without one, and a low number does not mean a post failed.
+- Calendly needs one request for each booking. Above 100 bookings in 28 days it
+  keeps the total and stops updating the links.
+- You can keep 50 links. Deleting one removes its counts. The link itself still
+  opens for people who have it.
+
+Many people never use the link. Ask **How did you hear about me?** in your form
+or first call, then enter the numbers for each week under **Somebody told you how they
+found you**. They are shown separately, because the same person may also have
+used a link.
+
 ## Followers and subscribers
 
 Bluesky, Mastodon, WordPress, Dailymotion, Kit and Mailchimp also share how many

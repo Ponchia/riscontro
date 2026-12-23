@@ -1,0 +1,247 @@
+import type { DatabaseSync } from 'node:sqlite';
+import * as z from 'zod/mini';
+import { RiscontroError } from '../errors.js';
+import { addDays, day } from '../time.js';
+import { plainTitle, platformLabel } from './platforms.js';
+
+/**
+ * Links that an owner puts in posts, and the results that came back through
+ * them. The booking or form service repeats the name in the link, so nobody is
+ * followed and no script runs on the owner's site. Only daily counts are kept.
+ */
+export function linkSchema(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS content_links(workspace TEXT,tag TEXT,label TEXT NOT NULL,platform TEXT NOT NULL,url TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(workspace,tag)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_results(workspace TEXT,source TEXT,tag TEXT,day TEXT,count INTEGER NOT NULL,PRIMARY KEY(workspace,source,tag,day)) STRICT;
+  `);
+}
+export const linkLimit = 50;
+/** Answers to "How did you hear about me?" that are not a place to publish. */
+export const heardPlaces = {
+  recommendation: 'A recommendation',
+  search: 'A search engine or AI assistant',
+  event: 'An event or talk',
+  elsewhere: 'Somewhere else',
+} as const;
+const isHeard = (id: string): id is keyof typeof heardPlaces => Object.hasOwn(heardPlaces, id);
+const placeLabel = (id: string) => (isHeard(id) ? heardPlaces[id] : platformLabel(id));
+const typedIn = 'heard';
+
+const refuse = (message: string) => {
+  throw new RiscontroError('CONFIG', message);
+};
+function read<T extends z.ZodMiniType>(schema: T, value: unknown): z.infer<T> {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new RiscontroError('CONFIG', 'Check the form and try again.');
+  return parsed.data;
+}
+const known = (platform: string) => platform === 'other' || platformLabel(platform) !== 'Other';
+
+function destination(input: string) {
+  const value = input.trim();
+  let url;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(value) ? value : 'https://' + value);
+  } catch {
+    return;
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.'))
+    return;
+  // One of our own links, pasted back, must not carry its old name along.
+  for (const key of [...url.searchParams.keys()])
+    if (key.toLowerCase().startsWith('utm_')) url.searchParams.delete(key);
+  return url;
+}
+function named(label: string) {
+  return (
+    label
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 32)
+      .replace(/^-|-$/g, '') || 'post'
+  );
+}
+/** Typeform fills hidden fields from the part after the #, the others from the query. */
+export function taggedUrl(target: string, tag: string, platform: string) {
+  const url = new URL(target);
+  const values = { utm_source: platform, utm_medium: 'post', utm_campaign: tag };
+  for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value);
+  if (/(?:^|\.)typeform\.com$/.test(url.hostname)) url.hash = 'utm_campaign=' + tag;
+  return url.href;
+}
+export function addLink(db: DatabaseSync, workspace: string, input: unknown, today: string) {
+  const { url, label, platform } = read(
+    z.strictObject({
+      url: z.string().check(z.maxLength(600)),
+      label: z.string().check(z.maxLength(80)),
+      platform: z.string().check(z.maxLength(20)),
+    }),
+    input,
+  );
+  const title = plainTitle(label, '');
+  const target = destination(url);
+  if (!title) return refuse('Give this link a name, such as the title of the post.');
+  if (!target) return refuse('Paste the https address of your booking page, form or shop.');
+  if (!known(platform)) return refuse('Choose where you will share the link.');
+  const taken = linkTags(db, workspace);
+  if (taken.size >= linkLimit) return refuse('Remove a link you no longer use first.');
+  const base = named(title);
+  let tag = base;
+  for (let n = 2; taken.has(tag); n++) tag = base + '-' + n;
+  db.prepare('INSERT INTO content_links VALUES(?,?,?,?,?,?)').run(
+    workspace,
+    tag,
+    title,
+    platform,
+    target.href,
+    today,
+  );
+  return { url: taggedUrl(target.href, tag, platform) };
+}
+export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
+  db.prepare('DELETE FROM content_links WHERE workspace=? AND tag=?').run(workspace, tag);
+  db.prepare('DELETE FROM content_results WHERE workspace=? AND tag=? AND source<>?').run(
+    workspace,
+    tag,
+    typedIn,
+  );
+}
+export const linkTags = (db: DatabaseSync, workspace: string) =>
+  new Set(
+    db
+      .prepare('SELECT tag FROM content_links WHERE workspace=?')
+      .all(workspace)
+      .map((row) => String(row.tag)),
+  );
+/** Replaces the whole period, because a booking can be cancelled later. */
+export function saveLinkResults(
+  db: DatabaseSync,
+  workspace: string,
+  source: string,
+  results: { from: string; to: string; rows: { tag: string; day: string; count: number }[] },
+) {
+  const tags = linkTags(db, workspace);
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare(
+      'DELETE FROM content_results WHERE workspace=? AND source=? AND day BETWEEN ? AND ?',
+    ).run(workspace, source, results.from, results.to);
+    const insert = db.prepare('INSERT INTO content_results VALUES(?,?,?,?,?)');
+    for (const { tag, day, count } of results.rows)
+      if (tags.has(tag) && count) insert.run(workspace, source, tag, day, count);
+    db.exec('COMMIT');
+  } finally {
+    if (db.isTransaction) db.exec('ROLLBACK');
+  }
+}
+/** What people said when asked. A second entry for the same week corrects the first. */
+export function saveHeard(db: DatabaseSync, workspace: string, input: unknown, today: string) {
+  const { week, place, count } = read(
+    z.strictObject({
+      week: z.string().check(z.maxLength(10)),
+      place: z.string().check(z.maxLength(20)),
+      count: z.int().check(z.gte(0), z.lte(10000)),
+    }),
+    input,
+  );
+  let from;
+  try {
+    from = day(week);
+  } catch {
+    return refuse('Choose a week.');
+  }
+  if (
+    new Date(from + 'T00:00Z').getUTCDay() !== 1 ||
+    from > today ||
+    from < addDays(today, -371) ||
+    !(isHeard(place) || known(place))
+  )
+    return refuse('Choose a week from the last year and where they found you.');
+  if (count)
+    db.prepare('INSERT OR REPLACE INTO content_results VALUES(?,?,?,?,?)').run(
+      workspace,
+      typedIn,
+      place,
+      from,
+      count,
+    );
+  else
+    db.prepare(
+      'DELETE FROM content_results WHERE workspace=? AND source=? AND tag=? AND day=?',
+    ).run(workspace, typedIn, place, from);
+}
+export interface LinkReport {
+  links: {
+    tag: string;
+    label: string;
+    platform: string;
+    where: string;
+    /** Where the link leads, and the same address with the name added. */
+    target: string;
+    url: string;
+    created: string;
+    count: number;
+  }[];
+  /** Results through any link in this period. */
+  through: number;
+  heard: { place: string; label: string; count: number }[];
+}
+export function linkReport(
+  db: DatabaseSync,
+  workspace: string,
+  from: string,
+  to: string,
+): LinkReport {
+  const counts = db.prepare(
+    `SELECT tag,SUM(count) AS count FROM content_results
+     WHERE workspace=? AND (source=?)=? AND day BETWEEN ? AND ? GROUP BY tag`,
+  );
+  const results = (typed: number) =>
+    counts
+      .all(workspace, typedIn, typed, from, to)
+      .map((row) => ({ tag: String(row.tag), count: Number(row.count) }));
+  const byTag = new Map(results(0).map(({ tag, count }) => [tag, count]));
+  const links = db
+    .prepare(
+      'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created DESC,rowid DESC',
+    )
+    .all(workspace)
+    .map((row) => {
+      const tag = String(row.tag),
+        platform = String(row.platform);
+      return {
+        tag,
+        label: String(row.label),
+        platform,
+        where: platformLabel(platform),
+        target: String(row.url),
+        url: taggedUrl(String(row.url), tag, platform),
+        created: String(row.created),
+        count: byTag.get(tag) ?? 0,
+      };
+    })
+    .sort((a, b) => b.count - a.count);
+  return {
+    links,
+    through: links.reduce((sum, link) => sum + link.count, 0),
+    heard: results(1)
+      .map(({ tag, count }) => ({ place: tag, label: placeLabel(tag), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
+  };
+}
+export function exportLinks(db: DatabaseSync, workspace: string) {
+  return {
+    links: db
+      .prepare(
+        'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created,tag',
+      )
+      .all(workspace),
+    results: db
+      .prepare(
+        'SELECT source,tag,day,count FROM content_results WHERE workspace=? ORDER BY day,source,tag',
+      )
+      .all(workspace),
+  };
+}

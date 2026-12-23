@@ -19,6 +19,7 @@ import {
   type ContentMetric,
   type Counts,
 } from './platforms.js';
+import { exportLinks, linkSchema } from './links.js';
 
 const oneDay = 86400000;
 export const contentLimits = { accounts: 10, items: 2000, rows: 200 } as const;
@@ -27,6 +28,8 @@ export const contentTables = [
   'content_items',
   'content_accounts',
   'content_audience',
+  'content_links',
+  'content_results',
 ] as const;
 
 export function contentSchema(db: DatabaseSync) {
@@ -39,6 +42,7 @@ export function contentSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS content_link ON content_items(workspace,platform,url);
     CREATE TABLE IF NOT EXISTS content_readings(workspace TEXT,item TEXT,metric TEXT,day TEXT,value INTEGER NOT NULL,PRIMARY KEY(workspace,item,metric,day)) STRICT;
   `);
+  linkSchema(db);
   // Libraries from before 2026-12-22 have no account names.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('content_accounts') WHERE name='name'").get())
     db.exec('ALTER TABLE content_accounts ADD COLUMN name TEXT');
@@ -537,5 +541,6 @@ export function exportContent(db: DatabaseSync, workspace: string) {
         'SELECT item,metric,day,value FROM content_readings WHERE workspace=? ORDER BY item,metric,day',
       )
       .all(workspace),
+    ...exportLinks(db, workspace),
   };
 }

@@ -450,6 +450,128 @@ for (const id of Object.keys(sources) as OutcomeSource[])
     );
     assert.deepEqual(Object.keys(active[0]!).sort(), ['count', 'day', 'metric', 'source']);
   });
+const named = { utm_campaign: 'pricing-talk' },
+  foreign = { utm_campaign: 'somebody@example.org' };
+const linked: [OutcomeSource, (url: URL) => object][] = [
+  [
+    'calendly',
+    (url) =>
+      url.pathname === '/users/me'
+        ? { resource: { uri: 'https://api.calendly.com/users/AB12' } }
+        : url.pathname.endsWith('/invitees')
+          ? {
+              collection: [
+                {
+                  email: 'guest@example.org',
+                  tracking: url.pathname.includes('/one/') ? named : foreign,
+                },
+              ],
+            }
+          : {
+              collection: ['one', 'two'].map((id) => ({
+                uri: 'https://api.calendly.com/scheduled_events/' + id,
+                created_at: booked,
+              })),
+              pagination: { next_page_token: null },
+            },
+  ],
+  [
+    'calcom',
+    () => ({
+      data: [
+        { createdAt: booked, status: 'accepted', bookingFieldsResponses: named },
+        { createdAt: booked, status: 'cancelled', bookingFieldsResponses: named },
+        { createdAt: booked, status: 'accepted', bookingFieldsResponses: foreign },
+      ],
+      pagination: { nextCursor: null },
+    }),
+  ],
+  [
+    'typeform',
+    () => ({
+      items: [
+        { submitted_at: booked, hidden: named },
+        { submitted_at: booked, hidden: foreign },
+      ],
+    }),
+  ],
+  [
+    'fillout',
+    () => ({
+      responses: [
+        {
+          submissionTime: booked,
+          urlParameters: [{ id: 'a', name: 'utm_campaign', value: 'pricing-talk' }],
+        },
+        { submissionTime: booked, urlParameters: [] },
+      ],
+      totalResponses: 2,
+    }),
+  ],
+  [
+    'polar',
+    () => ({
+      items: [
+        { created_at: booked, status: 'paid', billing_reason: 'purchase', metadata: named },
+        {
+          created_at: booked,
+          status: 'paid',
+          billing_reason: 'subscription_cycle',
+          metadata: named,
+        },
+        { created_at: booked, status: 'paid', billing_reason: 'purchase', metadata: foreign },
+      ],
+      pagination: { max_page: 1 },
+    }),
+  ],
+];
+for (const [id, answer] of linked)
+  test(id + ' credits only the owner’s own link names', async () => {
+    const run = (tags?: Set<string>) =>
+      outcomes(
+        id,
+        sources[id].tools,
+        now,
+        async (input) => Response.json(answer(new URL(String(input)))),
+        tags,
+      );
+    const result = await run(new Set(['pricing-talk']));
+    assert.deepEqual(result.links!.rows, [{ tag: 'pricing-talk', day: '2026-12-18', count: 1 }]);
+    assert.equal(
+      result.rows.reduce((sum, row) => sum + row.count, 0),
+      2,
+    );
+    assert.doesNotMatch(JSON.stringify(result), /example\.org/);
+    assert.equal((await run()).links, undefined); // Without links nothing more is asked.
+  });
+test('a busy Calendly account keeps its total and credits no link in part', async () => {
+  let lookups = 0;
+  const result = await outcomes(
+    'calendly',
+    sources.calendly.tools,
+    now,
+    async (input) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/invitees')) lookups++;
+      return Response.json(
+        url.pathname === '/users/me'
+          ? { resource: { uri: 'https://api.calendly.com/users/AB12' } }
+          : {
+              collection: Array.from({ length: 101 }, (_, i) => ({
+                uri: 'https://api.calendly.com/scheduled_events/' + i,
+                created_at: booked,
+              })),
+              pagination: { next_page_token: null },
+            },
+      );
+    },
+    new Set(['pricing-talk']),
+  );
+  assert.equal(lookups, 0);
+  assert.equal(result.links, undefined);
+  assert.equal(result.rows.at(-3)!.count, 101);
+});
+
 test('untracked Buttondown letters have no counts instead of zeros', async () => {
   const [post] = await readKeyed('buttondown', 'account', services.buttondown.key, now, async () =>
     Response.json({
