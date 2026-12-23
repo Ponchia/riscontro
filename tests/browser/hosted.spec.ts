@@ -647,10 +647,6 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(page.locator('#outcomes')).toHaveText('2');
     await expect(page.locator('#recentWeeks')).toBeVisible();
     await expect(page.locator('#quickWeek')).toBeEmpty();
-    await button('Settings').click();
-    await expect(page.getByLabel('Email my weekly review')).toBeChecked();
-    await expect(page.getByLabel('Response wait in days')).toBeHidden();
-    await button('Home').click();
     // The link in the weekly email opens without signing in and saves with one tap.
     const { id } = db.prepare('SELECT id FROM owners').get() as { id: string };
     const phone = await browser.newContext({ viewport: { width: 320, height: 700 } });
@@ -673,6 +669,10 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Your posts');
     await page.reload();
     await expect(panel).toContainText('Your posts');
+    expect(await width()).toBe(320);
+    await button('Settings').click();
+    await expect(page.getByLabel('Email my weekly review')).toBeChecked();
+    await expect(page.getByLabel('Response wait in days')).toBeHidden();
     expect(await width()).toBe(320);
   } finally {
     server.closeAllConnections();
