@@ -314,7 +314,7 @@ export function contentPanel(
                 goal +
                 ' for each link, connect ' +
                 naming.join(' or ') +
-                ' under Sources.'
+                ' under Sources, or count a file that holds the link names.'
             : 'No service we read counts ' +
                 goal +
                 ' for each link yet. Ask people how they found you, and add it below.',

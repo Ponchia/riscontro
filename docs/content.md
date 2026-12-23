@@ -219,7 +219,30 @@ visitor is followed.
 | Paddle   | `utm_campaign` in the custom data that your page passes to the checkout        |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
-The other services give totals only.
+The other services give totals only. If their downloaded file has a column with the
+link name, often called `utm_campaign`, choose that column under **Name of the link
+they used** when you [count the file](hosted.md#count-from-a-sales-or-booking-file).
+
+- Only names of links you made here leave the browser.
+- A week that keeps an earlier number of yours gets no link names from the file.
+- On days when a connected service tells us which link was used, the file is left out,
+  so the same sale never counts twice. A sale that is only in the file is then not
+  credited to a post.
+
+### Compare two posts
+
+After **Done**, open **Make the link for your next post** under **Content**. The new
+link leads to the same address as the first one, so both posts make the same offer.
+Once it is a week old, Home and Content show the results of both links over the same
+number of days, counted from the day each link was made. The comparison grows until
+28 days.
+
+- Nothing is shown before a full week, and no winner is named. With a few bookings,
+  one more or less changes the picture.
+- If your service was not read on all the days needed, for example because you
+  connected it later, Riscontro says that it cannot compare the two.
+- The offer stays for 28 days after **Done**. A suggestion about a post finds its
+  link when the link has the same name and platform as the post.
 
 ### Compare two posts
 

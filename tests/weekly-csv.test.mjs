@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { netlifyTotals } from '../web/netlify.js';
 import { readWeeks } from '../web/weekly-csv.js';
-import { countFile, openFile, period } from '../web/sales-file.js';
+import { countFile, nameColumn, openFile, period } from '../web/sales-file.js';
 const model = {
   goal: 'bookings',
   source: 'manual',
@@ -174,4 +174,44 @@ test('a file that cannot be read for certain is refused', async () => {
   await assert.rejects(read(['Name,Item', 'Ada,Print', 'Bo,Card']), /no column with dates/);
   const short = await read(['Date,Item', '2026-10-07,Print']);
   assert.throws(() => count(short), /No complete week/);
+});
+test('a file credits posts by the names of the owner’s links and sends no other name', async () => {
+  const table = await read([
+    'Order,Created at,Landing page',
+    '1,2026-10-05,https://shop.example/?utm_source=x&utm_campaign=price#a',
+    '2,2026-10-05,https://shop.example/?utm_campaign=ada-lovelace',
+    '3,2026-10-06,price',
+    '4,2026-10-07,https://shop.example/?utm_campaign=riscontro-test-0a1b2c3d',
+    '5,2026-10-18,',
+  ]);
+  const tags = new Set(['price']);
+  const name = nameColumn(table, tags);
+  assert.equal(table.headers[name], 'Landing page');
+  const result = count(table, { id: 0, name, tags });
+  assert.deepEqual(totals(result), [
+    ['2026-10-12', 1],
+    ['2026-10-05', 3], // The owner's own test is not a sale.
+  ]);
+  assert.deepEqual(result.links, {
+    weeks: [
+      {
+        from: '2026-10-05',
+        days: [
+          { day: '2026-10-05', total: 2, through: { price: 1 } },
+          { day: '2026-10-06', total: 1, through: { price: 1 } },
+        ],
+      },
+      { from: '2026-10-12', days: [{ day: '2026-10-18', total: 1, through: {} }] },
+    ],
+    tests: { 'riscontro-test-0a1b2c3d': '2026-10-07' },
+  });
+  assert.match(
+    result.notes.join(' '),
+    /2 of them came through a link.*1 row of your own link test/,
+  );
+  assert.doesNotMatch(JSON.stringify(result), /lovelace|shop\.example/);
+  assert.equal(count(table, { id: 0 }).links, undefined); // Without the column nothing is claimed.
+  const empty = await read(['id,date,UTM Campaign', '1,2026-10-05,', '2,2026-10-11,other']);
+  assert.equal(empty.headers[nameColumn(empty, tags)], 'UTM Campaign');
+  assert.equal(nameColumn(await read(['id,date,Note', '1,2026-10-05,Hi']), tags), -1);
 });

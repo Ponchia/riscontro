@@ -24,6 +24,7 @@ import {
   linkTags,
   linkTarget,
   removeLink,
+  saveFileResults,
   saveHeard,
   saveLinkTests,
   testName,
@@ -142,6 +143,20 @@ export async function contentCommand(
       return findTest(users, owner, read(z.string().check(z.maxLength(60)), value), now, fetcher);
     case 'content-unlink':
       removeLink(db, id, read(z.string().check(z.maxLength(60)), value));
+      break;
+    case 'content-names': {
+      // The browser looks for these in the owner's file. What else it holds stays there.
+      const { read: seen } = linkReport(db, id, '0000', '9999', goalSources(owner.goal));
+      return {
+        names: [...linkTags(db, id)],
+        services: Object.keys(seen).map((source) => serviceName(source)),
+      };
+    }
+    case 'content-names-save':
+      invariant(hasWeeks(owner), 'Choose a result to count first.');
+      if (!users.spend(id, 'contentImport', +now, 60))
+        throw new RiscontroError('CONFIG', 'Import limit reached for today.');
+      saveFileResults(db, id, value, dateInZone(now));
       break;
     case 'content-heard':
       invariant(hasWeeks(owner), 'Choose a result to count first.');
@@ -299,7 +314,13 @@ async function findTest(users: Accounts, owner: Owner, tag: string, now: Date, f
  * A total without that check is unknown, never "without a link". */
 function linked(users: Accounts, owner: Owner, window: { from: string; to: string }) {
   const sources = goalSources(owner.goal);
-  const { read, ...results } = linkReport(users.db, owner.id, window.from, window.to, sources);
+  const { read, file, ...results } = linkReport(
+    users.db,
+    owner.id,
+    window.from,
+    window.to,
+    sources,
+  );
   const sum = users.db.prepare(
     "SELECT SUM(count) AS n FROM daily WHERE workspace=? AND source=? AND metric=? AND tag='' AND day BETWEEN ? AND ?",
   );
@@ -324,6 +345,17 @@ function linked(users: Accounts, owner: Owner, window: { from: string; to: strin
     })
     // A service that was disconnected keeps its earlier results.
     .filter((entry) => entry.active || entry.total);
+  if (file.total)
+    counted.push({
+      label: 'Imported files',
+      total: file.total,
+      names: true,
+      setup: '',
+      through: file.through,
+      without: Math.max(0, file.total - file.through),
+      unknown: 0,
+      active: false,
+    });
   return { results, counted };
 }
 function allowance(users: Accounts, platform: string, now: Date) {

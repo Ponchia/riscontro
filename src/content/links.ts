@@ -31,6 +31,8 @@ export const heardPlaces = {
 const isHeard = (id: string): id is keyof typeof heardPlaces => Object.hasOwn(heardPlaces, id);
 const placeLabel = (id: string) => (isHeard(id) ? heardPlaces[id] : platformLabel(id));
 const typedIn = 'heard';
+/** Results from a file the owner imported. A row without a name holds the day's total. */
+const fromFile = 'file';
 
 const refuse = (message: string) => {
   throw new RiscontroError('CONFIG', message);
@@ -214,16 +216,107 @@ export function saveLinkResults(
     ).run(workspace, source, results.from, results.to);
     const insert = db.prepare('INSERT INTO content_results VALUES(?,?,?,?,?)');
     for (const { tag, day, count } of results.rows)
-      if (tags.has(tag) && count) insert.run(workspace, source, tag, day, count);
+      if ((tags.has(tag) || !tag) && count) insert.run(workspace, source, tag, day, count);
     // Days that were read in full, without a gap. Outside them a zero is unknown.
     db.prepare(
       `INSERT INTO content_link_days VALUES(?1,?2,?3,?4) ON CONFLICT(workspace,source) DO UPDATE SET
-       first=CASE WHEN date(last,'+1 day')>=excluded.first THEN min(first,excluded.first) ELSE excluded.first END,
+       first=CASE WHEN date(last,'+1 day')>=excluded.first AND date(excluded.last,'+1 day')>=first
+         THEN min(first,excluded.first) WHEN excluded.last>last THEN excluded.first ELSE first END,
        last=max(last,excluded.last)`,
     ).run(workspace, source, results.from, results.to);
     db.exec('COMMIT');
   } finally {
     if (db.isTransaction) db.exec('ROLLBACK');
+  }
+}
+const dayCount = z.int().check(z.gte(0), z.lte(1_000_000));
+const isMonday = (value: string) => new Date(value + 'T00:00Z').getUTCDay() === 1;
+/** Link names from a file that the owner's browser read. Whole weeks only. */
+export function saveFileResults(
+  db: DatabaseSync,
+  workspace: string,
+  input: unknown,
+  today: string,
+) {
+  const { weeks, tests } = read(
+    z.strictObject({
+      weeks: z
+        .array(
+          z.strictObject({
+            from: z.string().check(z.maxLength(10)),
+            days: z
+              .array(
+                z.strictObject({
+                  day: z.string().check(z.maxLength(10)),
+                  total: dayCount,
+                  through: z.record(z.string().check(z.maxLength(60)), dayCount),
+                }),
+              )
+              .check(z.maxLength(7)),
+          }),
+        )
+        .check(z.maxLength(52)),
+      tests: z.record(z.string().check(z.regex(/^riscontro-test-[a-f0-9]{8}$/)), z.string()),
+    }),
+    input,
+  );
+  const checked = weeks
+    .map((week) => {
+      const from = whole(week.from),
+        to = addDays(from, 6);
+      const days = week.days.map((entry) => ({ ...entry, day: whole(entry.day) }));
+      const known = new Set(days.map((entry) => entry.day));
+      if (
+        !isMonday(from) ||
+        to >= today ||
+        from < addDays(today, -371) ||
+        known.size < days.length ||
+        days.some(
+          (entry) =>
+            entry.day < from ||
+            entry.day > to ||
+            Object.values(entry.through).reduce((sum, n) => sum + n, 0) > entry.total,
+        )
+      )
+        return refuse('Count the file again.');
+      return {
+        from,
+        to,
+        rows: days.flatMap(({ day, total, through }) => [
+          { tag: '', day, count: total },
+          ...Object.entries(through)
+            .filter(([tag]) => tag)
+            .map(([tag, count]) => ({ tag, day, count })),
+        ]),
+      };
+    })
+    .sort((a, b) => a.from.localeCompare(b.from));
+  const periods: typeof checked = [];
+  for (const week of checked) {
+    const last = periods.at(-1);
+    if (last && addDays(last.to, 1) === week.from) {
+      last.to = week.to;
+      last.rows.push(...week.rows);
+    } else if (last && last.to >= week.from) return refuse('Count the file again.');
+    else periods.push(week);
+  }
+  for (const period of periods) saveLinkResults(db, workspace, fromFile, period);
+  saveLinkTests(
+    db,
+    workspace,
+    fromFile,
+    new Map(
+      Object.entries(tests)
+        .map(([name, at]) => [name, whole(at)] as const)
+        .filter(([, at]) => at <= today),
+    ),
+  );
+}
+function whole(value: string) {
+  try {
+    return day(value);
+  } catch {
+    return refuse('Count the file again.');
   }
 }
 /** What people said when asked. A second entry for the same week corrects the first. */
@@ -283,6 +376,8 @@ export interface LinkReport {
   through: number;
   /** For each service, the days in this period whose links were read, and the results through a link. */
   read: Record<string, { through: number; first: string; last: string }>;
+  /** Results in imported files, on days that no service told us about links. */
+  file: { total: number; through: number };
   heard: { place: string; label: string; count: number }[];
 }
 export function linkReport(
@@ -293,11 +388,16 @@ export function linkReport(
   /** Only services that count the owner's present goal. Bookings and sales do not add up. */
   sources: readonly string[],
 ): LinkReport {
+  // The same sale can be in a file and in a service. Days that a service covers count once.
   const counts = db.prepare(
-    `SELECT source,tag,SUM(count) AS count FROM content_results
-     WHERE workspace=? AND day BETWEEN ? AND ? GROUP BY source,tag`,
+    `SELECT source,tag,SUM(count) AS count FROM content_results r
+     WHERE workspace=?1 AND day BETWEEN ?2 AND ?3 AND NOT (source=?4 AND EXISTS(
+       SELECT 1 FROM content_link_days d WHERE d.workspace=r.workspace
+       AND d.source IN (SELECT value FROM json_each(?5)) AND r.day BETWEEN d.first AND d.last))
+     GROUP BY source,tag`,
   );
-  const results = counts.all(workspace, from, to).map((row) => ({
+  const kept = counts.all(workspace, from, to, fromFile, JSON.stringify(sources));
+  const results = kept.map((row) => ({
     source: String(row.source),
     tag: String(row.tag),
     count: Number(row.count),
@@ -310,25 +410,35 @@ export function linkReport(
       first: String(row.first),
       last: String(row.last),
     }))
-    .filter(({ source, first, last }) => sources.includes(source) && first <= to && last >= from);
+    .filter(
+      ({ source, first, last }) =>
+        (source === fromFile || sources.includes(source)) && first <= to && last >= from,
+    );
   const byTag = new Map<string, number>();
   const within = db.prepare(
     'SELECT SUM(count) AS n FROM content_results WHERE workspace=? AND source=? AND day BETWEEN ? AND ?',
   );
   const read: LinkReport['read'] = Object.fromEntries(
-    spans.map(({ source, first, last }) => {
-      const span = { first: first > from ? first : from, last: last < to ? last : to };
-      const through = Number(within.get(workspace, source, span.first, span.last)?.n ?? 0);
-      return [source, { through, ...span }];
-    }),
+    spans
+      .filter(({ source }) => source !== fromFile)
+      .map(({ source, first, last }) => {
+        const span = { first: first > from ? first : from, last: last < to ? last : to };
+        const through = Number(within.get(workspace, source, span.first, span.last)?.n ?? 0);
+        return [source, { through, ...span }];
+      }),
   );
   const tested = new Map<string, string>();
   for (const row of db
     .prepare('SELECT name,source,day FROM content_link_tests WHERE workspace=? ORDER BY day')
     .all(workspace))
-    if (sources.includes(String(row.source))) tested.set(String(row.name), String(row.day));
-  for (const { source, tag, count } of results)
-    if (sources.includes(source)) byTag.set(tag, (byTag.get(tag) ?? 0) + count);
+    if (row.source === fromFile || sources.includes(String(row.source)))
+      tested.set(String(row.name), String(row.day));
+  const file = { total: 0, through: 0 };
+  for (const { source, tag, count } of results) {
+    if (source === fromFile) file[tag ? 'through' : 'total'] += count;
+    if (tag && (source === fromFile || sources.includes(source)))
+      byTag.set(tag, (byTag.get(tag) ?? 0) + count);
+  }
   const links = db
     .prepare(
       'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created DESC,rowid DESC',
@@ -355,6 +465,7 @@ export function linkReport(
     links,
     through: links.reduce((sum, link) => sum + (link.count ?? 0), 0),
     read,
+    file,
     heard: results
       .filter(({ source }) => source === typedIn)
       .map(({ tag, count }) => ({ place: tag, label: placeLabel(tag), count }))
@@ -387,7 +498,8 @@ export function followUps(
       first: String(row.first),
       last: String(row.last),
     }))
-    .filter(({ source }) => sources.includes(source));
+    .filter(({ source }) => source === fromFile || sources.includes(source));
+  const services = spans.filter(({ source }) => source !== fromFile);
   const seen = db.prepare(
     `SELECT source FROM content_results WHERE workspace=?1 AND tag IN (?2,?3)
      UNION SELECT source FROM content_link_tests WHERE workspace=?1 AND name=?4`,
@@ -413,7 +525,12 @@ export function followUps(
         .all(workspace, tag, firstTag, testName(String(row.url)))
         .map((entry) => String(entry.source))
         .filter((source) => sources.includes(source));
-      const used = known.length ? spans.filter(({ source }) => known.includes(source)) : spans;
+      // A file ends on the day it was made, so it decides only when no service can.
+      const used = known.length
+        ? spans.filter(({ source }) => known.includes(source))
+        : services.length
+          ? services
+          : spans;
       const full =
         used.length > 0 &&
         used.length >= known.length &&
