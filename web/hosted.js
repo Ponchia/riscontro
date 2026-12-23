@@ -1032,7 +1032,15 @@ listen('salesChoices', async ({ date: column, id, name = -1, from, to }) => {
   );
   await previewWeeks(
     weeks,
-    [fmt(total) + ' ' + model.goal + ' in ' + weeks.length + ' complete weeks.', ...notes],
+    [
+      fmt(total) +
+        ' ' +
+        model.goal +
+        ' in ' +
+        weeks.length +
+        (weeks.length === 1 ? ' complete week.' : ' complete weeks.'),
+      ...notes,
+    ],
     () => sales === table,
     links,
   );

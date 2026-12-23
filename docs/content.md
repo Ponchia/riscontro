@@ -244,6 +244,21 @@ number of days, counted from the day each link was made. The comparison grows un
 - The offer stays for 28 days after **Done**. A suggestion about a post finds its
   link when the link has the same name and platform as the post.
 
+### Compare two posts
+
+After **Done**, open **Make the link for your next post** under **Content**. The new
+link leads to the same address as the first one, so both posts make the same offer.
+Once it is a week old, Home and Content show the results of both links over the same
+number of days, counted from the day each link was made. The comparison grows until
+28 days.
+
+- Nothing is shown before a full week, and no winner is named. With a few bookings,
+  one more or less changes the picture.
+- If your service was not read on all the days needed, for example because you
+  connected it later, Riscontro says that it cannot compare the two.
+- The offer stays for 28 days after **Done**. A suggestion about a post finds its
+  link when the link has the same name and platform as the post.
+
 ### Test a link once
 
 A form inside a page, or a missing hidden field, can drop the name. You would only
