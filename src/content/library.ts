@@ -250,6 +250,32 @@ function record(db: DatabaseSync, workspace: string, entries: Entry[], observed:
   return added;
 }
 
+/** A post the owner imported before following its account becomes that account's own
+ * post, with its counts and history. Otherwise it would be stored and compared twice.
+ * Caller owns the transaction. */
+function adopt(db: DatabaseSync, workspace: string, entries: Entry[]) {
+  const known = db.prepare('SELECT 1 FROM content_items WHERE workspace=? AND id=?');
+  const imported = db.prepare(
+    "SELECT id FROM content_items WHERE workspace=? AND platform=? AND url=? AND handle=''",
+  );
+  const post = db.prepare('UPDATE content_items SET id=?,handle=? WHERE workspace=? AND id=?');
+  const readings = db.prepare('UPDATE content_readings SET item=? WHERE workspace=? AND item=?');
+  const answers = db.prepare(
+    "UPDATE content_advice SET key=substr(key,1,instr(key,':'))||?1 WHERE workspace=?2 AND key IN ('follow:'||?3,'pace:'||?3,'again:'||?3)",
+  );
+  // Feed entries without a link of their own all get the site's address.
+  const uses = new Map<string, number>();
+  for (const { url } of entries) uses.set(url, (uses.get(url) ?? 0) + 1);
+  for (const { id, platform, handle, url } of entries) {
+    if (!url || uses.get(url) !== 1 || known.get(workspace, id)) continue;
+    const before = imported.get(workspace, platform, url)?.id;
+    if (before === undefined) continue;
+    post.run(id, handle, workspace, before);
+    readings.run(id, workspace, before);
+    answers.run(id, workspace, before);
+  }
+}
+
 async function readAccount(
   platform: string,
   handle: string,
@@ -345,17 +371,14 @@ export async function checkAccount(
           .get(...key)
       )
         return 0;
-      const count = record(
-        db,
-        workspace,
-        posts.map(({ key: id, ...post }) => ({
-          ...post,
-          id: identify(platform, handle, id),
-          platform,
-          handle,
-        })),
-        today,
-      );
+      const entries = posts.map(({ key: id, ...post }) => ({
+        ...post,
+        id: identify(platform, handle, id),
+        platform,
+        handle,
+      }));
+      adopt(db, workspace, entries);
+      const count = record(db, workspace, entries, today);
       if (reach !== undefined)
         db.prepare('INSERT OR REPLACE INTO content_audience VALUES(?,?,?,?,?)').run(
           ...key,

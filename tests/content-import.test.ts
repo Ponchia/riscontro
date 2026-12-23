@@ -5,7 +5,15 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { contentSchema, importPosts, libraryItems, setTitle } from '../src/content/library.js';
+import {
+  checkAccount,
+  contentSchema,
+  followAccount,
+  importPosts,
+  libraryItems,
+  setTitle,
+  unfollowAccount,
+} from '../src/content/library.js';
 import { contentReport } from '../src/content/report.js';
 import { batches, readPosts, type Recognized, type Unknown } from '../web/content-import.js';
 import { unzip } from '../web/unzip.js';
@@ -266,6 +274,63 @@ test('an import updates the post a followed account already holds', () => {
   assert.equal(item!.format, 'short video');
   assert.equal(item!.counts.comments, 4);
   assert.throws(() => setTitle(db, 'a', item!.id, 'Mine'), /added yourself/);
+  db.close();
+});
+test('an account followed later takes over the posts imported before it', async () => {
+  const db = new DatabaseSync(':memory:');
+  contentSchema(db);
+  const now = new Date('2026-12-21T12:00:00Z');
+  const url = 'https://example.org/one';
+  importPosts(
+    db,
+    'a',
+    [
+      { date: '2026-12-06', platform: 'website', title: 'One', url, topic: 'pricing', views: 50 },
+      {
+        date: '2026-12-05',
+        platform: 'website',
+        title: 'Home',
+        url: 'https://example.org',
+        views: 9,
+      },
+      { date: '2026-12-06', platform: 'x', title: 'Elsewhere', url },
+    ],
+    now,
+  );
+  const typed = libraryItems(db, 'a', '').find((item) => item.title === 'One')!;
+  db.prepare("INSERT INTO content_advice VALUES('a',?,'t','done','2026-12-20')").run(
+    'follow:' + typed.id,
+  );
+  const entry = (id: string, link: string) =>
+    `<item><title>${id}</title><guid>${id}</guid>${link}<pubDate>Sun, 06 Dec 2026 08:00:00 GMT</pubDate></item>`;
+  // The last two have no link, so both get the address of the site.
+  const feed =
+    '<rss><channel>' +
+    entry('First', '<link>' + url + '</link>') +
+    entry('Second', '') +
+    entry('Third', '') +
+    '</channel></rss>';
+  const account = followAccount(db, 'a', 'website', 'example.org', now);
+  const check = () => checkAccount(db, 'a', account, now, async () => new Response(feed));
+  assert.equal((await check()).added, 2);
+  assert.equal((await check()).added, 0);
+  const items = libraryItems(db, 'a', '');
+  assert.equal(items.length, 5);
+  const [post] = items.filter((item) => item.url === url && item.platform === 'website');
+  assert.deepEqual(
+    [post!.title, post!.handle, post!.topic, post!.counts],
+    ['First', 'example.org', 'pricing', { views: 50 }],
+  );
+  assert.deepEqual(
+    items.filter((item) => !item.handle).map((item) => item.title),
+    ['Elsewhere', 'Home'],
+  );
+  const kept = db.prepare('SELECT count(*) AS n FROM content_readings WHERE item=?').get(post!.id);
+  assert.equal(kept!.n, 1);
+  assert.equal(db.prepare('SELECT key FROM content_advice').get()!.key, 'follow:' + post!.id);
+  unfollowAccount(db, 'a', 'website', 'example.org', true);
+  assert.equal(libraryItems(db, 'a', '').length, 2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM content_readings').get()!.n, 1);
   db.close();
 });
 test('large files are split below the request limits', () => {
