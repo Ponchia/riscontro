@@ -519,6 +519,10 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
   try {
     await page.setViewportSize({ width: 320, height: 820 });
     await page.goto(origin + '/login');
+    await page.getByLabel('Email address').fill('other@example.org');
+    await button('Email me a code').click();
+    await button('Change email or resend').click();
+    await expect(page.getByLabel('Email address')).toBeFocused();
     await page.getByLabel('Email address').fill('creator@example.org');
     await button('Email me a code').click();
     await page.getByLabel('Sign-in code').fill(code);

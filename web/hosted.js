@@ -76,6 +76,7 @@ $('again').onclick = () => {
   show('verify', false);
   text('status', '');
   $('verify').reset();
+  field('request', 'email').focus();
 };
 listen('verify', async (data) => {
   await request('verify', { email, code: data.code.trim() });
