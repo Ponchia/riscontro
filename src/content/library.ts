@@ -24,15 +24,6 @@ import { exportLinks, linkSchema } from './links.js';
 
 const oneDay = 86400000;
 export const contentLimits = { accounts: 10, items: 2000, rows: 200 } as const;
-export const contentTables = [
-  'content_readings',
-  'content_items',
-  'content_accounts',
-  'content_audience',
-  'content_links',
-  'content_results',
-  'content_advice',
-] as const;
 
 export function contentSchema(db: DatabaseSync) {
   adviceSchema(db);
