@@ -601,20 +601,18 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     );
     expect(await width()).toBe(320);
     // Once a service is connected, the owner can check that it keeps the name.
-    expect(
-      await page.evaluate(async () => {
+    const tool = (action: string, value: unknown) =>
+      page.evaluate(async (body) => {
         const { csrf } = await (await fetch('/account/me')).json();
         const response = await fetch('/account/tools', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Riscontro-Session': csrf },
-          body: JSON.stringify({
-            action: 'key',
-            value: { source: 'typeform', key: 'tfp_' + 'a'.repeat(40), form: 'AbCd12' },
-          }),
+          body,
         });
         return response.status;
-      }),
-    ).toBe(200);
+      }, JSON.stringify({ action, value }));
+    const typeform = { source: 'typeform', key: 'tfp_' + 'a'.repeat(40), form: 'AbCd12' };
+    expect(await tool('key', typeform)).toBe(200);
     await button('Home').click();
     await button('Content').click();
     const made = panel.locator('.link-rows .post').first();
@@ -631,7 +629,7 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(made).toContainText('tested');
     await expect(made).not.toContainText('not tested');
     await made.getByText('Link', { exact: true }).click();
-    if (process.env.SHOTS) await panel.screenshot({ path: process.env.SHOTS });
+    expect(await tool('forget-key', 'typeform')).toBe(200);
     await panel.getByText('Somebody told you how they found you').click();
     await button('Save answer').click();
     await expect(panel).toContainText('People told you they came from: A recommendation (1).');
