@@ -4,6 +4,8 @@
 
 - Say how many bookings, orders or enquiries came through a link, without one, or
   could not be checked. A link that was never checked shows a dash, not zero.
+- After you choose **Done**, make the link for the next post in one step. Riscontro
+  compares both links over the same number of days, once the new one is a week old.
 - Never give a new post the results of a deleted link with the same name.
 - Test a link before you rely on it. Open its test link, book or answer once, and
   Riscontro tells you whether the name came back. The test is never counted.

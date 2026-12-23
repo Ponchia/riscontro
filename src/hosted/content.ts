@@ -100,12 +100,20 @@ export async function contentCommand(
         value,
       );
       const report = contentReport(db, id, now, days, true);
-      const { advice, result } = ownerAdvice(users, owner, now, days === 90 ? report : undefined);
+      const { advice, result, followUp, followUps, next } = ownerAdvice(
+        users,
+        owner,
+        now,
+        days === 90 ? report : undefined,
+      );
       const { suggestions: _, ...rest } = report;
       return {
         ...rest,
         suggestion: advice,
         adviceResult: result,
+        followUp,
+        followUps,
+        next,
         posts: report.posts.slice(0, shownPosts),
         omitted: Math.max(0, report.posts.length - shownPosts),
         available: platformChoices,

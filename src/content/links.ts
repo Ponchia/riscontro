@@ -17,6 +17,7 @@ export function linkSchema(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS content_link_days(workspace TEXT,source TEXT,first TEXT NOT NULL,last TEXT NOT NULL,PRIMARY KEY(workspace,source)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_past(workspace TEXT,name TEXT,PRIMARY KEY(workspace,name)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_tests(workspace TEXT,name TEXT,source TEXT,day TEXT NOT NULL,PRIMARY KEY(workspace,name,source)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_link_follow(workspace TEXT,tag TEXT,first TEXT NOT NULL,PRIMARY KEY(workspace,tag)) STRICT;
   `);
 }
 export const linkLimit = 50;
@@ -89,16 +90,20 @@ export function taggedUrl(target: string, tag: string, platform: string) {
   return url.href;
 }
 export function addLink(db: DatabaseSync, workspace: string, input: unknown, today: string) {
-  const { url, label, platform } = read(
+  const { url, label, platform, after } = read(
     z.strictObject({
-      url: z.string().check(z.maxLength(600)),
+      url: z.optional(z.string().check(z.maxLength(600))),
+      /** The link this one follows. Both lead to the same address, so they can be compared. */
+      after: z.optional(z.string().check(z.maxLength(60))),
       label: z.string().check(z.maxLength(80)),
       platform: z.string().check(z.maxLength(20)),
     }),
     input,
   );
   const title = plainTitle(label, '');
-  const target = destination(url);
+  const same = after === undefined ? undefined : linkTarget(db, workspace, after);
+  if (after !== undefined && !same) return refuse('The link of the first post was deleted.');
+  const target = same ? new URL(same) : destination(url ?? '');
   if (!title) return refuse('Give this link a name, such as the title of the post.');
   if (!target) return refuse('Paste the https address of your booking page, form or shop.');
   // Your own systems may rely on this reference. We never replace it.
@@ -126,6 +131,8 @@ export function addLink(db: DatabaseSync, workspace: string, input: unknown, tod
     target.href,
     today,
   );
+  if (after !== undefined)
+    db.prepare('INSERT INTO content_link_follow VALUES(?,?,?)').run(workspace, tag, after);
   return { url: taggedUrl(target.href, tag, platform) };
 }
 /** Enough to recognize a name again. The name itself comes from a title and is deleted. */
@@ -141,6 +148,10 @@ export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
     );
   const target = linkTarget(db, workspace, tag);
   db.prepare('DELETE FROM content_links WHERE workspace=? AND tag=?').run(workspace, tag);
+  db.prepare('DELETE FROM content_link_follow WHERE workspace=?1 AND (tag=?2 OR first=?2)').run(
+    workspace,
+    tag,
+  );
   if (
     target &&
     !db.prepare('SELECT 1 FROM content_links WHERE workspace=? AND url=?').get(workspace, target)
@@ -350,12 +361,96 @@ export function linkReport(
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
   };
 }
+export interface FollowUp {
+  tag: string;
+  label: string;
+  created: string;
+  first: { tag: string; label: string };
+  /** When the new link has been out for a full week. */
+  ready: string;
+  /** Results of both links over the same number of days since each was made. */
+  compared: { days: number; first: number; next: number } | null;
+}
+const leastDays = 7,
+  mostDays = 28;
+/** A second post for the same offer, beside the one that worked. Newest first. */
+export function followUps(
+  db: DatabaseSync,
+  workspace: string,
+  sources: readonly string[],
+): FollowUp[] {
+  const spans = db
+    .prepare('SELECT source,first,last FROM content_link_days WHERE workspace=?')
+    .all(workspace)
+    .map((row) => ({
+      source: String(row.source),
+      first: String(row.first),
+      last: String(row.last),
+    }))
+    .filter(({ source }) => sources.includes(source));
+  const seen = db.prepare(
+    `SELECT source FROM content_results WHERE workspace=?1 AND tag IN (?2,?3)
+     UNION SELECT source FROM content_link_tests WHERE workspace=?1 AND name=?4`,
+  );
+  const within = db.prepare(
+    'SELECT SUM(count) AS n FROM content_results WHERE workspace=? AND source=? AND tag=? AND day BETWEEN ? AND ?',
+  );
+  return db
+    .prepare(
+      `SELECT n.tag,n.label,n.url,n.created,o.tag AS firstTag,o.label AS firstLabel,o.created AS firstMade
+       FROM content_link_follow f JOIN content_links n ON n.workspace=f.workspace AND n.tag=f.tag
+       JOIN content_links o ON o.workspace=f.workspace AND o.tag=f.first
+       WHERE f.workspace=? ORDER BY n.created DESC,n.rowid DESC`,
+    )
+    .all(workspace)
+    .map((row) => {
+      const tag = String(row.tag),
+        created = String(row.created),
+        firstTag = String(row.firstTag),
+        firstMade = String(row.firstMade);
+      // Only services that have shown this offer. Without any sign, all that count the goal.
+      const known = seen
+        .all(workspace, tag, firstTag, testName(String(row.url)))
+        .map((entry) => String(entry.source))
+        .filter((source) => sources.includes(source));
+      const used = known.length ? spans.filter(({ source }) => known.includes(source)) : spans;
+      const full =
+        used.length > 0 &&
+        used.length >= known.length &&
+        used.every(({ first }) => first <= firstMade);
+      const last = used.map((span) => span.last).sort()[0] ?? '';
+      const days = full
+        ? Math.min(mostDays, (Date.parse(last) - Date.parse(created)) / 86400000 + 1)
+        : 0;
+      const sum = (name: string, from: string) =>
+        used.reduce(
+          (total, { source }) =>
+            total +
+            Number(within.get(workspace, source, name, from, addDays(from, days - 1))?.n ?? 0),
+          0,
+        );
+      return {
+        tag,
+        label: String(row.label),
+        created,
+        first: { tag: firstTag, label: String(row.firstLabel) },
+        ready: addDays(created, leastDays),
+        compared:
+          days >= leastDays
+            ? { days, first: sum(firstTag, firstMade), next: sum(tag, created) }
+            : null,
+      };
+    });
+}
 export function exportLinks(db: DatabaseSync, workspace: string) {
   return {
     links: db
       .prepare(
         'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created,tag',
       )
+      .all(workspace),
+    followUps: db
+      .prepare('SELECT tag,first FROM content_link_follow WHERE workspace=? ORDER BY tag')
       .all(workspace),
     results: db
       .prepare(
