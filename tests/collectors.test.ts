@@ -248,14 +248,23 @@ test('Sense6 adapter uses a fixed aggregate-only SQL query', async () => {
           result: [
             {
               success: true,
-              results: [{ day: '2026-10-12', test: 'riflessi', metric: 'test_started', count: 5 }],
+              results: [
+                { day: '2026-10-12', test: 'illusioni', metric: 'test_started', count: 2 },
+                { day: '2026-10-12', test: 'riflessi', metric: 'test_started', count: 5 },
+              ],
             },
           ],
         }),
       );
     }),
   );
-  assert.equal(d.observations[0]?.value, 5);
+  assert.deepEqual(
+    d.observations.map(({ value, dimensions }) => [dimensions.test, value]),
+    [
+      ['illusioni', 2],
+      ['riflessi', 5],
+    ],
+  );
 });
 test('Sense6 refuses extra participant fields', async () => {
   const c = fixture('sense6');

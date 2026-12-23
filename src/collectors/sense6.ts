@@ -52,7 +52,7 @@ export async function collectSense6(
     'test_completed',
     'report_downloaded',
   ];
-  const tests = ['site', 'tetracromia', 'riflessi', 'udito', 'acutezza', 'daltonia'];
+  const tests = ['site', 'tetracromia', 'riflessi', 'udito', 'acutezza', 'daltonia', 'illusioni'];
   const values = rows.map((raw) => {
     const row = object(raw);
     invariant(
