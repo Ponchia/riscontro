@@ -990,6 +990,7 @@ async function load(message = '', resume) {
   for (const signal of r?.alerts.slice(0, 3) ?? [])
     $('signals').append(item('p', signal.summary + '. ' + signal.action));
   for (const key of ['weekly', 'alerts', 'paused']) field('preferences', key).checked = model[key];
+  show('pilotNote', !!model.pilot);
   text(
     'recipient',
     'Reports go only to ' +

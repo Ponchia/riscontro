@@ -7,6 +7,7 @@ import type { Accounts, Owner } from './accounts.js';
 import { ownerAdvice } from './advice.js';
 import { adviceText, noteCopy, weekLabel } from './briefing.js';
 import { history, saveOutcome } from './history.js';
+import { recordVisit } from './pilot.js';
 import { prefs } from './signals.js';
 
 /**
@@ -107,5 +108,7 @@ export async function weekAnswer(
       if (!(error instanceof RiscontroError)) throw error;
     }
   else return false;
+  // Mail programs open links on their own, so only an answer counts as a visit.
+  recordVisit(users, owner.id, 'email', now);
   return true;
 }

@@ -11,6 +11,8 @@ import { HostedService } from '../src/hosted/service.js';
 import { availableSources, supplement } from '../src/hosted/sources.js';
 import { toolsFor } from '../src/hosted/vault.js';
 import { stopAll } from '../src/hosted/membership.js';
+import { weekLink } from '../src/hosted/note.js';
+import { formatPilot, pilotReport, recordVisit } from '../src/hosted/pilot.js';
 import type { Fetcher } from '../src/http.js';
 import type { Services } from '../src/hosted/settings.js';
 import { now } from './helpers.js';
@@ -478,6 +480,73 @@ test('the weekly email carries one result, one suggestion and a link that can do
   assert.equal((await open(last, undefined, {}, monday(5.1))).status, 404); // Expired.
   stopAll(users, id);
   assert.equal((await open(last, undefined, {}, monday(3))).status, 404);
+});
+test('a pilot notes the days people come back, only when the operator turns it on', async (t) => {
+  const quiet = await fixture(t, async () => new Response(feed()));
+  const plain = await quiet.login(first);
+  await plain.send('/account/setup', creator());
+  assert.equal((await plain.me()).pilot, false);
+  assert.equal(quiet.users.db.prepare('SELECT count(*) AS n FROM visits').get()!.n, 0);
+
+  const { root, users, login } = await fixture(t, async () => new Response(feed()), {
+    pilot: true,
+  });
+  const app = new HostedService(root, users, origin);
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b]) await owner.send('/account/setup', creator());
+  const at = (week: number, day = 0) => new Date(+now + (week * 7 + day) * 86400000);
+  const { review, pilot } = await a.me();
+  assert.equal(pilot, true);
+  const ids = [first, second].map((email) =>
+    String(users.db.prepare('SELECT id FROM owners WHERE email=?').get(email)!.id),
+  );
+  // The session lasts a day, so later weeks are recorded the way the service does it.
+  for (const [week, way] of [
+    [1, 'workspace'],
+    [3, 'workspace'],
+  ] as const)
+    recordVisit(users, ids[0]!, way, at(week));
+  const link = weekLink(users, ids[0]!, review.window.from, at(2));
+  const open = (form?: string) =>
+    app.respond(
+      new Request(origin + link, {
+        method: form ? 'POST' : 'GET',
+        headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
+        body: form,
+      }),
+      at(2),
+    );
+  await open(); // A mail scanner does this too.
+  const only = async (when: Date) => pilotReport(root, users.db, when);
+  assert.deepEqual((await only(at(2)))[0]!.weeks.length, 3);
+  assert.equal((await only(at(2))).find((r) => ids[0]!.startsWith(r.id))!.weeks[2], null);
+  await open('count=2');
+  recordVisit(users, ids[1]!, 'workspace', at(4));
+  const rows = await only(at(5));
+  const row = (id: string) => rows.find((r) => id.startsWith(r.id))!;
+  assert.deepEqual(row(ids[0]!).weeks, [
+    'workspace',
+    'workspace',
+    'email',
+    'workspace',
+    null,
+    null,
+  ]);
+  assert.deepEqual([row(ids[0]!).returned, row(ids[1]!).returned], [true, false]);
+  assert.equal(row(ids[0]!).entered, 1);
+  assert.equal((await only(at(3))).find((r) => ids[1]!.startsWith(r.id))!.returned, null);
+  const text = formatPilot(rows);
+  assert.match(text, /●●○●––  came back/);
+  assert.match(text, /1 of 2 came back/);
+  assert.doesNotMatch(text + JSON.stringify(rows), /example\.org|Ada Studio/);
+  recordVisit(users, ids[1]!, 'workspace', at(30));
+  assert.equal(
+    users.db
+      .prepare('SELECT count(*) AS n FROM visits WHERE day<?')
+      .get(at(4).toISOString().slice(0, 10))!.n,
+    0,
+  );
 });
 test('every suggestion has a text without titles in each language', () => {
   for (const language of ['en', 'it', 'de', 'fr'])

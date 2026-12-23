@@ -69,6 +69,7 @@ export async function accounts(root: string) {
       CREATE TABLE IF NOT EXISTS selected(parent TEXT PRIMARY KEY,child TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS pages(workspace TEXT PRIMARY KEY,token TEXT UNIQUE,data TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS week_links(workspace TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL,week TEXT NOT NULL,expires INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS visits(owner TEXT,day TEXT,way TEXT,PRIMARY KEY(owner,day,way)) STRICT;
       CREATE TABLE IF NOT EXISTS shares(workspace TEXT,viewer TEXT,PRIMARY KEY(workspace,viewer)) STRICT;
       CREATE TABLE IF NOT EXISTS registrations(email TEXT PRIMARY KEY) STRICT;
       CREATE TABLE IF NOT EXISTS addresses(original TEXT PRIMARY KEY,address TEXT UNIQUE NOT NULL) STRICT;

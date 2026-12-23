@@ -5,11 +5,19 @@ Lifecycle: proposal
 ## Who it serves
 
 The direction now covers three owners with the same weekly habit: an expert
-or creator, a small business and an open-source project. Each asks which
-recent work did better than usual and what to try next. The first group to
-validate is independent consultants and educators who publish regularly and
-sell services. No external pilot has confirmed this yet. The sections below
-describe the open-source case in detail.
+or creator, a small business and an open-source project. Since 23 December
+2026 the first one leads: independent consultants and educators who publish
+regularly and sell services. The others keep working, and the source stays free
+to host yourself.
+
+Their question is which posts bring in clients. Scheduling suites show views,
+and analytics tools show visits. Riscontro joins a post to the bookings and
+enquiries that came through its link, without following visitors, and suggests one
+thing to try each week. No external pilot has confirmed that this is worth
+paying for. The [creator pilot](creator-pilot.md) tests it. Until it has a result,
+new platforms, discussion tracking and capacity work are paused.
+
+The sections below describe the open-source case in detail.
 
 ## The useful job
 

@@ -15,6 +15,7 @@ import { command, portal } from './portal.js';
 import { contentAction, platformChoices, withChannels } from './content.js';
 import { pagePreview, publicPage } from './page.js';
 import { weekAnswer, weekPage } from './note.js';
+import { recordVisit } from './pilot.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
 import { eventHook, billingHook, linkedinHook } from './hooks.js';
 import type { Fetcher } from '../http.js';
@@ -348,6 +349,7 @@ export class HostedService {
           signedIn: false,
           ...(this.users.services.signupLimit ? { signup: true } : {}),
         });
+      recordVisit(this.users, owner.id, 'workspace', now);
       return this.profile(owner, now, session);
     }
     if (path === '/account/page' && owner?.kind)
@@ -426,6 +428,7 @@ export class HostedService {
       weekly: !!weekly,
       paused: !!paused,
       alerts: !!alerts,
+      pilot: !!this.users.services.pilot,
       availableSite: grant?.host,
       discovery: kind === 'website' ? discoveryStatus(this.users, owner) : undefined,
       review,

@@ -15,6 +15,7 @@ Lifecycle: current
 | [Agent review](agent-review.md)                                     | Codex/Claude plugin, local and private hosted MCP setup                   |
 | [MCP protocol](mcp-protocol.md)                                     | Read tool schemas, bounded evidence and private transports                |
 | [Independent pilot evaluation](pilot-evaluation.md)                 | Proposed customer-value checks, baseline and paid experiments             |
+| [Run a creator pilot](creator-pilot.md)                             | Five people, four weeks, and how to read the result                       |
 | [Evidence demo](evidence-demo.md)                                   | Credential-free cross-source website reconciliation scenario              |
 | [Configuration](configuration.md)                                   | Connections, resources, scopes and historical changes                     |
 | [Coverage](coverage.md)                                             | Offline inventory gaps, permissions and collection boundaries             |
