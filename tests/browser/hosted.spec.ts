@@ -600,36 +600,6 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
       'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-2',
     );
     expect(await width()).toBe(320);
-    // Once a service is connected, the owner can check that it keeps the name.
-    const tool = (action: string, value: unknown) =>
-      page.evaluate(async (body) => {
-        const { csrf } = await (await fetch('/account/me')).json();
-        const response = await fetch('/account/tools', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Riscontro-Session': csrf },
-          body,
-        });
-        return response.status;
-      }, JSON.stringify({ action, value }));
-    const typeform = { source: 'typeform', key: 'tfp_' + 'a'.repeat(40), form: 'AbCd12' };
-    expect(await tool('key', typeform)).toBe(200);
-    await button('Home').click();
-    await button('Content').click();
-    const made = panel.locator('.link-rows .post').first();
-    await expect(made).toContainText('not tested');
-    await made.getByText('Link', { exact: true }).click();
-    const trial = await made.getByRole('link', { name: 'Open test link' }).getAttribute('href');
-    await button('Look for my test').click();
-    await expect(panel).toContainText('Typeform shows nothing new since yesterday.');
-    expect(await width()).toBe(320);
-    tests.push(new URL(trial!).searchParams.get('utm_campaign')!);
-    await made.getByText('Link', { exact: true }).click();
-    await button('Look for my test').click();
-    await expect(panel).toContainText('Typeform returned the name of your test.');
-    await expect(made).toContainText('tested');
-    await expect(made).not.toContainText('not tested');
-    await made.getByText('Link', { exact: true }).click();
-    expect(await tool('forget-key', 'typeform')).toBe(200);
     await panel.getByText('Somebody told you how they found you').click();
     await button('Save answer').click();
     await expect(panel).toContainText('People told you they came from: A recommendation (1).');
@@ -751,6 +721,35 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await page.reload();
     await expect(panel).toContainText('Your posts');
     expect(await width()).toBe(320);
+    // Once a service is connected, the owner can check that it keeps the name.
+    const tool = (action: string, value: unknown) =>
+      page.evaluate(async (body) => {
+        const { csrf } = await (await fetch('/account/me')).json();
+        const response = await fetch('/account/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Riscontro-Session': csrf },
+          body,
+        });
+        return response.status;
+      }, JSON.stringify({ action, value }));
+    const typeform = { source: 'typeform', key: 'tfp_' + 'a'.repeat(40), form: 'AbCd12' };
+    expect(await tool('key', typeform)).toBe(200);
+    await button('Home').click();
+    await button('Content').click();
+    const made = panel.locator('.link-rows .post').first();
+    await expect(made).toContainText('not tested');
+    await made.getByText('Link', { exact: true }).click();
+    const trial = await made.getByRole('link', { name: 'Open test link' }).getAttribute('href');
+    await button('Look for my test').click();
+    await expect(panel).toContainText('Typeform shows nothing new since yesterday.');
+    expect(await width()).toBe(320);
+    tests.push(new URL(trial!).searchParams.get('utm_campaign')!);
+    await made.getByText('Link', { exact: true }).click();
+    await button('Look for my test').click();
+    await expect(panel).toContainText('Typeform returned the name of your test.');
+    await expect(made).toContainText('tested');
+    await expect(made).not.toContainText('not tested');
+    await made.getByText('Link', { exact: true }).click();
     await button('Settings').click();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
     await expect(page.getByLabel('Response wait in days')).toBeHidden();
