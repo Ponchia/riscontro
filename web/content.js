@@ -226,6 +226,44 @@ export function standouts(el, parent, report, goal, limit = 3) {
   for (const post of report.best.slice(0, limit))
     parent.append(postLine(el, post, report.platforms, goal));
 }
+/** What each topic or format brought. A single post says nothing about its topic. */
+export function ledByKind({ posts, results, goal }, kind) {
+  const saved = new Map(posts.map((post) => [post.id, post]));
+  const groups = new Map();
+  for (const link of results.links) {
+    if (link.count === null || !link.posts.length) continue;
+    const names = new Set(link.posts.map(({ id }) => saved.get(id)?.[kind]));
+    const [name] = names;
+    // A link in posts about different things belongs to none of them.
+    if (names.size > 1 || !name) continue;
+    const group = groups.get(name) ?? { count: 0, posts: new Set() };
+    group.count += link.count;
+    for (const { id } of link.posts) group.posts.add(id);
+    groups.set(name, group);
+  }
+  const rows = [...groups]
+    .filter(([, group]) => group.posts.size > 1)
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+  if (rows.length < 2 || !rows[0][1].count) return '';
+  return (
+    'By ' +
+    kind +
+    ': ' +
+    rows
+      .slice(0, 5)
+      .map(
+        ([name, group]) =>
+          (kind === 'topic' ? '#' : '') +
+          name +
+          ' ' +
+          outcomes(group.count, goal) +
+          ' from ' +
+          many(group.posts.size),
+      )
+      .join(' · ') +
+    '.'
+  );
+}
 /** Reach and results often point to different posts. Say so when the numbers do. */
 export function contrast(posts, goal) {
   const known = posts.filter((post) => post.led && post.led.count !== null && !post.led.shared);
@@ -388,6 +426,10 @@ export function contentPanel(
     }
     const other = contrast(report.posts, goal);
     if (other) area.append(el('p', other));
+    const kinds = ['topic', 'format'].map((kind) => ledByKind(report, kind)).filter(Boolean);
+    for (const line of kinds) area.append(el('p', line));
+    if (kinds.length)
+      area.append(hint('Only posts whose link was counted. Small numbers change easily.'));
     const named = counted.filter((c) => c.names && c.total);
     for (const { label, total, through, without, unknown } of named)
       area.append(

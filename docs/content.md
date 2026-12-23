@@ -242,6 +242,10 @@ Riscontro shows what came through a link beside the post that carries it, here a
 under **What worked lately** on Home. You can also sort your posts by it. When the
 post with the most reach is not the one that brought the most, the page says so.
 
+Once two topics or two formats have at least two posts each with a counted link, the
+page adds up what each of them brought. A link that is in posts about different
+topics is left out there.
+
 How it knows which post carries a link, in this order:
 
 1. You choose the post under **Link**, then **Which post has this link?**
