@@ -118,6 +118,8 @@ const names = {
   luma: 'Luma',
   teachable: 'Teachable',
   opencollective: 'Open Collective',
+  stripelinks: 'Stripe Payment Links',
+  paddle: 'Paddle',
   kofi: 'Ko-fi',
   buymeacoffee: 'Buy Me a Coffee',
   payhip: 'Payhip',
@@ -500,6 +502,8 @@ export function workspace(model, request, load, run, resume) {
           'luma',
           'teachable',
           'opencollective',
+          'stripelinks',
+          'paddle',
         ].includes(s.source) &&
           s.metric === model.goal) ||
         (s.source === 'plausible' && s.metric === 'goals');
@@ -889,6 +893,10 @@ export function workspace(model, request, load, run, resume) {
       teachable: 'In Teachable open Settings, then API, and create a key.',
       opencollective:
         'Paste the address of your public page. No key is needed. We count new contributions.',
+      stripelinks:
+        'In Stripe create a restricted key with read access to Checkout Sessions only. We count paid orders through your payment links.',
+      paddle:
+        'In Paddle open Developer tools, then Authentication, and create an API key with transaction read access only.',
       kofi: 'In Ko-fi open More, then API, then Webhooks, and copy the verification token.',
       buymeacoffee:
         'In Buy Me a Coffee open Integrations, create a webhook and copy its signing secret.',

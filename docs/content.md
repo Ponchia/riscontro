@@ -211,9 +211,12 @@ visitor is followed.
 | SavvyCal | Nothing                                                                        |
 | Luma     | Nothing. Use the link of the event                                             |
 | Polar    | Nothing. Use the link of a checkout                                            |
+| Stripe   | Nothing. Use a Payment Link. The name travels as `client_reference_id`         |
 | Fillout  | A URL parameter called `utm_campaign` in the form                              |
 | Typeform | A hidden field called `utm_campaign` in the form                               |
 | Tally    | A hidden field called `utm_campaign` in the form                               |
+| Jotform  | A hidden box with the unique name `utm_campaign`. Share the form’s own link    |
+| Paddle   | `utm_campaign` in the custom data that your page passes to the checkout        |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
 The other services give totals only. Link names have been tested with made-up

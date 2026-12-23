@@ -99,6 +99,8 @@ export const toolsSchema = z.strictObject({
   luma: z.optional(key),
   teachable: z.optional(key),
   opencollective: z.optional(accountName),
+  stripelinks: z.optional(key),
+  paddle: z.optional(key),
   kofi: z.optional(key),
   buymeacoffee: z.optional(key),
   payhip: z.optional(z.string().check(z.regex(/^[a-f0-9]{64}$/))),

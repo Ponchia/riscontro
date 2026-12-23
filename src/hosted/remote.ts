@@ -32,6 +32,7 @@ const origins = new Set([
   'public-api.luma.com',
   'developers.teachable.com',
   'api.opencollective.com',
+  'api.paddle.com',
 ]);
 export async function remote(
   fetcher: Fetcher | undefined,

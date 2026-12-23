@@ -933,6 +933,7 @@ function salesForm({ headers, dates, id, groups, body }) {
     group.append(item('legend', 'Count these · ' + name));
     for (const { value, count, keep } of values) {
       const line = document.createElement('label');
+      line.className = 'toggle';
       const box = document.createElement('input');
       box.type = 'checkbox';
       box.checked = keep;

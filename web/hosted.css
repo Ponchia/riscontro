@@ -354,7 +354,19 @@ details[open] summary {
   background: #fff1df;
   color: #6b391c;
 }
-#upload input {
+#upload input,
+#sales {
+  font-size: 14px;
+}
+#salesChoices fieldset {
+  margin: 0 0 16px;
+  padding: 4px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#salesChoices legend {
+  padding: 0 6px;
+  font-weight: 650;
   font-size: 14px;
 }
 .growthHeading {

@@ -40,6 +40,10 @@ function read<T extends z.ZodMiniType>(schema: T, value: unknown): z.infer<T> {
 }
 const known = (platform: string) => platform === 'other' || platformLabel(platform) !== 'Other';
 
+/** Stripe drops campaign names after a payment, but keeps this one with the order. */
+const stripeName = 'client_reference_id';
+const onStripe = (url: URL) => /^(?:buy|book|donate)\.stripe\.com$/.test(url.hostname);
+
 function destination(input: string) {
   const value = input.trim();
   let url;
@@ -51,6 +55,8 @@ function destination(input: string) {
   if (url.protocol !== 'https:' || url.username || url.password || !url.hostname.includes('.'))
     return;
   // One of our own links, pasted back, must not carry its old name along.
+  if (url.searchParams.get(stripeName) === url.searchParams.get('utm_campaign'))
+    url.searchParams.delete(stripeName);
   for (const key of [...url.searchParams.keys()])
     if (key.toLowerCase().startsWith('utm_')) url.searchParams.delete(key);
   return url;
@@ -71,6 +77,7 @@ export function taggedUrl(target: string, tag: string, platform: string) {
   const url = new URL(target);
   const values = { utm_source: platform, utm_medium: 'post', utm_campaign: tag };
   for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value);
+  if (onStripe(url)) url.searchParams.set(stripeName, tag);
   if (/(?:^|\.)typeform\.com$/.test(url.hostname)) url.hash = 'utm_campaign=' + tag;
   return url.href;
 }
@@ -87,6 +94,9 @@ export function addLink(db: DatabaseSync, workspace: string, input: unknown, tod
   const target = destination(url);
   if (!title) return refuse('Give this link a name, such as the title of the post.');
   if (!target) return refuse('Paste the https address of your booking page, form or shop.');
+  // Your own systems may rely on this reference. We never replace it.
+  if (onStripe(target) && target.searchParams.has(stripeName))
+    return refuse('This payment link already has a client_reference_id. Paste it without one.');
   if (!known(platform)) return refuse('Choose where you will share the link.');
   const taken = linkTags(db, workspace);
   if (taken.size >= linkLimit) return refuse('Remove a link you no longer use first.');

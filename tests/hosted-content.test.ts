@@ -696,6 +696,17 @@ test('a link made for a post is credited with its bookings, in its own workspace
   for (const owner of [a, b])
     await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
   const link = { label: 'Preis & Wért', platform: 'linkedin', url: 'cal.com/ada/call?month=1' };
+  // Stripe keeps its own reference with an order. One that is already there is never replaced.
+  const pay = { label: 'Pay', platform: 'linkedin', url: 'https://buy.stripe.com/abc' };
+  const paid = await (await a.tool('content-link', pay)).json();
+  assert.match(paid.url, /utm_campaign=pay&client_reference_id=pay$/);
+  const paidAgain = await (await a.tool('content-link', { ...pay, url: paid.url })).json();
+  assert.match(paidAgain.url, /client_reference_id=pay-2$/);
+  assert.equal(
+    (await a.tool('content-link', { ...pay, url: pay.url + '?client_reference_id=cart' })).status,
+    400,
+  );
+  for (const tag of ['pay', 'pay-2']) await a.tool('content-unlink', tag);
   const made = await (await a.tool('content-link', link)).json();
   assert.equal(
     made.url,

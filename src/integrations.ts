@@ -80,6 +80,8 @@ export const resultStates: Record<OutcomeSource, TestState> = {
   luma: never('Luma includes its API in Luma Plus only.'),
   teachable: never('Teachable includes its API from the Growth plan.'),
   opencollective: seen('2026-12-23'),
+  stripelinks: never(),
+  paddle: never(),
 };
 export const connectorStates: Record<Provider, TestState> = {
   github: seen(today),
@@ -147,6 +149,8 @@ const names: Record<string, string> = {
   luma: 'Luma',
   teachable: 'Teachable',
   opencollective: 'Open Collective',
+  stripelinks: 'Stripe Payment Links',
+  paddle: 'Paddle',
   github: 'GitHub',
   npm: 'npm',
   artifacthub: 'Artifact Hub',
