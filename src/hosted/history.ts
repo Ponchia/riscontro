@@ -332,6 +332,48 @@ function mergeWeeks(
   return { changes, fingerprint, count: pending.length, applied: !!confirm };
 }
 
+const quarter = 13;
+/** Somebody with two bookings a month learns nothing from one week. A quarter says more. */
+export function lookBack(weeks: Checkin[], goal: string) {
+  const sum = (start: number) => {
+    const known = weeks
+      .slice(start, start + quarter)
+      .flatMap((w) => (w.outcomes === null ? [] : [w.outcomes]));
+    // A quarter with many gaps would look like a quiet one.
+    return known.length < quarter - 2
+      ? undefined
+      : { total: known.reduce((a, b) => a + b, 0), known: known.length };
+  };
+  const now = sum(0),
+    before = sum(quarter);
+  if (!now) return null;
+  const gaps = ({ known }: { known: number }) =>
+    known === quarter
+      ? ''
+      : ' (' +
+        (quarter - known) +
+        (quarter - known === 1 ? ' week has' : ' weeks have') +
+        ' no number)';
+  const text = 'Last 13 weeks · ' + now.total + ' ' + goal + gaps(now);
+  if (!before) return text + '.';
+  const both = now.total + before.total,
+    share = now.known / (now.known + before.known);
+  // Counts vary by about their square root when nothing has changed.
+  const usual = 2 * Math.sqrt(both * share * (1 - share));
+  return (
+    text +
+    ', after ' +
+    before.total +
+    ' in the 13 weeks before' +
+    gaps(before) +
+    '. ' +
+    (now.total === before.total && now.known === before.known
+      ? ''
+      : Math.abs(now.total - both * share) <= usual
+        ? 'A difference like this is often chance.'
+        : 'That is more than chance usually explains. It does not say why.')
+  ).trim();
+}
 export function progress(weeks: Checkin[], target: number | null, goal: string) {
   function compare(key: 'visits' | 'outcomes') {
     function total(start: number) {
@@ -378,5 +420,14 @@ export function progress(weeks: Checkin[], target: number | null, goal: string) 
             ' of ' +
             target +
             ').';
-  return { outcomes, visits, target, recorded: recorded.length, hit, line, pace };
+  return {
+    outcomes,
+    visits,
+    target,
+    recorded: recorded.length,
+    hit,
+    line,
+    pace,
+    longer: lookBack(weeks, goal),
+  };
 }

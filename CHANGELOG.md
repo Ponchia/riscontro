@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Look back over 13 weeks on Home. Riscontro says when the difference to the 13
+  weeks before is small enough to be chance.
 - See which topics and formats brought results, not only which got the most views.
 - Count links you shared before, under the campaign name they already have. The
   link stays the same, and the results of the last four weeks appear in minutes.

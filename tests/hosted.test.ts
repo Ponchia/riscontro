@@ -13,7 +13,7 @@ import { HostedJobs } from '../src/hosted/jobs.js';
 import { HostedService } from '../src/hosted/service.js';
 import { summary } from '../src/hosted/week.js';
 import { suggestions } from '../src/hosted/actions.js';
-import { saveCheckin } from '../src/hosted/history.js';
+import { saveCheckin, lookBack } from '../src/hosted/history.js';
 import { days, defaultRange, addDays } from '../src/time.js';
 import { now, publish } from './helpers.js';
 import { entry } from '../src/collectors/context.js';
@@ -1951,4 +1951,24 @@ test('project trends keep the last observed GitHub snapshot, Sunday coverage and
   const card = (await get('portfolio')).cards[0];
   assert.equal(card.recent, null);
   assert.equal(card.releases, 1);
+});
+
+test('a quarter is compared with the one before, and small differences are called chance', () => {
+  const weeks = (...outcomes: (number | null)[]) =>
+    outcomes.map((n) => ({ outcomes: n })) as Parameters<typeof lookBack>[0];
+  const quarter = (total: number, missing = 0) =>
+    Array.from({ length: 13 }, (_, i) => (i < missing ? null : i === 12 ? total : 0));
+  const say = (now: (number | null)[], before: (number | null)[]) =>
+    lookBack(weeks(...now, ...before), 'bookings');
+  assert.equal(
+    say(quarter(9), quarter(5)),
+    'Last 13 weeks · 9 bookings, after 5 in the 13 weeks before. A difference like this is often chance.',
+  );
+  assert.match(say(quarter(20), quarter(5))!, /more than chance usually explains/);
+  assert.match(say(quarter(5), quarter(20))!, /more than chance usually explains/);
+  assert.match(say(quarter(0), quarter(0))!, /0 bookings, after 0 in the 13 weeks before\.$/);
+  // Missing weeks are named and taken into account. Too many of them leave nothing to say.
+  assert.match(say(quarter(9, 1), quarter(9, 2))!, /\(1 week has no number\).*\(2 weeks have no/);
+  assert.equal(say(quarter(9), quarter(9, 3)), 'Last 13 weeks · 9 bookings.');
+  assert.equal(say(quarter(9, 3), quarter(9)), null);
 });
