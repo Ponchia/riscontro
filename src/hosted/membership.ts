@@ -117,7 +117,7 @@ export async function sharedReports(root: string, users: Accounts, owner: Owner,
     reports.push({
       name: o.host ?? projectInfo(users, o)?.name ?? 'Shared project',
       week: report.window.from,
-      lines: report.lines.slice(0, 3),
+      lines: report.lines.filter(Boolean).slice(0, 3),
     });
   }
   return reports;
@@ -139,7 +139,7 @@ export async function paired(root: string, users: Accounts, owner: Owner, id: st
     now,
     users,
   ).catch(() => null);
-  const lines = report?.lines.slice(0, 3) ?? ['No report available for this week.'];
+  const lines = report?.lines.filter(Boolean).slice(0, 3) ?? ['No report available for this week.'];
   const discovery = report?.weeks[0]?.discovery;
   if (discovery)
     lines.push(

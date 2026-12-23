@@ -13,6 +13,7 @@ export function linkSuggestion(
   if (!top || top.count < minimumThrough) return;
   return {
     key: 'link:' + top.tag,
+    facts: { count: top.count },
     title: 'Write more like “' + top.label + '”',
     detail:
       'Its link on ' +

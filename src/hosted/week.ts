@@ -224,19 +224,7 @@ export async function summary(
       : [];
   const tracking = active ? evaluateChange(active, weeks, trackedPage) : undefined;
   const check = tracking ? { ...tracking, report: followupText(tracking) } : undefined;
-  if (creator && current && trend)
-    // Titles stay in the workspace. The email carries counts only.
-    lines = [
-      'Published · ' + publishedIn(window),
-      owner.goal + ' · ' + (current.outcomes ?? 'unknown'),
-      ...(trend.pace ? [trend.pace] : []),
-      ...(followup ? [followup] : []),
-      content?.best.length
-        ? content.best.length +
-          ' recent posts beat your usual result. Open Content to see which ones.'
-        : 'Open Content to compare your recent posts.',
-    ];
-  else if (current && trend)
+  if (!creator && current && trend)
     lines = [
       'Visits · ' + (current.visits ?? 'unknown'),
       owner.goal + ' · ' + (current.outcomes ?? 'unknown'),
@@ -276,15 +264,16 @@ export async function summary(
             {
               published: publishedIn(window),
               before: publishedIn(previous(window)),
-              best: content.best.length,
+              empty: !content.total,
             },
+            guided!.advice,
             current,
             prior,
           )
         : undefined;
-  if (digest && settings?.language !== 'en') lines = [...digest.lines];
+  if (digest && (creator || settings?.language !== 'en')) lines = [...digest.lines];
   else if (digest) lines.push(digest.lines[1]!, digest.lines[2]!, ...digest.lines.slice(4));
-  if (users && (!digest || settings?.language === 'en')) {
+  if (users && !creator && (!digest || settings?.language === 'en')) {
     const readings = signals(users, owner, now);
     for (const entry of readings.slice(0, 5))
       lines.push(

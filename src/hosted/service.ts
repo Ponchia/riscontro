@@ -14,6 +14,7 @@ import { discoveryStatus, setDiscovery } from './discovery.js';
 import { command, portal } from './portal.js';
 import { contentAction, platformChoices, withChannels } from './content.js';
 import { pagePreview, publicPage } from './page.js';
+import { weekAnswer, weekPage } from './note.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
 import { eventHook, billingHook, linkedinHook } from './hooks.js';
 import type { Fetcher } from '../http.js';
@@ -110,6 +111,8 @@ export class HostedService {
       if (hook) return eventHook(req, this.users, hook[1] as 'cal' | 'sponsors', hook[2]!, now);
       return error(404, 'Unknown hook.');
     }
+    const week = path.match(/^\/w\/([A-Za-z0-9_-]{22})$/)?.[1];
+    if (week) return this.week(req, url, week, now);
     const raw = (req.headers.get('cookie') ?? '')
       .split(';')
       .map((c) => c.trim())
@@ -370,6 +373,35 @@ export class HostedService {
     } finally {
       installation?.store.driver.close?.();
     }
+  }
+  /** Opened from the weekly email without a session. Reading never changes anything,
+   * because mail programs open links on their own. */
+  private async week(req: Request, url: URL, token: string, now: Date) {
+    if (url.search) return error(403, 'Unknown page.');
+    if (req.method === 'POST') {
+      const site = req.headers.get('sec-fetch-site');
+      if ((site && site !== 'same-origin') || !this.sameOrigin(req, site))
+        return error(403, 'Use the page itself to submit changes.');
+      if (req.headers.get('content-type') !== 'application/x-www-form-urlencoded')
+        return error(415, 'Expected a form.');
+      const form = new URLSearchParams(await req.text());
+      const saved = await weekAnswer(this.root, this.users, token, form, now);
+      if (saved) return redirect(url.pathname);
+      if (saved === false) return error(400, 'Enter a whole number.');
+    } else if (req.method !== 'GET') return error(405, 'Unsupported method.');
+    const html = await weekPage(this.root, this.users, token, now);
+    return html
+      ? webPage(html)
+      : new Response('This link has expired. Open your workspace at ' + this.origin + '/account', {
+          status: 404,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+  }
+  /** Our pages send no referrer, so browsers name the origin "null". The address itself is
+   * the secret, and an older browser that sends no Sec-Fetch-Site may still use it. */
+  private sameOrigin(req: Request, site: string | null) {
+    const origin = req.headers.get('origin');
+    return origin === this.origin || (origin === 'null' && (!site || site === 'same-origin'));
   }
   private async profile(owner: Owner, now: Date, session: string) {
     const { email, kind, goal, host, source, state, checked, weekly, paused, alerts } = owner;

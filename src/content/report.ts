@@ -72,6 +72,8 @@ export interface Suggestion {
   detail: string;
   /** Loses its value within days. */
   urgent?: boolean;
+  /** What the text rests on, for a translation without titles. */
+  facts?: { place?: string; date?: string; multiple?: number; count?: number };
 }
 export interface ContentReport {
   window: { from: string; to: string };
@@ -452,6 +454,7 @@ function suggest(
   if (rising)
     found.push({
       key: 'pace:' + rising.id,
+      facts: { place: rising.label, date: rising.published },
       urgent: true,
       title: '“' + brief(rising.title) + '” is off to a strong start',
       detail:
@@ -467,6 +470,7 @@ function suggest(
   if (gap >= 21)
     found.push({
       key: 'gap:' + latest,
+      facts: { date: latest },
       title: 'Publish something small this week',
       detail:
         'Your last post was ' + gap + ' days ago. A short follow-up to an earlier post counts.',
@@ -475,6 +479,7 @@ function suggest(
     const { metric } = platforms.find((p) => p.platform === post.platform)!;
     found.push({
       key: 'follow:' + post.id,
+      facts: { place: post.label, date: post.published, multiple: post.multiple! },
       title: 'Follow up on “' + brief(post.title) + '”',
       detail:
         (post.basis === 'week' ? 'In its first week it got ' : 'It got ') +
@@ -489,6 +494,7 @@ function suggest(
   for (const pattern of patterns.filter((entry) => entry.clear))
     found.push({
       key: pattern.kind + ':' + pattern.name,
+      facts: { multiple: pattern.multiple },
       title:
         pattern.kind === 'topic'
           ? 'Plan another post about ' + pattern.name
@@ -505,6 +511,7 @@ function suggest(
   for (const post of again)
     found.push({
       key: 'again:' + post.id,
+      facts: { place: post.label, date: post.published, multiple: post.multiple! },
       title: 'Share “' + brief(post.title) + '” again',
       detail:
         'It got ' +

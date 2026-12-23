@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Get a shorter weekly email as an expert or creator: one result, one suggestion
+  and one link. The link opens a page where you enter the week's number with
+  one tap, without signing in. In English, Italian, German and French.
 - Get one suggestion a week, and answer it with Done or Not for me. It does not
   come back the next week, and a week after Done you see how later posts did.
 - Suggest a topic, format or weekday only when its lead is too large to put down
