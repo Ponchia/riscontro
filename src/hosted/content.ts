@@ -19,7 +19,10 @@ import { answerAdvice } from '../content/advice.js';
 import { ownerAdvice } from './advice.js';
 import {
   addLink,
+  chooseLinkPost,
   heardPlaces,
+  ledByPost,
+  linkPosts,
   linkReport,
   linkTags,
   linkTarget,
@@ -108,24 +111,38 @@ export async function contentCommand(
         days === 90 ? report : undefined,
       );
       const { suggestions: _, ...rest } = report;
+      const results = hasWeeks(owner) ? linked(users, owner, report.window) : undefined;
+      const carried = linkPosts(db, id);
+      const led = ledByPost(results?.results.links ?? [], carried);
+      const credited = (posts: typeof report.posts) =>
+        posts.map((post) => ({ ...post, led: led.get(post.id) }));
       return {
         ...rest,
+        best: credited(report.best),
+        again: credited(report.again),
         suggestion: advice,
         adviceResult: result,
         followUp,
         followUps,
         next,
-        posts: report.posts.slice(0, shownPosts),
+        posts: credited(report.posts.slice(0, shownPosts)),
         omitted: Math.max(0, report.posts.length - shownPosts),
         available: platformChoices,
         youtubeHandles: !!users.services.youtubeKey,
         keyed: canStore(users) ? keyedChoices : [],
         manual: manualPlatforms,
-        ...(hasWeeks(owner)
+        ...(results
           ? {
               goal: owner.goal,
               heardPlaces,
-              ...linked(users, owner, report.window),
+              counted: results.counted,
+              results: {
+                ...results.results,
+                links: results.results.links.map((link) => ({
+                  ...link,
+                  posts: carried.get(link.tag) ?? [],
+                })),
+              },
               naming: goalSources(owner.goal)
                 .filter((source) => Object.hasOwn(linkSources, source))
                 .map(serviceName),
@@ -135,6 +152,9 @@ export async function contentCommand(
     }
     case 'content-advice':
       answerAdvice(db, id, value, now);
+      break;
+    case 'content-link-post':
+      chooseLinkPost(db, id, value);
       break;
     case 'content-link':
       invariant(hasWeeks(owner), 'Choose a result to count first.');

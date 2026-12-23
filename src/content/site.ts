@@ -1,7 +1,7 @@
 import { RiscontroError, invariant } from '../errors.js';
 import { retryAfterSeconds } from '../retry-after.js';
 import type { Fetcher } from '../http.js';
-import { between, blocks, decode, label, maximumPosts } from './feed.js';
+import { between, blocks, decode, label, linkNames, maximumPosts } from './feed.js';
 import { plainTitle, publicLink, published, topicName } from './feed.js';
 import type { Get, Platform, Post } from './platforms.js';
 import { siteFetch } from './site-fetch.js';
@@ -181,6 +181,7 @@ export function sitePosts(xml: string, address: string): Post[] {
         topic: topic === 'uncategorized' ? '' : topic,
         published: published(date),
         counts: {},
+        ...linkNames(entry),
       },
     ];
   });

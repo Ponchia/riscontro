@@ -799,6 +799,14 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     expect(sent.join()).not.toMatch(/private-name|B1/);
     await button('Content').click();
     await expect(panel).toContainText('Imported files · 2 ');
+    const video = panel.locator('.posts .post', { hasText: 'Lesson 2' });
+    await expect(video).toContainText('1 enquiry through its link'); // Same name and platform.
+    const carried = panel.locator('.link-rows .post', { hasText: 'Lesson 6' });
+    await carried.getByText('Link', { exact: true }).click();
+    await carried.getByLabel('Which post has this link?').selectOption({ index: 2 });
+    await expect(panel).toContainText('Saved.');
+    await expect(carried).toContainText('In “Lesson');
+    expect(await width()).toBe(320);
     await panel.getByText('Send somebody a short review').click();
     await expect(panel.getByLabel('Your review')).toHaveValue(/“Lesson 2” \(YouTube\): 1/);
     expect(await width()).toBe(320);

@@ -25,6 +25,8 @@ import {
   readPlatform,
 } from '../src/content/platforms.js';
 import { adviceResult, answerAdvice, clearLead, weeklyAdvice } from '../src/content/advice.js';
+import type { PlatformId } from '../src/content/platforms.js';
+import type { Fetcher } from '../src/http.js';
 import { contentReport, rhythm } from '../src/content/report.js';
 import { formatContent } from '../src/content/cli.js';
 import { contentRows, contentTemplate } from '../web/content-csv.js';
@@ -90,6 +92,65 @@ test('platform readers keep public counts, own posts and plain titles only', asy
   assert.equal(episode!.title, 'A quiet week');
   assert.equal(episode!.url, 'https://letters.substack.com/p/week');
   assert.deepEqual(episode!.counts, {}); // No counts is not zero.
+});
+test('a link in a post is recognised by its name, however the platform writes it', async () => {
+  const link = 'https://cal.com/ada/call?utm_source=x&utm_medium=post&utm_campaign=';
+  const inFeed = (body: string) =>
+    answer(
+      '<rss><channel><item><title>A</title><link>https://letters.substack.com/p/a?utm_campaign=own-address</link><pubDate>Fri, 03 Jul 2026 08:00:00 GMT</pubDate>' +
+        body +
+        '</item></channel></rss>',
+    );
+  const names = async (platform: PlatformId, handle: string, fetcher: Fetcher) =>
+    (await readPlatform(platform, handle, fetcher)).map((post) => post.names);
+  const html = '<a href="' + link.replaceAll('&', '&amp;') + 'price">Book</a>';
+  assert.deepEqual(
+    await names(
+      'substack',
+      'letters',
+      inFeed('<content:encoded><![CDATA[' + html + ']]></content:encoded>'),
+    ),
+    [['own-address', 'price']],
+  );
+  assert.deepEqual(
+    await names(
+      'website',
+      'letters.example',
+      inFeed(
+        '<description>' +
+          html.replaceAll('&', '&amp;').replaceAll('<', '&lt;') +
+          ' and ' +
+          link.replaceAll('&', '&amp;') +
+          'second. More</description>',
+      ),
+    ),
+    [['own-address', 'price', 'second']],
+  );
+  const bluesky = {
+    post: {
+      uri: 'at://did:plc:abc/app.bsky.feed.post/3abc',
+      record: {
+        text: 'Book: cal.com/ada/call?utm...',
+        facets: [{ features: [{ uri: link + 'price' }] }],
+        createdAt: '2026-07-02T09:00:00Z',
+      },
+      likeCount: 0,
+      replyCount: 0,
+      repostCount: 0,
+    },
+  };
+  assert.deepEqual(await names('bluesky', 'name.example', answer({ feed: [bluesky] })), [
+    ['price'],
+  ]);
+  const described = video('abcdefghijk', 'A', '2026-07-01', 1).replace(
+    '</entry>',
+    '<media:description>Book ' +
+      link.replaceAll('&', '&amp;') +
+      'price%20x or ' +
+      link.replaceAll('&', '&amp;') +
+      'video\nBye</media:description></entry>',
+  );
+  assert.deepEqual(await names('youtube', channel, answer(feed(described))), [['video']]);
 });
 test('answers, videos and talks keep only what the platform publishes', async () => {
   const answers = await readPlatform(

@@ -229,20 +229,24 @@ they used** when you [count the file](hosted.md#count-from-a-sales-or-booking-fi
   so the same sale never counts twice. A sale that is only in the file is then not
   credited to a post.
 
-### Compare two posts
+### See the result beside the post
 
-After **Done**, open **Make the link for your next post** under **Content**. The new
-link leads to the same address as the first one, so both posts make the same offer.
-Once it is a week old, Home and Content show the results of both links over the same
-number of days, counted from the day each link was made. The comparison grows until
-28 days.
+Riscontro shows what came through a link beside the post that carries it, here and
+under **What worked lately** on Home. You can also sort your posts by it. When the
+post with the most reach is not the one that brought the most, the page says so.
 
-- Nothing is shown before a full week, and no winner is named. With a few bookings,
-  one more or less changes the picture.
-- If your service was not read on all the days needed, for example because you
-  connected it later, Riscontro says that it cannot compare the two.
-- The offer stays for 28 days after **Done**. A suggestion about a post finds its
-  link when the link has the same name and platform as the post.
+How it knows which post carries a link, in this order:
+
+1. You choose the post under **Link**, then **Which post has this link?**
+2. The link is in the text of the post. This works for websites and newsletters with
+   a full feed, Substack, Medium, Ghost, Tumblr, YouTube descriptions, Bluesky,
+   Mastodon, podcast episodes, Vimeo and Qiita. Posts are checked once a day.
+3. One post on the same platform has the same title as the link.
+
+LinkedIn, X, Instagram and the others share no text, so choose the post there. A
+link that is in several posts shows its result beside each of them and says that
+they share it. The text of a post is read for your own links only and not stored.
+A short link hides the name, so share the full one.
 
 ### Compare two posts
 

@@ -19,11 +19,22 @@ const shortDate = (value) =>
 const amount = (value) => (value === null ? '—' : value.toLocaleString());
 const many = (n, word = 'post') => amount(n) + ' ' + word + (n === 1 ? '' : 's');
 const times = (value) => value.toFixed(1).replace(/\.0$/, '') + '×';
+const single = {
+  bookings: 'booking',
+  enquiries: 'enquiry',
+  calls: 'call',
+  orders: 'order',
+  signups: 'signup',
+};
+const outcomes = (n, goal) => amount(n) + ' ' + (n === 1 ? (single[goal] ?? goal) : goal);
+/** What the owner is really after, beside what the platform counts. */
+const ledText = ({ count, shared }, goal) =>
+  outcomes(count, goal) + ' through ' + (shared ? 'a link it shares with other posts' : 'its link');
 let period = 90,
   filter = '',
   order = 'newest';
 
-export function postLine(el, post, platforms) {
+export function postLine(el, post, platforms, goal) {
   const row = el('article', '', 'post');
   const main = el('div', '', 'post-main');
   let name;
@@ -70,6 +81,8 @@ export function postLine(el, post, platforms) {
         (post.counts[key] === 1 ? metricNames[key].slice(0, -1) : metricNames[key]),
     );
   result.append(el('small', figures.join(' · ') || 'No counts'));
+  if (goal && post.led && post.led.count !== null)
+    result.append(el('small', ledText(post.led, goal), post.led.count ? 'led up' : 'led'));
   row.append(main, result);
   return row;
 }
@@ -205,13 +218,38 @@ export function reviewText(
     lines.push('', 'A link shows the last step, not everything that led to the decision.');
   return lines.join('\n');
 }
-export function standouts(el, parent, report, limit = 3) {
+export function standouts(el, parent, report, goal, limit = 3) {
   if (!report.best.length) {
     parent.append(el('p', report.suggestion.detail, 'hint'));
     return;
   }
   for (const post of report.best.slice(0, limit))
-    parent.append(postLine(el, post, report.platforms));
+    parent.append(postLine(el, post, report.platforms, goal));
+}
+/** Reach and results often point to different posts. Say so when the numbers do. */
+export function contrast(posts, goal) {
+  const known = posts.filter((post) => post.led && post.led.count !== null && !post.led.shared);
+  const top = known.reduce((a, b) => (b.led.count > (a?.led.count ?? 1) ? b : a), undefined);
+  const seen = known
+    .filter((post) => post.multiple !== null)
+    .reduce((a, b) => (b.multiple > (a?.multiple ?? 0) ? b : a), undefined);
+  if (!top || !seen || seen === top || seen.led.count >= top.led.count) return '';
+  if (top.multiple !== null && top.multiple >= seen.multiple) return '';
+  return (
+    '“' +
+    top.title +
+    '” brought ' +
+    outcomes(top.led.count, goal) +
+    '. “' +
+    seen.title +
+    '” did better on ' +
+    seen.label +
+    ' (' +
+    times(seen.multiple) +
+    ') and brought ' +
+    amount(seen.led.count) +
+    '.'
+  );
 }
 
 export function contentPanel(
@@ -284,12 +322,13 @@ export function contentPanel(
     };
     if (report.best.length) {
       area.append(el('h3', 'What did better than usual'));
-      standouts(el, area, report, 5);
+      standouts(el, area, report, report.goal, 5);
     }
     results(report);
     if (report.again.length) {
       area.append(el('h3', 'Worth sharing again'));
-      for (const post of report.again) area.append(postLine(el, post, report.platforms));
+      for (const post of report.again)
+        area.append(postLine(el, post, report.platforms, report.goal));
       area.append(
         hint(
           'Over four months old, and at least twice the usual result of everything in your library on that platform. Update it or adapt it for another channel.',
@@ -345,8 +384,10 @@ export function contentPanel(
     const testable = counted.some((c) => c.names && c.active);
     for (const link of found.links) {
       const follow = report.followUps.find((f) => f.tag === link.tag);
-      lines.append(linkLine(link, goal, testable, follow));
+      lines.append(linkLine(link, goal, testable, follow, report));
     }
+    const other = contrast(report.posts, goal);
+    if (other) area.append(el('p', other));
     const named = counted.filter((c) => c.names && c.total);
     for (const { label, total, through, without, unknown } of named)
       area.append(
@@ -448,7 +489,7 @@ export function contentPanel(
       );
     });
   }
-  function linkLine(link, goal, testable, follow) {
+  function linkLine(link, goal, testable, follow, report) {
     const row = el('article', '', 'post');
     const main = el('div', '', 'post-main');
     main.append(
@@ -464,6 +505,16 @@ export function contentPanel(
               ? ' · not tested'
               : ''),
       ),
+      ...(link.posts.length
+        ? [
+            el(
+              'small',
+              link.posts.length > 1
+                ? 'In ' + many(link.posts.length)
+                : 'In “' + link.posts[0].title + '”',
+            ),
+          ]
+        : []),
     );
     const result = el('div', '', 'post-result');
     result.append(el('b', amount(link.count), link.count ? 'up' : ''));
@@ -475,6 +526,7 @@ export function contentPanel(
     address.readOnly = true;
     address.onfocus = () => address.select();
     if (follow) more.append(hint(followText(follow, goal)));
+    carrier(more, link, report);
     button(more, 'Copy link', async () => {
       await navigator.clipboard.writeText(link.url);
       await refresh('Link copied.');
@@ -484,6 +536,26 @@ export function contentPanel(
     );
     if (testable) linkTest(more, link, goal);
     return row;
+  }
+  /** Most platforms show us the text of a post. For the others the owner can say it. */
+  function carrier(more, link, report) {
+    const owner = link.posts.find((post) => post.by === 'owner');
+    if (link.posts.some((post) => post.by === 'text')) {
+      more.append(hint('We found this link in the text of the post.'));
+      return;
+    }
+    const near = report.posts.filter(
+      (post) => link.platform === 'other' || post.platform === link.platform,
+    );
+    if (!near.length && !owner) return;
+    const choice = field(more, 'Which post has this link?', 'post-' + link.tag, [
+      ['', link.posts.length && !owner ? 'The one with the same name' : 'Not chosen'],
+      ...(owner && !near.some((post) => post.id === owner.id) ? [[owner.id, owner.title]] : []),
+      ...near.slice(0, 50).map((post) => [post.id, post.title + ' · ' + shortDate(post.published)]),
+    ]);
+    choice.value = owner?.id ?? '';
+    choice.onchange = () =>
+      run(() => act('content-link-post', { tag: link.tag, post: choice.value || null }, 'Saved.'));
   }
   const places = (report) => {
     const chosen = new Map(report.accounts.map((a) => [a.platform, a.label]));
@@ -652,16 +724,19 @@ export function contentPanel(
       [
         ['newest', 'Newest first'],
         ['best', 'Best first'],
+        ...(report.posts.some((p) => p.led?.count) ? [['led', 'Most ' + report.goal]] : []),
       ],
       order,
     );
+    if (!sort.value) sort.value = order = 'newest';
     let shown = 15;
     function fill() {
       list.replaceChildren();
       const rows = report.posts.filter((p) => !filter || p.platform === filter);
       if (order === 'best') rows.sort((a, b) => (b.multiple ?? -1) - (a.multiple ?? -1));
+      if (order === 'led') rows.sort((a, b) => (b.led?.count ?? -1) - (a.led?.count ?? -1));
       for (const post of rows.slice(0, shown)) {
-        const row = postLine(el, post, report.platforms);
+        const row = postLine(el, post, report.platforms, report.goal);
         const edit = box(row, 'Edit');
         edit.className = 'post-edit';
         const topic = form(edit, 'Save', (v) =>

@@ -612,7 +612,7 @@ function business(r, manual) {
   // With nothing to list, the suggestion above already says what to do.
   show('shared', !!r.content && (!creator || r.content.best.length > 0 || !!r.content.rhythm));
   $('sharedRows').replaceChildren();
-  if (r.content) standouts(styled, $('sharedRows'), r.content);
+  if (r.content) standouts(styled, $('sharedRows'), r.content, model.goal);
   if (r.content?.rhythm) {
     const { published, quiet } = r.content.rhythm;
     $('sharedRows').append(
