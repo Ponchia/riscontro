@@ -24,6 +24,11 @@ test('required CI runs hostile transport and evidence browser acceptance with no
   assertAcceptance(workflow);
 });
 
+test('a publishing workflow that reuses CI cannot cancel the push verification', () => {
+  const groups = [...workflow.matchAll(/^  group: (.+)$/gm)].map((match) => match[1]);
+  assert.deepEqual(groups, ['pulse-ci-${{ github.workflow }}-${{ github.ref }}']);
+});
+
 test('acceptance contract rejects omitted, optional or failure-suppressed gates', () => {
   const qualified = workflow.includes('      - run: npm run test:selfhost:hostile\n')
     ? workflow

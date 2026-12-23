@@ -11,7 +11,9 @@ env:
 permissions:
   contents: read
 concurrency:
-  group: pulse-ci-${{ github.ref }}
+  # In a reusable call, github.workflow names the caller. Without it, publishing a
+  # container cancels the push verification of the same branch.
+  group: pulse-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   verify:
