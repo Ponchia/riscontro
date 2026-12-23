@@ -16,7 +16,7 @@ const shortDate = (value) =>
     // A date from another year is unclear without it.
     ...(value.slice(0, 4) === new Date().toISOString().slice(0, 4) ? {} : { year: 'numeric' }),
   });
-const amount = (value) => value.toLocaleString();
+const amount = (value) => (value === null ? '—' : value.toLocaleString());
 const many = (n, word = 'post') => amount(n) + ' ' + word + (n === 1 ? '' : 's');
 const times = (value) => value.toFixed(1).replace(/\.0$/, '') + '×';
 let period = 90,
@@ -239,19 +239,24 @@ export function contentPanel(
     const lines = el('div', '', 'link-rows');
     area.append(lines);
     for (const link of found.links) lines.append(linkLine(link));
-    const total = counted.filter((c) => c.names).reduce((sum, c) => sum + c.total, 0);
-    if (total)
+    const named = counted.filter((c) => c.names && c.total);
+    for (const { label, total, through, without, unknown } of named)
       area.append(
         hint(
-          amount(found.through) +
-            ' of ' +
-            amount(total) +
-            ' ' +
-            goal +
-            ' in this period came through a link made here. The others booked or wrote without one.',
+          [
+            label + ' · ' + amount(total) + ' ' + goal + ' in this period.',
+            amount(through) + ' came through a link made here.',
+            ...(without ? [amount(without) + ' came without one of these links.'] : []),
+            ...(unknown
+              ? ['For ' + amount(unknown) + ' we could not check which link was used.']
+              : []),
+          ].join(' '),
         ),
       );
-    else if (!found.links.length)
+    if (named.length) {
+      if (named.length > 1)
+        area.append(hint('The same person may appear in more than one service.'));
+    } else if (!found.links.length)
       area.append(
         hint(
           'Make a link for each post that points to your booking page, form or shop. We count the ' +
@@ -300,6 +305,7 @@ export function contentPanel(
     );
     const result = el('div', '', 'post-result');
     result.append(el('b', amount(link.count), link.count ? 'up' : ''));
+    if (link.count === null) result.append(el('small', 'Not checked yet'));
     row.append(main, result);
     const more = box(row, 'Link');
     more.className = 'post-edit';

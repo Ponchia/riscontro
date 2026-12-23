@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import * as z from 'zod/mini';
 import { RiscontroError } from '../errors.js';
@@ -13,6 +14,8 @@ export function linkSchema(db: DatabaseSync) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS content_links(workspace TEXT,tag TEXT,label TEXT NOT NULL,platform TEXT NOT NULL,url TEXT NOT NULL,created TEXT NOT NULL,PRIMARY KEY(workspace,tag)) STRICT;
     CREATE TABLE IF NOT EXISTS content_results(workspace TEXT,source TEXT,tag TEXT,day TEXT,count INTEGER NOT NULL,PRIMARY KEY(workspace,source,tag,day)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_link_days(workspace TEXT,source TEXT,first TEXT NOT NULL,last TEXT NOT NULL,PRIMARY KEY(workspace,source)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_link_past(workspace TEXT,name TEXT,PRIMARY KEY(workspace,name)) STRICT;
   `);
 }
 export const linkLimit = 50;
@@ -87,9 +90,13 @@ export function addLink(db: DatabaseSync, workspace: string, input: unknown, tod
   if (!known(platform)) return refuse('Choose where you will share the link.');
   const taken = linkTags(db, workspace);
   if (taken.size >= linkLimit) return refuse('Remove a link you no longer use first.');
+  // A deleted link still works for people who have it. Its name must not
+  // hand those results to a new post.
+  const past = db.prepare('SELECT 1 FROM content_link_past WHERE workspace=? AND name=?');
   const base = named(title);
   let tag = base;
-  for (let n = 2; taken.has(tag); n++) tag = base + '-' + n;
+  for (let n = 2; taken.has(tag) || past.get(workspace, pastName(workspace, tag)); n++)
+    tag = base + '-' + n;
   db.prepare('INSERT INTO content_links VALUES(?,?,?,?,?,?)').run(
     workspace,
     tag,
@@ -100,7 +107,17 @@ export function addLink(db: DatabaseSync, workspace: string, input: unknown, tod
   );
   return { url: taggedUrl(target.href, tag, platform) };
 }
+/** Enough to recognize a name again. The name itself comes from a title and is deleted. */
+const pastName = (workspace: string, tag: string) =>
+  createHash('sha256')
+    .update(workspace + '|' + tag)
+    .digest('hex');
 export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
+  if (linkTags(db, workspace).has(tag))
+    db.prepare('INSERT OR IGNORE INTO content_link_past VALUES(?,?)').run(
+      workspace,
+      pastName(workspace, tag),
+    );
   db.prepare('DELETE FROM content_links WHERE workspace=? AND tag=?').run(workspace, tag);
   db.prepare('DELETE FROM content_results WHERE workspace=? AND tag=? AND source<>?').run(
     workspace,
@@ -131,6 +148,12 @@ export function saveLinkResults(
     const insert = db.prepare('INSERT INTO content_results VALUES(?,?,?,?,?)');
     for (const { tag, day, count } of results.rows)
       if (tags.has(tag) && count) insert.run(workspace, source, tag, day, count);
+    // Days that were read in full, without a gap. Outside them a zero is unknown.
+    db.prepare(
+      `INSERT INTO content_link_days VALUES(?1,?2,?3,?4) ON CONFLICT(workspace,source) DO UPDATE SET
+       first=CASE WHEN date(last,'+1 day')>=excluded.first THEN min(first,excluded.first) ELSE excluded.first END,
+       last=max(last,excluded.last)`,
+    ).run(workspace, source, results.from, results.to);
     db.exec('COMMIT');
   } finally {
     if (db.isTransaction) db.exec('ROLLBACK');
@@ -182,10 +205,13 @@ export interface LinkReport {
     target: string;
     url: string;
     created: string;
-    count: number;
+    /** Null when no service has told us about links since this one was made. */
+    count: number | null;
   }[];
   /** Results through any link in this period. */
   through: number;
+  /** For each service, the days in this period whose links were read, and the results through a link. */
+  read: Record<string, { through: number; first: string; last: string }>;
   heard: { place: string; label: string; count: number }[];
 }
 export function linkReport(
@@ -193,16 +219,40 @@ export function linkReport(
   workspace: string,
   from: string,
   to: string,
+  /** Only services that count the owner's present goal. Bookings and sales do not add up. */
+  sources: readonly string[],
 ): LinkReport {
   const counts = db.prepare(
-    `SELECT tag,SUM(count) AS count FROM content_results
-     WHERE workspace=? AND (source=?)=? AND day BETWEEN ? AND ? GROUP BY tag`,
+    `SELECT source,tag,SUM(count) AS count FROM content_results
+     WHERE workspace=? AND day BETWEEN ? AND ? GROUP BY source,tag`,
   );
-  const results = (typed: number) =>
-    counts
-      .all(workspace, typedIn, typed, from, to)
-      .map((row) => ({ tag: String(row.tag), count: Number(row.count) }));
-  const byTag = new Map(results(0).map(({ tag, count }) => [tag, count]));
+  const results = counts.all(workspace, from, to).map((row) => ({
+    source: String(row.source),
+    tag: String(row.tag),
+    count: Number(row.count),
+  }));
+  const spans = db
+    .prepare('SELECT source,first,last FROM content_link_days WHERE workspace=?')
+    .all(workspace)
+    .map((row) => ({
+      source: String(row.source),
+      first: String(row.first),
+      last: String(row.last),
+    }))
+    .filter(({ source, first, last }) => sources.includes(source) && first <= to && last >= from);
+  const byTag = new Map<string, number>();
+  const within = db.prepare(
+    'SELECT SUM(count) AS n FROM content_results WHERE workspace=? AND source=? AND day BETWEEN ? AND ?',
+  );
+  const read: LinkReport['read'] = Object.fromEntries(
+    spans.map(({ source, first, last }) => {
+      const span = { first: first > from ? first : from, last: last < to ? last : to };
+      const through = Number(within.get(workspace, source, span.first, span.last)?.n ?? 0);
+      return [source, { through, ...span }];
+    }),
+  );
+  for (const { source, tag, count } of results)
+    if (sources.includes(source)) byTag.set(tag, (byTag.get(tag) ?? 0) + count);
   const links = db
     .prepare(
       'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created DESC,rowid DESC',
@@ -219,14 +269,16 @@ export function linkReport(
         target: String(row.url),
         url: taggedUrl(String(row.url), tag, platform),
         created: String(row.created),
-        count: byTag.get(tag) ?? 0,
+        count: byTag.get(tag) ?? (spans.some(({ last }) => last >= String(row.created)) ? 0 : null),
       };
     })
-    .sort((a, b) => b.count - a.count);
+    .sort((a, b) => (b.count ?? -1) - (a.count ?? -1));
   return {
     links,
-    through: links.reduce((sum, link) => sum + link.count, 0),
-    heard: results(1)
+    through: links.reduce((sum, link) => sum + (link.count ?? 0), 0),
+    read,
+    heard: results
+      .filter(({ source }) => source === typedIn)
       .map(({ tag, count }) => ({ place: tag, label: placeLabel(tag), count }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)),
   };

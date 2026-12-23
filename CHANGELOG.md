@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Say how many bookings, orders or enquiries came through a link, without one, or
+  could not be checked. A link that was never checked shows a dash, not zero.
+- Never give a new post the results of a deleted link with the same name.
 - Count bookings from SavvyCal and TidyCal, registrations from Luma, course
   sales from Teachable and contributions from Open Collective. Open Collective
   needs only the address of the public page.

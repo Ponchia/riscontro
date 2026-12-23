@@ -30,6 +30,11 @@ export const outcomeSources = {
 export type OutcomeSource = keyof typeof outcomeSources;
 export const isOutcomeSource = (source: string): source is OutcomeSource =>
   Object.hasOwn(outcomeSources, source);
+/** Services that count what this owner chose at setup. */
+export const goalSources = (goal: string | null | undefined) =>
+  (Object.keys(outcomeSources) as OutcomeSource[]).filter(
+    (source) => outcomeSources[source].goal === goal,
+  );
 const pages = 10;
 /** Calendly names the link only on the guest, which takes one request per booking. */
 const guestLookups = 100;

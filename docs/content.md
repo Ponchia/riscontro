@@ -219,8 +219,13 @@ visitor is followed.
 The other services give totals only. Link names have been tested with made-up
 answers, so make one test booking before you rely on them.
 
-- Counts cover the last 28 days at each daily check and stay after that. A
-  cancelled booking is taken off again.
+- Counts cover the last 28 days at each daily check, up to yesterday, and stay
+  after that. A cancelled booking is taken off again.
+- For each service you see how many results came through a link made here, how
+  many came without one, and how many could not be checked. A link shows a
+  dash instead of a zero until the service has been checked after you made it.
+- A deleted link still opens for people who have it. Its name is not used again,
+  so a new post never gets the results of an old one.
 - Only names you made here are kept. Other campaign names, guests and answers
   are read past.
 - Somebody can read a post today and book next month without the link. The page

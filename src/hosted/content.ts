@@ -18,7 +18,7 @@ import { contentReport } from '../content/report.js';
 import { answerAdvice } from '../content/advice.js';
 import { ownerAdvice } from './advice.js';
 import { addLink, heardPlaces, linkReport, removeLink, saveHeard } from '../content/links.js';
-import { isOutcomeSource, linkSources, outcomeSources, type OutcomeSource } from './outcomes.js';
+import { goalSources, linkSources, outcomeSources } from './outcomes.js';
 import { dateInZone } from '../time.js';
 import {
   choosePlatform,
@@ -106,10 +106,9 @@ export async function contentCommand(
           ? {
               goal: owner.goal,
               heardPlaces,
-              results: linkReport(db, id, report.window.from, report.window.to),
-              counted: counted(users, owner, report.window),
-              naming: (Object.keys(linkSources) as OutcomeSource[])
-                .filter((source) => outcomeSources[source].goal === owner.goal)
+              ...linked(users, owner, report.window),
+              naming: goalSources(owner.goal)
+                .filter((source) => Object.hasOwn(linkSources, source))
                 .map(serviceName),
             }
           : {}),
@@ -234,25 +233,41 @@ export async function contentCommand(
   }
   return { saved: true };
 }
-/** Services that count the owner's result, and whether each one names the link behind it. */
-function counted(users: Accounts, owner: Owner, window: { from: string; to: string }) {
-  const total = users.db.prepare(
+/** Results per link, and how much of each service's total we could check for links.
+ * A total without that check is unknown, never "without a link". */
+function linked(users: Accounts, owner: Owner, window: { from: string; to: string }) {
+  const sources = goalSources(owner.goal);
+  const { read, ...results } = linkReport(users.db, owner.id, window.from, window.to, sources);
+  const sum = users.db.prepare(
     "SELECT SUM(count) AS n FROM daily WHERE workspace=? AND source=? AND metric=? AND tag='' AND day BETWEEN ? AND ?",
   );
-  return users.db
-    .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1 ORDER BY source')
-    .all(owner.id)
-    .map((row) => String(row.source))
-    .filter((source): source is OutcomeSource => isOutcomeSource(source))
-    .filter((source) => outcomeSources[source].goal === owner.goal)
-    .map((source) => ({
-      label: serviceName(source),
-      total: Number(
-        total.get(owner.id, source, outcomeSources[source].metric, window.from, window.to)?.n ?? 0,
-      ),
-      names: Object.hasOwn(linkSources, source),
-      setup: linkSources[source] ?? '',
-    }));
+  const total = (source: (typeof sources)[number], from: string, to: string) =>
+    Number(sum.get(owner.id, source, outcomeSources[source].metric, from, to)?.n ?? 0);
+  const active = new Set(
+    users.db
+      .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1')
+      .all(owner.id)
+      .map((row) => String(row.source)),
+  );
+  const counted = sources
+    .map((source) => {
+      const all = total(source, window.from, window.to),
+        span = read[source];
+      const checked = span ? total(source, span.first, span.last) : 0;
+      return {
+        label: serviceName(source),
+        total: all,
+        names: Object.hasOwn(linkSources, source),
+        setup: linkSources[source] ?? '',
+        through: span?.through ?? 0,
+        without: Math.max(0, checked - (span?.through ?? 0)),
+        unknown: all - checked,
+        active: active.has(source),
+      };
+    })
+    // A service that was disconnected keeps its earlier results.
+    .filter((entry) => entry.active || entry.total);
+  return { results, counted };
 }
 function allowance(users: Accounts, platform: string, now: Date) {
   const daily = isPlatform(platform) && (platforms[platform] as Platform).daily;
