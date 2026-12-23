@@ -1173,3 +1173,8 @@ dd {
     font-size: 13px;
   }
 }
+.worked small em {
+  color: #006654;
+  font-style: normal;
+  font-weight: 600;
+}
