@@ -121,6 +121,7 @@ export function contentPanel(
     area.append(advice);
     if (empty) {
       accounts(report, true);
+      results(report);
       keyed(report);
       manual(report, false);
       return;
@@ -147,6 +148,7 @@ export function contentPanel(
       area.append(el('h3', 'What did better than usual'));
       standouts(el, area, report, 5);
     }
+    results(report);
     if (report.again.length) {
       area.append(el('h3', 'Worth sharing again'));
       for (const post of report.again) area.append(postLine(el, post, report.platforms));
@@ -195,6 +197,166 @@ export function contentPanel(
     accounts(report, false);
     keyed(report);
     manual(report, false);
+  }
+  function results(report) {
+    const { goal, results: found, counted, naming } = report;
+    if (!goal) return;
+    area.append(el('h3', 'What led to ' + goal));
+    const lines = el('div', '', 'link-rows');
+    area.append(lines);
+    for (const link of found.links) lines.append(linkLine(link));
+    const total = counted.filter((c) => c.names).reduce((sum, c) => sum + c.total, 0);
+    if (total)
+      area.append(
+        hint(
+          amount(found.through) +
+            ' of ' +
+            amount(total) +
+            ' ' +
+            goal +
+            ' in this period came through a link made here. The others booked or wrote without one.',
+        ),
+      );
+    else if (!found.links.length)
+      area.append(
+        hint(
+          'Make a link for each post that points to your booking page, form or shop. We count the ' +
+            goal +
+            ' that arrive through it. No script or cookie is needed on your site.',
+        ),
+      );
+    for (const { label, names, setup } of counted)
+      if (!names)
+        area.append(
+          hint(label + ' doesn’t tell us which link somebody used. Ask them, and add it below.'),
+        );
+      else if (setup && found.links.length && !found.through) area.append(hint(setup));
+    if (!counted.length && found.links.length)
+      area.append(
+        hint(
+          naming.length
+            ? 'To count ' +
+                goal +
+                ' for each link, connect ' +
+                naming.join(' or ') +
+                ' under Sources.'
+            : 'No service we read counts ' +
+                goal +
+                ' for each link yet. Ask people how they found you, and add it below.',
+        ),
+      );
+    if (found.heard.length)
+      area.append(
+        el(
+          'p',
+          'People told you they came from: ' +
+            found.heard.map((h) => h.label + ' (' + amount(h.count) + ')').join(', ') +
+            '.',
+        ),
+      );
+    makeLink(report);
+    heard(report);
+  }
+  function linkLine(link) {
+    const row = el('article', '', 'post');
+    const main = el('div', '', 'post-main');
+    main.append(
+      el('strong', link.label),
+      el('small', link.where + ' · made ' + shortDate(link.created)),
+    );
+    const result = el('div', '', 'post-result');
+    result.append(el('b', amount(link.count), link.count ? 'up' : ''));
+    row.append(main, result);
+    const more = box(row, 'Link');
+    more.className = 'post-edit';
+    const address = field(more, 'Use this in the post', 'link-' + link.tag, 'text', link.url);
+    address.readOnly = true;
+    address.onfocus = () => address.select();
+    button(more, 'Copy link', async () => {
+      await navigator.clipboard.writeText(link.url);
+      await refresh('Link copied.');
+    });
+    button(more, 'Delete link', () =>
+      act('content-unlink', link.tag, 'Link deleted here. It still opens for people who have it.'),
+    );
+    return row;
+  }
+  const places = (report) => {
+    const chosen = new Map(report.accounts.map((a) => [a.platform, a.label]));
+    for (const p of report.platforms) chosen.set(p.platform, p.label);
+    for (const [id, label] of Object.entries(report.manual))
+      if (id !== 'other') chosen.set(id, label);
+    return [...chosen];
+  };
+  function makeLink(report) {
+    const section = box(area, 'Make a link for a post');
+    section.className = 'content-section';
+    const add = form(section, 'Make link', async (v) => {
+      const { url } = await api('content-link', {
+        label: v.label,
+        platform: v.platform,
+        url: v.url,
+      });
+      changed();
+      const copied = await navigator.clipboard.writeText(url).then(
+        () => true,
+        () => false,
+      );
+      await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
+    });
+    const fields = el('div', '', 'split');
+    add.f.append(fields);
+    field(fields, 'Which post is it for?', 'label').maxLength = 80;
+    field(fields, 'Where will you share it?', 'platform', [
+      ...places(report),
+      ['other', 'Somewhere else'],
+    ]);
+    // Most people send everybody to one booking page or form.
+    const last = report.results.links[0]?.target ?? '';
+    const target = field(add.f, 'Your booking page, form or shop', 'url', 'text', last);
+    target.placeholder = 'https://calendly.com/yourname/first-call';
+    target.maxLength = 600;
+    target.autocapitalize = 'off';
+    target.spellcheck = false;
+    add.end();
+  }
+  function heard(report) {
+    const section = box(area, 'Somebody told you how they found you');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'Ask “How did you hear about me?” in your form or first call. Enter only the number, never a name.',
+      ),
+    );
+    const add = form(section, 'Save answer', (v) =>
+      act(
+        'content-heard',
+        { week: v.week, place: v.place, count: Number(v.count) },
+        'Answer saved.',
+      ),
+    );
+    const fields = el('div', '', 'split');
+    add.f.append(fields);
+    field(fields, 'Where they found you', 'place', [
+      ...Object.entries(report.heardPlaces),
+      ...places(report),
+    ]);
+    const start = new Date(report.window.to + 'T12:00Z');
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
+    field(
+      fields,
+      'Week starting Monday',
+      'week',
+      Array.from({ length: 12 }, (_, i) => {
+        const week = new Date(+start - i * 7 * 86400000).toISOString().slice(0, 10);
+        return [week, shortDate(week)];
+      }),
+    );
+    const count = field(fields, 'How many people', 'count', 'number', '1');
+    count.min = 0;
+    count.max = 10000;
+    count.inputMode = 'numeric';
+    add.end();
   }
   function reach(report) {
     const known = report.accounts.filter((a) => a.audience);

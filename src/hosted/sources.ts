@@ -7,6 +7,7 @@ import { addDays, dateInZone } from '../time.js';
 import { openInstallation } from '../installation.js';
 import { retryNotBefore } from '../retry-after.js';
 import type { Fetcher } from '../http.js';
+import { linkTags, saveLinkResults } from '../content/links.js';
 import type { Accounts, Owner } from './accounts.js';
 import { dailyStart, firstReviewDay, lastWeek, fillDiscovery, type Checkin } from './history.js';
 import { searchGrant } from './oauth.js';
@@ -293,7 +294,13 @@ async function obtain(
   source: string,
   now: Date,
   fetcher?: Fetcher,
-): Promise<Result & { pages?: PageHistory; from?: string }> {
+): Promise<
+  Result & {
+    pages?: PageHistory;
+    from?: string;
+    links?: Parameters<typeof saveLinkResults>[3];
+  }
+> {
   const tools = toolsFor(users, owner);
   const date = dateInZone(now),
     to = addDays(date, -1),
@@ -391,7 +398,8 @@ async function obtain(
       },
     };
   }
-  if (isOutcomeSource(source)) return outcomes(source, tools, now, fetcher);
+  if (isOutcomeSource(source))
+    return outcomes(source, tools, now, fetcher, linkTags(users.db, owner.id));
   return channels(source, tools, now, fetcher);
 }
 export function acceptAudit(users: Accounts, owner: Owner, input: unknown, now: Date) {
@@ -501,6 +509,7 @@ export async function supplement(
     const cutoff = dailyStart(now);
     db.prepare('DELETE FROM daily WHERE day<?').run(cutoff);
     db.prepare('DELETE FROM edits WHERE day<?').run(cutoff);
+    db.prepare('DELETE FROM content_results WHERE day<?').run(cutoff);
     db.prepare('DELETE FROM deliveries WHERE received<?').run(at - 366 * oneDay);
     db.prepare('DELETE FROM quotas WHERE day<?').run(addDays(dateInZone(now), -365));
   }
@@ -619,6 +628,7 @@ export async function supplement(
         if (mappings(users, owner.id).some((mapping) => mapping.source === source))
           db.prepare("UPDATE jobs SET due=? WHERE workspace=? AND source='fill'").run(at, owner.id);
       }
+      if (result.links) saveLinkResults(db, owner.id, source, result.links);
       if (result.pages && result.from) {
         const keep = result.pages.filter((p) => p.loss >= 5).slice(0, 3);
         const tracked = readSnapshot<string>(users, owner.id, 'tracked-path');

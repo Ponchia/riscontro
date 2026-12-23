@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- See which posts led to bookings, orders or enquiries. Make a link for each
+  post and count what arrives through it from Calendly, Cal.com, Typeform,
+  Fillout or Polar, without a script on your site. Add what people say when you
+  ask how they found you.
 - Compare each post, video, article, episode or newsletter with your usual
   result on the same platform. Follow public YouTube, Bluesky, Mastodon, DEV,
   Hacker News, Substack, Medium and podcast accounts. Add LinkedIn,
