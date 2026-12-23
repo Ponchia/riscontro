@@ -119,10 +119,11 @@ field('website', 'automatic').onchange = source;
 for (const kind of ['creator', 'website', 'project'])
   listen(kind, async (data) => {
     if (kind === 'creator') {
-      const { name, goal, platform, handle } = data;
+      const { name, goal, platform, handle, weekly } = data;
       const account = handle.trim() ? { platform, handle: handle.trim() } : undefined;
       await request('setup', { kind, name: name.trim(), goal, accounts: account ? [account] : [] });
       await load();
+      if (weekly) await request('preferences', { weekly: true, alerts: false, paused: false });
       const [saved] = account
         ? (await request('tools', { action: 'content', value: { days: 90 } })).accounts
         : [];
@@ -360,6 +361,43 @@ function actionButton(label, payload, message) {
     });
   return button;
 }
+/** The one number we cannot read ourselves, asked where it is missing. */
+function quickWeek(week) {
+  const area = $('quickWeek');
+  area.replaceChildren();
+  const asked = model.kind === 'creator' && week.outcomes === null;
+  show('outcomes', !asked);
+  show('outcomesChange', !asked);
+  if (!asked) return;
+  area.append(styled('p', 'How many last week, from ' + date(week.from) + '?'));
+  const row = styled('div', '', 'quick-numbers');
+  for (let n = 0; n <= 5; n++) {
+    const choice = item('button', String(n));
+    choice.type = 'button';
+    choice.setAttribute('aria-label', n + ' ' + model.goal + ' last week');
+    choice.onclick = () =>
+      run(async () => {
+        await request('checkin', {
+          expected: week,
+          from: week.from,
+          visits: week.visits,
+          outcomes: n,
+          discovery: week.discovery ?? [null, null, null],
+          action: week.action || null,
+        });
+        await load('Week saved.');
+      }, row);
+    row.append(choice);
+  }
+  const more = styled('button', 'Another number', 'link');
+  more.type = 'button';
+  more.onclick = () => {
+    $('weeks').value = week.from;
+    selectWeek();
+    field('checkin', 'outcomes').focus();
+  };
+  area.append(row, more);
+}
 function renderActions(r) {
   const [current, prior] = r.weeks;
   const { choices, check } = r;
@@ -515,6 +553,7 @@ function business(r, manual) {
             : fmt(Math.abs(a - b)) + (a > b ? ' more' : ' fewer') + ' than the previous week';
     text(key + 'Change', change);
   }
+  quickWeek(r.weeks[0]);
   renderActions(r);
   show('followup', !!r.followup);
   text('followup', r.followup ?? '');
@@ -537,9 +576,14 @@ function business(r, manual) {
     );
   }
   show('growth', !creator);
+  // An empty chart and an empty table explain nothing to somebody who just started.
+  const known = r.weeks.filter((w) => w.outcomes !== null).length;
+  show('trend', !creator || known >= 4 || r.trend.target !== null);
+  show('recentWeeks', !creator || known > 0);
   show('discoveryFields', !creator);
   show('visitsColumn', !creator);
-  show('shared', !!r.content);
+  // With nothing to list, the suggestion above already says what to do.
+  show('shared', !!r.content && (!creator || r.content.best.length > 0 || !!r.content.rhythm));
   $('sharedRows').replaceChildren();
   if (r.content) standouts(styled, $('sharedRows'), r.content);
   if (r.content?.rhythm) {
@@ -611,7 +655,12 @@ function business(r, manual) {
     $('breakdowns').append(section);
   }
 }
-const visibleWeeks = () => model.review.weeks.slice(0, Number($('historyLength').value));
+const visibleWeeks = () => {
+  const weeks = model.review.weeks.slice(0, Number($('historyLength').value));
+  if (model.kind !== 'creator') return weeks;
+  // Weeks before the first number were never counted. Gaps after it stay visible.
+  return weeks.slice(0, weeks.findLastIndex((w) => w.outcomes !== null) + 1);
+};
 $('historyLength').onchange = renderHistory;
 function renderHistory() {
   const weeks = visibleWeeks();

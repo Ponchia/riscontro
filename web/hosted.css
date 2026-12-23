@@ -644,6 +644,20 @@ details[open] summary {
 .work-panel .content-advice .hint {
   color: #dcebe2;
 }
+#quickWeek .link,
+.advice-answers .link {
+  padding-inline: 0;
+}
+.quick-numbers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0 4px;
+}
+.quick-numbers button {
+  padding: 8px 0;
+  min-height: 44px;
+}
 .content-controls {
   max-width: 240px;
 }

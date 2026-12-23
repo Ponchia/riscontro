@@ -500,6 +500,7 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await page.getByLabel('Sign-in code').fill(code);
     await button('Open workspace').click();
     await page.getByLabel('Your name or brand').fill('Ada Studio');
+    await page.getByLabel('Email me one result and one suggestion every week').check();
     await page.getByLabel('Your profile link').fill('not a link');
     await button('Create my workspace').click();
     await expect(page.locator('#problem')).toContainText('do not recognize this link');
@@ -636,9 +637,16 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(page.locator('#sharedRows')).toContainText('Lesson 2');
     await expect(page.locator('#visitLabel')).toBeHidden();
     await expect(page.locator('#growth')).toBeHidden();
-    await page.getByLabel('Enquiries', { exact: true }).fill('2');
-    await button('Save week').click();
+    // Only pages with something for a creator, and no empty chart or table.
+    for (const name of ['Weekly review', 'Trends', 'Acquisition', 'Portfolio'])
+      await expect(button(name)).toHaveCount(0);
+    await expect(page.locator('#recentWeeks')).toBeHidden();
+    await expect(page.locator('#trend')).toBeHidden();
+    expect(await width()).toBe(320);
+    await page.getByRole('button', { name: '2 enquiries last week' }).click();
     await expect(page.locator('#outcomes')).toHaveText('2');
+    await expect(page.locator('#recentWeeks')).toBeVisible();
+    await expect(page.locator('#quickWeek')).toBeEmpty();
     // The link in the weekly email opens without signing in and saves with one tap.
     const { id } = db.prepare('SELECT id FROM owners').get() as { id: string };
     const phone = await browser.newContext({ viewport: { width: 320, height: 700 } });
@@ -661,6 +669,10 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Your posts');
     await page.reload();
     await expect(panel).toContainText('Your posts');
+    expect(await width()).toBe(320);
+    await button('Settings').click();
+    await expect(page.getByLabel('Email my weekly review')).toBeChecked();
+    await expect(page.getByLabel('Response wait in days')).toBeHidden();
     expect(await width()).toBe(320);
   } finally {
     server.closeAllConnections();

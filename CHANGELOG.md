@@ -40,6 +40,9 @@
   and Riscontro finds the feed.
 - Add an Expert or creator workspace that shows weekly enquiries, bookings
   or signups beside what you published.
+- Start with less as an expert or creator. **Home** asks for last week's number,
+  hides empty charts and tables, and leaves out pages about websites and packages.
+  Choose the weekly email during setup.
 - Let owners connect Google Analytics, Plausible, Umami Cloud, Stripe,
   Mailchimp and Slack themselves. Keys are tested once and stored encrypted.
 - Run the hosted workspace in a container: choose its listening address and

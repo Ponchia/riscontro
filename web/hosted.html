@@ -84,9 +84,13 @@
           >
           <div id="firstAccount"></div>
           <p class="hint">
-            You can leave the account blank and add it later. LinkedIn, Instagram and newsletters
-            come next, by form or CSV.
+            Leave this blank if you publish on LinkedIn, Instagram or by newsletter. You can add
+            those next.
           </p>
+          <label class="toggle"
+            ><input type="checkbox" name="weekly" />Email me one result and one suggestion every
+            week</label
+          >
           <button>Create my workspace</button>
         </form>
         <form id="website" hidden>
@@ -139,6 +143,7 @@
                 <p class="tag" id="goal"></p>
                 <p class="total" id="outcomes"></p>
                 <p id="outcomesChange"></p>
+                <div id="quickWeek"></div>
               </section>
               <section class="card advice" id="advice">
                 <p class="tag" id="adviceLabel">One thing to try</p>
@@ -216,7 +221,7 @@
                 pages or count listing clicks. A pageview can come from anyone who opens the page.
               </p>
             </section>
-            <section class="card trend">
+            <section class="card trend" id="trend">
               <div>
                 <h2>Four-week review</h2>
                 <p id="trendDates"></p>
@@ -311,7 +316,7 @@
                   <button id="saveWeek">Save week</button>
                 </form>
               </section>
-              <section class="card">
+              <section class="card" id="recentWeeks">
                 <h2>Recent weeks</h2>
                 <label
                   >History shown<select id="historyLength">
