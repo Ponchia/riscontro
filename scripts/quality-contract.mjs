@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { assertCheckoutCredentials } from './checkout-credentials.mjs';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 for (const name of await readdir(new URL('../.github/workflows/', import.meta.url))) {
   if (!/\.ya?ml$/.test(name)) continue;
@@ -8,8 +9,7 @@ for (const name of await readdir(new URL('../.github/workflows/', import.meta.ur
   const runners = [...workflow.matchAll(/^\s*runs-on:\s*(.+)$/gm)];
   if (!runners.length || runners.some((match) => match[1].trim() !== 'ubuntu-24.04'))
     throw Error('All workflows must use the standard GitHub-hosted ubuntu-24.04 label.');
-  if (/\bactions\/checkout@/.test(workflow) && !workflow.includes('persist-credentials: false'))
-    throw Error('CI must not retain checkout credentials.');
+  assertCheckoutCredentials(workflow, name);
   // A same-repository reusable workflow runs from the same commit, so it has no pin.
   for (const match of workflow.matchAll(/uses:\s+([^\s#]+)/g))
     if (

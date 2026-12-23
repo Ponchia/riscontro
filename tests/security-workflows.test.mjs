@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { assertCheckoutCredentials } from '../scripts/checkout-credentials.mjs';
 
 const read = (file) =>
   readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
@@ -15,11 +16,29 @@ function assertReadOnlySource(workflow) {
     /pull_request_target:|workflow_run:|secrets\.|write-all|contents: write|id-token: write|packages: write/,
   );
   assert.doesNotMatch(workflow, /^\s+(?:-\s+)?(?:run|continue-on-error|paths|paths-ignore):/m);
-  assert.match(workflow, /persist-credentials: false/);
+  assert.match(workflow, /actions\/checkout@/);
+  assertCheckoutCredentials(workflow);
   for (const line of workflow.split('\n').filter((line) => /\buses:/.test(line))) {
     assert.match(line, /uses: [A-Za-z0-9_./-]+@[a-f0-9]{40}(?:\s|$)/, line);
   }
 }
+
+test('each checkout must disable credential persistence in its own inputs', () => {
+  const checkout = `actions/checkout@${'a'.repeat(40)}`;
+  const steps = `steps:
+  - uses: ${checkout}
+    with:
+      persist-credentials: false
+  - name: Check out tooling
+    uses: ${checkout}
+    with:
+      path: tooling
+`;
+  assert.throws(() => assertCheckoutCredentials(steps), /persist-credentials/);
+  for (const input of ['persist-credentials: true', '# persist-credentials: false'])
+    assert.throws(() => assertCheckoutCredentials(steps + '      ' + input), /persist-credentials/);
+  assertCheckoutCredentials(steps + '      persist-credentials: false\n');
+});
 
 test('scheduled source and workflow scans retain the existing required source-check name', () => {
   assertReadOnlySource(codeql);
