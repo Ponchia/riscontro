@@ -317,7 +317,7 @@ tag to bootstrap a different package.
 
 ### Registry listing for the local server
 
-The [public website](https://ponchia.github.io/riscontro/) pins the last
+The [public website](https://docs.zeno.observer/riscontro/) pins the last
 verified public release in `site/published.json`. Update that pin and the npm
 install examples in the README, quickstart and agent guide **after**
 checking both registries. A source version bump alone must never advertise

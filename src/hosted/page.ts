@@ -210,7 +210,7 @@ ${
         )}</ul><p class="note">2× is twice the typical result on the same platform.</p></section>`
     : ''
 }
-<footer>Updated ${date(now)}. Made with <a href="https://ponchia.github.io/riscontro/" rel="noopener">Riscontro</a>.</footer>
+<footer>Updated ${date(now)}. Made with <a href="https://docs.zeno.observer/riscontro/" rel="noopener">Riscontro</a>.</footer>
 </main>
 </body>
 </html>

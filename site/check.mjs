@@ -76,7 +76,7 @@ for (const path of ['README.md', 'docs/quickstart.md', 'docs/agent-review.md']) 
   const pins = [...guide.matchAll(/@ponchia\/riscontro@([\w.+-]+)/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(pins)], [version], path + ' must pin the verified npm release');
 }
-const root = 'https://ponchia.github.io/riscontro/';
+const root = 'https://docs.zeno.observer/riscontro/';
 assert.equal(pkg.homepage, root);
 assert.equal(server.websiteUrl, root + 'mcp/');
 const routes = ['', 'content/', 'sources/', 'cli/', 'mcp/', 'release-review/', 'discussions/'];

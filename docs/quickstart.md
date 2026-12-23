@@ -4,7 +4,7 @@ Lifecycle: current
 
 ## Use the npm package
 
-The [local command builder](https://ponchia.github.io/riscontro/cli/#setup)
+The [local command builder](https://docs.zeno.observer/riscontro/cli/#setup)
 prepares commands for public GitHub, npm, PyPI and Docker Hub sources.
 Enter public identifiers only. Download `riscontro.config.json` for anonymous
 collection or use the generated initialization command. Check the plan first.

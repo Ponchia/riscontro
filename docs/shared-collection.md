@@ -10,7 +10,7 @@ the downloaded project configuration but lacks this batch command.
 
 ## Review and preview
 
-1. An owner can [build a configuration](https://ponchia.github.io/riscontro/cli/#setup)
+1. An owner can [build a configuration](https://docs.zeno.observer/riscontro/cli/#setup)
    locally and review the public identifiers. The file contains no access
    grants. Confirm the intended source identities and project mappings
    before provisioning with [pilot-init](shared-dashboards.md#prepare-one-owner).

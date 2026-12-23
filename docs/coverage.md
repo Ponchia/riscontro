@@ -37,7 +37,7 @@ referrers, Web Vitals and performance groups; specify \`groups\` to limit the
 requirement. A shared GitHub Pages host alone does not prove that each
 project path is attributed. To check one documentation project, specify
 \`projectId\` and \`pathPrefix\` on a Cloudflare inventory entry, for example
-\`{ "provider": "cloudflare", "hostname": "ponchia.github.io", "projectId":
+\`{ "provider": "cloudflare", "hostname": "docs.zeno.observer", "projectId":
 "bronto-ui", "pathPrefix": "/bronto-ui/", "groups": ["pages"] }\`. A matching
 resource must be bound to that project with the exact path scope. This checks
 configuration only, not whether traffic was actually measured; project-scoped
