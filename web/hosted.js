@@ -33,7 +33,14 @@ async function request(path, data) {
         }
       : {},
   );
-  const result = await response.json();
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    // A write may have reached the server before a proxy replaced the response.
+    const advice = data ? 'Check your workspace before trying again.' : 'Nothing was changed.';
+    throw Error(`The server returned an unreadable answer (${response.status}). ${advice}`);
+  }
   if (!response.ok) throw Error(result.error || 'Please sign in again.');
   return result;
 }
