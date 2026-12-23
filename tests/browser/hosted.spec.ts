@@ -771,10 +771,12 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel.getByText(following)).toHaveCount(0);
     expect(await width()).toBe(320);
     // A downloaded file can credit the post too. Other names in it stay on this device.
+    // Six weeks back, so no number that was typed in earlier is in the way.
     const sunday = new Date().getUTCDay() || 7;
     const sent: string[] = [];
     page.on('request', (request) => sent.push(request.postData() ?? ''));
-    await button('Home').click();
+    await button('Sources').click();
+    await button('Import data').click();
     await page.getByText('Import past weeks', { exact: true }).click();
     await page.getByLabel('Choose a sales or booking file').setInputFiles({
       name: 'bookings.csv',
@@ -782,8 +784,8 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
       buffer: Buffer.from(
         [
           'Booking ID,Created at,UTM Campaign',
-          'B1,' + ago(sunday + 6).slice(0, 10) + ',lesson-2',
-          'B2,' + ago(sunday).slice(0, 10) + ',private-name',
+          'B1,' + ago(sunday + 48).slice(0, 10) + ',lesson-2',
+          'B2,' + ago(sunday + 42).slice(0, 10) + ',private-name',
         ].join('\n'),
       ),
     });
