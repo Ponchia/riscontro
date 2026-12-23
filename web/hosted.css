@@ -80,6 +80,7 @@ label {
 }
 input,
 select,
+textarea,
 button,
 .button {
   font: inherit;
@@ -92,7 +93,8 @@ button,
   padding: 10px 12px;
 }
 input,
-select {
+select,
+textarea {
   display: block;
   width: 100%;
   margin-top: 5px;
@@ -522,6 +524,7 @@ details[open] summary {
   padding: 12px 0;
 }
 .work-panel input,
+.work-panel textarea,
 .work-panel select,
 .work-panel button {
   max-width: 100%;

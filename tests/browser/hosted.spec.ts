@@ -799,6 +799,8 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     expect(sent.join()).not.toMatch(/private-name|B1/);
     await button('Content').click();
     await expect(panel).toContainText('Imported files · 2 ');
+    await panel.getByText('Send somebody a short review').click();
+    await expect(panel.getByLabel('Your review')).toHaveValue(/“Lesson 2” \(YouTube\): 1/);
     expect(await width()).toBe(320);
     await button('Settings').click();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();

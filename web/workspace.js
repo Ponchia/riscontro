@@ -325,6 +325,7 @@ export function workspace(model, request, load, run, resume) {
         form,
         download,
         run,
+        weeks: r?.weeks ?? [],
         changed: () => {
           stale = true;
         },
