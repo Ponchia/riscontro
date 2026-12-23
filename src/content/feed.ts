@@ -35,6 +35,15 @@ export function plainTitle(value: string, fallback = 'Untitled') {
   const points = [...clean];
   return points.length > 140 ? points.slice(0, 139).join('').trimEnd() + '…' : clean || fallback;
 }
+/** Names of campaign links in a post. Everything else in its text is read past. */
+export function linkNames(source: string): { names?: string[] } {
+  // An address inside HTML inside a feed is encoded twice.
+  const found = decode(decode(source)).matchAll(
+    /[?&#](?:utm_campaign|client_reference_id)=([a-z0-9-]{1,60})(?![\w%-])/g,
+  );
+  const names = [...new Set([...found].map((match) => match[1]!))];
+  return names.length ? { names } : {};
+}
 export function between(block: string, name: string) {
   const open = new RegExp('<' + name + '(?:\\s[^<>]{0,500})?>').exec(block);
   if (!open) return '';

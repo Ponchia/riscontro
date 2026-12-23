@@ -922,6 +922,78 @@ test('a file credits links on days that no service covers, and only in its own w
   await a.tool('content-unlink', 'one');
   assert.deepEqual(await read(), { link: undefined, files: [[3, 0, 3]] });
 });
+test('each post shows what came through the link in its text, or in the post the owner chose', async (t) => {
+  let carrying: Record<number, string> = { 0: 'price', 1: 'price' };
+  const fetcher: Fetcher = async (input) => {
+    if (!String(input).includes('youtube'))
+      return Response.json({
+        data: ['price', 'price', 'talk'].map((utm_campaign) => ({
+          createdAt: date(3),
+          status: 'accepted',
+          bookingFieldsResponses: { utm_campaign },
+        })),
+        pagination: { nextCursor: null },
+      });
+    let i = 0;
+    return new Response(
+      feed().replaceAll('</entry>', () => {
+        const name = carrying[i++];
+        return (
+          (name ? `<media:description>x?utm_campaign=${name}</media:description>` : '') + '</entry>'
+        );
+      }),
+    );
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', {
+      ...creator([{ platform: 'youtube', handle: channel }]),
+      goal: 'bookings',
+    });
+  for (const [label, platform] of [
+    ['Price', 'youtube'],
+    ['Talk', 'linkedin'],
+  ])
+    await a.tool('content-link', { label, platform, url: 'cal.com/ada/call' });
+  users.db.prepare('UPDATE content_links SET created=?').run(date(20).slice(0, 10));
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  const check = async (minutes: number) => {
+    await new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+    const report = await (await a.tool('content', { days: 90 })).json();
+    return {
+      report,
+      led: Object.fromEntries(
+        report.posts.flatMap((p: { title: string; led?: object }) =>
+          p.led ? [[p.title, p.led]] : [],
+        ),
+      ),
+    };
+  };
+  await a.tool('content-check', { platform: 'youtube', handle: channel });
+  const shared = { count: 2, shared: true };
+  assert.deepEqual((await check(1)).led, { 'Private title 0': shared, 'Private title 1': shared });
+  carrying = { 2: 'price' }; // The link moved to another video.
+  const { report, led } = await check(1500);
+  assert.deepEqual(led, { 'Private title 2': { count: 2, shared: false } });
+  const { id } = report.posts.find((p: { title: string }) => p.title === 'Private title 0');
+  // Home shows the same number beside its strongest post.
+  assert.deepEqual((await a.me()).review.content.best[0].led, led['Private title 2']);
+  // LinkedIn shares no text, so the owner says which post it was.
+  const choose = (owner: typeof a, tag: string, post: string | null) =>
+    owner.tool('content-link-post', { tag, post });
+  assert.equal((await choose(b, 'talk', id)).status, 400);
+  assert.equal((await choose(a, 'talk', 'f'.repeat(32))).status, 400);
+  assert.equal((await choose(a, 'talk', id)).status, 200);
+  assert.deepEqual((await check(3000)).led['Private title 0'], { count: 1, shared: false });
+  assert.equal((await choose(a, 'talk', null)).status, 200);
+  assert.equal((await check(3001)).led['Private title 0'], undefined);
+  await choose(a, 'talk', id);
+  await a.tool('content-remove', id);
+  await a.tool('content-unlink', 'price');
+  assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_posts').get()!.n, 0);
+});
 test('after Done, the next link is compared over the same number of days', async (t) => {
   const booking = (days: number, tag: string) => ({
     createdAt: new Date(+now - 86400000 * days).toISOString(),

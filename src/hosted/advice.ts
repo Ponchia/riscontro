@@ -1,5 +1,13 @@
 import { adviceResult, doneSince, weeklyAdvice } from '../content/advice.js';
-import { followUps, linkReport, type FollowUp, type LinkReport } from '../content/links.js';
+import {
+  followUps,
+  ledByPost,
+  linkPosts,
+  linkReport,
+  type FollowUp,
+  type LinkedPost,
+  type LinkReport,
+} from '../content/links.js';
 import { contentReport, type ContentReport, type Suggestion } from '../content/report.js';
 import { goalSources } from './outcomes.js';
 import { addDays, dateInZone } from '../time.js';
@@ -33,18 +41,18 @@ function nextLink(
   owner: Owner,
   links: LinkReport['links'],
   follows: FollowUp[],
-  posts: ContentReport['posts'],
+  carried: ReadonlyMap<string, LinkedPost[]>,
   now: Date,
 ) {
   for (const { key, day } of doneSince(users.db, owner.id, addDays(dateInZone(now), -28))) {
     const at = key.indexOf(':'),
       kind = key.slice(0, at),
       name = key.slice(at + 1);
-    const post = ['follow', 'pace', 'again'].includes(kind) && posts.find(({ id }) => id === name);
+    const aboutPost = ['follow', 'pace', 'again'].includes(kind);
     const first = links.find((link) =>
       kind === 'link'
         ? link.tag === name
-        : post && link.label === post.title && link.platform === post.platform,
+        : aboutPost && carried.get(link.tag)?.some(({ id }) => id === name),
     );
     if (first)
       return follows.some((next) => next.first.tag === first.tag && next.created >= day)
@@ -62,6 +70,7 @@ export function ownerAdvice(users: Accounts, owner: Owner, now: Date, shown?: Co
   const { links } = counted
     ? linkReport(users.db, owner.id, from, to, sources)
     : { links: [] as LinkReport['links'] };
+  const carried = counted ? linkPosts(users.db, owner.id) : new Map<string, LinkedPost[]>();
   const led = counted ? linkSuggestion(links, owner.goal!) : undefined;
   const follows = counted ? followUps(users.db, owner.id, sources) : [];
   // Results count for more than views, except for what cannot wait.
@@ -76,6 +85,8 @@ export function ownerAdvice(users: Accounts, owner: Owner, now: Date, shown?: Co
     followUps: follows,
     /** A finished comparison stays for eight weeks. */
     followUp: follows.find(({ created }) => created >= addDays(dateInZone(now), -56)),
-    next: nextLink(users, owner, links, follows, report.posts, now),
+    next: nextLink(users, owner, links, follows, carried, now),
+    /** What came through the link in each post, for the same period. */
+    led: ledByPost(links, carried),
   };
 }

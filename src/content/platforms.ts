@@ -7,6 +7,7 @@ import {
   blocks,
   decode,
   label,
+  linkNames,
   maximumPosts,
   plainTitle,
   publicLink,
@@ -36,6 +37,8 @@ export interface Post {
   topic: string;
   published: string;
   counts: Counts;
+  /** Campaign links in the text. Compared with the owner's own links and never stored. */
+  names?: string[];
 }
 export interface Platform {
   label: string;
@@ -214,6 +217,7 @@ function feedPosts(xml: string): Post[] {
         topic: topicName(between(item, 'category')),
         published: published(between(item, 'pubDate')),
         counts: {},
+        ...linkNames(item),
       },
     ];
   });
@@ -272,6 +276,7 @@ export const platforms = {
           format: short ? 'short video' : 'video',
           topic: hashtag(between(entry, 'title')).toLowerCase(),
           published: published(between(entry, 'published')),
+          ...linkNames(entry),
           counts: {
             ...(views === undefined ? {} : { views: Number(views) }),
             ...(likes === undefined ? {} : { likes: Number(likes) }),
@@ -332,6 +337,8 @@ export const platforms = {
             format: 'post',
             topic: hashtag(body).toLowerCase(),
             published: published(record.createdAt),
+            // The text shortens a link. Its full address is kept beside it.
+            ...linkNames(JSON.stringify(record)),
             counts: {
               likes: count(post.likeCount),
               comments: count(post.replyCount),
@@ -391,6 +398,7 @@ export const platforms = {
             format: 'post',
             topic: topicName(tag),
             published: published(post.created_at),
+            ...linkNames(body),
             counts: {
               likes: count(post.favourites_count),
               comments: count(post.replies_count),
@@ -491,6 +499,7 @@ export const platforms = {
             topic: '',
             published: published(row.releaseDate),
             counts: {},
+            ...linkNames(JSON.stringify(row)),
           };
         });
     },
@@ -525,6 +534,7 @@ export const platforms = {
           format: 'post',
           topic: '',
           published: published(post.created_at),
+          ...linkNames(JSON.stringify(post)),
           counts: { likes: count(post.points ?? 0), comments: count(post.num_comments ?? 0) },
         };
       });
@@ -600,6 +610,7 @@ export const platforms = {
           format: 'video',
           topic: typeof post.tags === 'string' ? topicName(post.tags.split(',')[0]) : '',
           published: published(text(post.upload_date).slice(0, 10)),
+          ...linkNames(JSON.stringify(post)),
           counts: known({
             views: post.stats_number_of_plays,
             likes: post.stats_number_of_likes,
@@ -926,6 +937,7 @@ export const platforms = {
           format: 'post',
           topic: Array.isArray(post.tags) ? topicName(post.tags[0]) : '',
           published: published(post.created_at),
+          ...linkNames(JSON.stringify(post)),
           counts: known({ likes: score < 0 ? undefined : score, comments: post.comment_count }),
         };
       });
@@ -959,6 +971,7 @@ export const platforms = {
           format: 'article',
           topic: topicName(tag),
           published: published(post.created_at),
+          ...linkNames(JSON.stringify(post)),
           counts: known({ likes: post.likes_count, comments: post.comments_count }),
         };
       });

@@ -17,6 +17,7 @@ export function linkSchema(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS content_link_days(workspace TEXT,source TEXT,first TEXT NOT NULL,last TEXT NOT NULL,PRIMARY KEY(workspace,source)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_past(workspace TEXT,name TEXT,PRIMARY KEY(workspace,name)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_tests(workspace TEXT,name TEXT,source TEXT,day TEXT NOT NULL,PRIMARY KEY(workspace,name,source)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_link_posts(workspace TEXT,tag TEXT,item TEXT,chosen INTEGER NOT NULL,PRIMARY KEY(workspace,tag,item)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_follow(workspace TEXT,tag TEXT,first TEXT NOT NULL,PRIMARY KEY(workspace,tag)) STRICT;
   `);
 }
@@ -150,6 +151,7 @@ export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
     );
   const target = linkTarget(db, workspace, tag);
   db.prepare('DELETE FROM content_links WHERE workspace=? AND tag=?').run(workspace, tag);
+  db.prepare('DELETE FROM content_link_posts WHERE workspace=? AND tag=?').run(workspace, tag);
   db.prepare('DELETE FROM content_link_follow WHERE workspace=?1 AND (tag=?2 OR first=?2)').run(
     workspace,
     tag,
@@ -167,6 +169,115 @@ export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
     tag,
     typedIn,
   );
+}
+/** Remembers which posts carry one of the owner's links. Caller owns the transaction. */
+export function saveLinkPosts(
+  db: DatabaseSync,
+  workspace: string,
+  posts: readonly { id: string; names?: string[] }[],
+) {
+  const own = linkTags(db, workspace);
+  if (!own.size) return;
+  const clear = db.prepare(
+    'DELETE FROM content_link_posts WHERE workspace=? AND item=? AND chosen=0',
+  );
+  const save = db.prepare('INSERT OR IGNORE INTO content_link_posts VALUES(?,?,?,0)');
+  for (const { id, names = [] } of posts) {
+    // The owner can edit a post and take the link out again.
+    clear.run(workspace, id);
+    for (const name of names) if (own.has(name)) save.run(workspace, name, id);
+  }
+}
+/** Some platforms share no text, so the owner can say which post has the link. */
+export function chooseLinkPost(db: DatabaseSync, workspace: string, input: unknown) {
+  const { tag, post } = read(
+    z.strictObject({
+      tag: z.string().check(z.maxLength(60)),
+      post: z.nullable(z.string().check(z.maxLength(64))),
+    }),
+    input,
+  );
+  if (!linkTags(db, workspace).has(tag)) return refuse('This link was deleted.');
+  if (
+    post &&
+    !db.prepare('SELECT 1 FROM content_items WHERE workspace=? AND id=?').get(workspace, post)
+  )
+    return refuse('This post is no longer in your library.');
+  db.prepare('DELETE FROM content_link_posts WHERE workspace=? AND tag=? AND chosen=1').run(
+    workspace,
+    tag,
+  );
+  if (post)
+    db.prepare('INSERT OR REPLACE INTO content_link_posts VALUES(?,?,?,1)').run(
+      workspace,
+      tag,
+      post,
+    );
+}
+export function forgetLinkPosts(db: DatabaseSync, workspace: string) {
+  db.prepare(
+    'DELETE FROM content_link_posts WHERE workspace=?1 AND item NOT IN (SELECT id FROM content_items WHERE workspace=?1)',
+  ).run(workspace);
+}
+export interface LinkedPost {
+  id: string;
+  title: string;
+  /** How we know: the owner said so, the text has the link, or the names are the same. */
+  by: 'owner' | 'text' | 'title';
+}
+/** The posts that carry each link. What the owner said counts before what we found. */
+export function linkPosts(db: DatabaseSync, workspace: string) {
+  const found = new Map<string, LinkedPost[]>();
+  const rows = db
+    .prepare(
+      `SELECT p.tag,i.id,i.title,i.platform,i.published,CASE p.chosen WHEN 1 THEN 'owner' ELSE 'text' END AS by
+       FROM content_link_posts p JOIN content_items i ON i.workspace=p.workspace AND i.id=p.item
+       WHERE p.workspace=?1
+       UNION ALL SELECT l.tag,i.id,i.title,i.platform,i.published,'title' FROM content_links l
+       JOIN content_items i ON i.workspace=l.workspace AND i.platform=l.platform AND i.title=l.label
+       WHERE l.workspace=?1 ORDER BY published DESC`,
+    )
+    .all(workspace);
+  for (const by of ['owner', 'text', 'title'] as const) {
+    const now = new Map<string, LinkedPost[]>();
+    for (const row of rows)
+      if (row.by === by && !found.has(String(row.tag)))
+        now.set(String(row.tag), [
+          ...(now.get(String(row.tag)) ?? []),
+          {
+            id: String(row.id),
+            title: String(row.title) || platformLabel(String(row.platform)) + ' ' + row.published,
+            by,
+          },
+        ]);
+    // Two posts with the same title do not say which of them has the link.
+    for (const [tag, posts] of now) if (by !== 'title' || posts.length === 1) found.set(tag, posts);
+  }
+  return found;
+}
+/** Results through the link in a post, for the period of the counts. */
+export interface Led {
+  /** Null while no service or file has told us about its link. */
+  count: number | null;
+  /** The link is in other posts too, so the results belong to all of them. */
+  shared: boolean;
+}
+export function ledByPost(
+  links: readonly { tag: string; count: number | null }[],
+  carried: ReadonlyMap<string, LinkedPost[]>,
+) {
+  const led = new Map<string, Led>();
+  for (const { tag, count } of links) {
+    const posts = carried.get(tag) ?? [];
+    for (const { id } of posts) {
+      const before = led.get(id);
+      led.set(id, {
+        count: before?.count == null ? count : before.count + (count ?? 0),
+        shared: !!before?.shared || posts.length > 1,
+      });
+    }
+  }
+  return led;
 }
 export function linkTarget(db: DatabaseSync, workspace: string, tag: string) {
   const row = db
@@ -568,6 +679,9 @@ export function exportLinks(db: DatabaseSync, workspace: string) {
       .all(workspace),
     followUps: db
       .prepare('SELECT tag,first FROM content_link_follow WHERE workspace=? ORDER BY tag')
+      .all(workspace),
+    carried: db
+      .prepare('SELECT tag,item,chosen FROM content_link_posts WHERE workspace=? ORDER BY tag,item')
       .all(workspace),
     results: db
       .prepare(

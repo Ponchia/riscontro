@@ -309,7 +309,7 @@ export async function summary(
         ? {
             published: publishedIn(window),
             before: publishedIn(previous(window)),
-            best: content.best,
+            best: content.best.map((post) => ({ ...post, led: guided!.led.get(post.id) })),
             platforms: content.platforms,
             suggestion: guided!.advice,
             adviceResult: guided!.result,

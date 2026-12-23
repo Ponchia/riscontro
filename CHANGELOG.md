@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- See beside each post how many bookings, enquiries or orders came through its link.
+  Riscontro recognises your links in posts whose text is public. For the others, you
+  choose the post once.
 - Say how many bookings, orders or enquiries came through a link, without one, or
   could not be checked. A link that was never checked shows a dash, not zero.
 - After you choose **Done**, make the link for the next post in one step. Riscontro
@@ -22,10 +25,10 @@
 - Count sales or bookings per week from a file you download from Ko-fi, Patreon,
   Etsy, Shopify, PayPal or a booking tool. Your browser reads the file and sends
   weekly totals only.
-- Copy or download a short review of your results and posts to send to somebody.
-  You can change the text first.
 - Credit posts from that file too, when it holds the names of your links. Only
   those names and their daily counts are sent.
+- Copy or download a short review of your results and posts to send to somebody.
+  You can change the text first.
 - Return keyboard focus to the email address when you choose **Change email or
   resend** during sign-in.
 
