@@ -9,7 +9,7 @@ schedule or require a social login.
 
 ## Try a review privately
 
-[Compare four synthetic events in your browser](https://ponchia.github.io/riscontro/discussions/)
+[Compare four synthetic events in your browser](https://docs.zeno.observer/riscontro/discussions/)
 or use the full dashboard from a source checkout.
 
 Run `node dist/cli.js demo --serve`, sign in locally and choose **Bronto UI**.

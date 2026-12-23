@@ -271,6 +271,8 @@
   cutoff with `--to YYYY-MM-DD`. The report explains withheld changes.
 - Keep the last observed counters for other npm versions and GitHub release
   assets when only some counters refresh today.
+- Read the documentation at <https://docs.zeno.observer/riscontro/>. Paths stay
+  the same, and the old `ponchia.github.io` addresses redirect.
 
 ## 0.2.0-beta.6 — Matomo event reporting
 

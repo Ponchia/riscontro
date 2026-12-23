@@ -1,8 +1,8 @@
 # Riscontro
 
-[Website](https://ponchia.github.io/riscontro/) ·
-[Discussion demo](https://ponchia.github.io/riscontro/discussions/) ·
-[CLI guide](https://ponchia.github.io/riscontro/cli/) ·
+[Website](https://docs.zeno.observer/riscontro/) ·
+[Discussion demo](https://docs.zeno.observer/riscontro/discussions/) ·
+[CLI guide](https://docs.zeno.observer/riscontro/cli/) ·
 [npm](https://www.npmjs.com/package/@ponchia/riscontro) ·
 [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=riscontro) ·
 [Documentation](docs/README.md)
@@ -55,7 +55,7 @@ MIT licensed · Local or self-hosted · Node.js 24.15+ · Public beta
 Project breakdowns now include Matomo event actions you explicitly allow.
 Riscontro also reads archived event counts stored as decimal strings.
 
-[Check package registries, Helm charts and search visibility](https://ponchia.github.io/riscontro/sources/)
+[Check package registries, Helm charts and search visibility](https://docs.zeno.observer/riscontro/sources/)
 with a read-only demo. It runs in memory with Node.js 24.15 or newer.
 
 ```sh
@@ -70,7 +70,7 @@ The dashboard uses synthetic data and creates local files in `.pulse/`.
 npx -y @ponchia/riscontro@0.2.0-beta.6 demo --scenario evidence --serve
 ```
 
-Or [inspect the two seven-day windows online](https://ponchia.github.io/riscontro/release-review/).
+Or [inspect the two seven-day windows online](https://docs.zeno.observer/riscontro/release-review/).
 The worked example shows how missing days affect a comparison.
 
 **Upgrading from Bronto Pulse?** The new package is `@ponchia/riscontro`.
@@ -146,7 +146,7 @@ Stack Overflow questions with no answers. Compare activity around a post
 and check whether a release happened around the same time.
 Save [reviewed links from Reddit, X, YouTube and LinkedIn](docs/discussions.md#save-public-posts-and-videos)
 in one private draft. Filter promotions and compare comments, replies and views on a later check.
-[Try the LinkedIn walkthrough](https://ponchia.github.io/riscontro/discussions/#linkedin)
+[Try the LinkedIn walkthrough](https://docs.zeno.observer/riscontro/discussions/#linkedin)
 to follow a referral and compare two manual checks without an account.
 In Discussions, [build a search watchlist](docs/discussions.md#check-several-projects-together)
 and see how many requests a check needs across projects before fetching. Weekly and monthly
@@ -262,7 +262,7 @@ persistence without using real provider credentials or changing production.
 
 ## Connector discovery and external analytics
 
-The [source guide](https://ponchia.github.io/riscontro/sources/) explains
+The [source guide](https://docs.zeno.observer/riscontro/sources/) explains
 what a listing view, archive download or registry pull can tell you. With the
 [installed CLI](#run-the-complete-demo), start with
 `npx riscontro init --project my-lib --package @example/my-lib --npm-versions`
