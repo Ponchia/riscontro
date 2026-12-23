@@ -29,6 +29,7 @@
 - Say for every integration whether it was tested with a real account, in the
   docs, in `riscontro integrations` and beside each service you connect.
 - Name a strong weekday only when its posts span three different dates.
+- Read the newest post of an RSS 1.0 feed. It was left out before.
 - Read new YouTube channels before their own feed fills, and show a channel by
   its name.
 - Read the posts file that TikTok Studio downloads, as a spreadsheet or CSV.

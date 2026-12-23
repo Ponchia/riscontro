@@ -50,10 +50,14 @@ export function blocks(xml: string, name: string, maximum = maximumPosts) {
   while (found.length < maximum) {
     const start = xml.indexOf('<' + name, at);
     if (start < 0) break;
-    const after = xml[start + name.length + 1];
+    // RSS 1.0 lists its entries in <items> first. That is another tag, not an entry.
+    if (!/[\s>]/.test(xml[start + name.length + 1] ?? '')) {
+      at = start + 1;
+      continue;
+    }
     const end = xml.indexOf('</' + name + '>', start);
     if (end < 0) break;
-    if (after === '>' || after === ' ' || after === '\n') found.push(xml.slice(start, end));
+    found.push(xml.slice(start, end));
     at = end + name.length + 3;
   }
   return found;
