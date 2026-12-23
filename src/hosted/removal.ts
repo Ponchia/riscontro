@@ -111,6 +111,7 @@ export async function removeAccount(directory: string, id?: string, apply = fals
           'content_audience',
           'content_links',
           'content_results',
+          'content_advice',
           'pages',
           'consent',
           'deliveries',

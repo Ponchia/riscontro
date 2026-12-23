@@ -421,6 +421,14 @@ test('a link made for a post is credited with its bookings, in its own workspace
   assert.deepEqual(report.counted, [
     { label: 'Cal.com', total: 4, names: true, setup: report.counted[0].setup },
   ]);
+  // What brought bookings is suggested first, on every page, until it is answered.
+  assert.equal(report.suggestion.key, 'link:preis-wert');
+  assert.match(report.suggestion.detail, /on LinkedIn brought 2 bookings/);
+  assert.equal((await a.me()).review.content.suggestion.key, 'link:preis-wert');
+  const answer = { key: 'link:preis-wert', answer: 'done' };
+  assert.equal((await b.tool('content-advice', answer)).status, 400);
+  assert.equal((await a.tool('content-advice', answer)).status, 200);
+  assert.equal((await a.me()).review.content.suggestion.done, true);
   bookings = [booking(3, 'preis-wert')]; // One was cancelled since.
   await pass(1500);
   report = await read(a);
@@ -443,6 +451,7 @@ test('a link made for a post is credited with its bookings, in its own workspace
   assert.equal((await read(a)).results.links.length, 2);
   const archive = await (await a.tool('export', {})).json();
   assert.equal(archive.content.links.length, 2);
+  assert.equal(archive.content.advice[0].state, 'done');
   assert.doesNotMatch(JSON.stringify(archive), /guest@example/);
   await a.tool('content-unlink', 'preis-wert');
   report = await read(a);

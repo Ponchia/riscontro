@@ -86,7 +86,13 @@ export function formatContent(report: ContentReport, demo = false) {
     lines.push('', 'What tends to work');
     for (const p of report.patterns.slice(0, 8))
       lines.push(
-        '  ' + (p.multiple.toFixed(1) + '×').padEnd(6) + p.name + ' (' + p.posts + ' posts)',
+        '  ' +
+          (p.multiple.toFixed(1) + '×').padEnd(6) +
+          p.name +
+          ' (' +
+          p.posts +
+          ' posts' +
+          (p.clear ? ')' : ', could be chance)'),
       );
   }
   if (report.platforms.length) {

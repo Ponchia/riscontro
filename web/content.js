@@ -73,6 +73,36 @@ export function postLine(el, post, platforms) {
   row.append(main, result);
   return row;
 }
+/** The week's one suggestion can be answered, so it does not come back next week. */
+export function adviceAnswers(el, parent, advice, answer) {
+  if (!advice.key || advice.done) return;
+  const row = el('div', '', 'advice-answers');
+  for (const [value, label] of [
+    ['done', 'Done'],
+    ['skipped', 'Not for me'],
+  ]) {
+    const choice = el('button', label, 'link');
+    choice.type = 'button';
+    choice.onclick = () => answer({ key: advice.key, answer: value });
+    row.append(choice);
+  }
+  parent.append(row);
+}
+export const adviceNotes = {
+  done: 'Marked as done. We’ll show how your next posts do.',
+  skipped: 'Noted. We won’t suggest it again for half a year.',
+};
+export const adviceOutcome = (result) =>
+  'On ' +
+  shortDate(result.day) +
+  ' you marked “' +
+  result.title +
+  '” as done. ' +
+  (result.posts === 1
+    ? 'The one comparable post since then got '
+    : 'The ' + result.posts + ' comparable posts since then typically got ') +
+  times(result.typical) +
+  ' your usual result. Other things may explain the difference.';
 export function standouts(el, parent, report, limit = 3) {
   if (!report.best.length) {
     parent.append(el('p', report.suggestion.detail, 'hint'));
@@ -118,6 +148,10 @@ export function contentPanel(
     const empty = !report.total;
     const advice = el('article', '', 'content-advice');
     advice.append(el('strong', report.suggestion.title), el('p', report.suggestion.detail));
+    adviceAnswers(el, advice, report.suggestion, (value) =>
+      run(() => act('content-advice', value, adviceNotes[value.answer])),
+    );
+    if (report.adviceResult) advice.append(hint(adviceOutcome(report.adviceResult)));
     area.append(advice);
     if (empty) {
       accounts(report, true);
@@ -171,7 +205,7 @@ export function contentPanel(
           el('span', (p.kind === 'topic' ? '#' : p.kind === 'weekday' ? 'On ' : '') + p.name),
           meter,
           el('b', times(p.multiple)),
-          el('small', p.posts + ' posts'),
+          el('small', p.posts + ' posts' + (p.clear ? '' : ', could be chance')),
         );
         list.append(line);
       }

@@ -5,7 +5,8 @@ import { projectReport, type ProjectReport } from '../report.js';
 import { growthAlerts } from '../growth-alerts.js';
 import { addDays, previous, reportRange, days } from '../time.js';
 import { hasWeeks, type Owner, type Grant, type Accounts } from './accounts.js';
-import { contentReport, rhythm } from '../content/report.js';
+import { rhythm } from '../content/report.js';
+import { ownerAdvice } from './advice.js';
 import { readSnapshot, prefs, perspective, signals } from './signals.js';
 import { briefing, creatorBriefing } from './briefing.js';
 import type { PageHistory, Snapshot } from './providers.js';
@@ -171,12 +172,13 @@ export async function summary(
     }
   }
   const creator = owner.kind === 'creator';
-  const content = users ? contentReport(users.db, owner.id, now) : undefined;
+  const guided = users ? ownerAdvice(users, owner, now) : undefined;
+  const content = guided?.report;
   const publishedIn = (range: { from: string; to: string }) =>
     content?.posts.filter((p) => p.published >= range.from && p.published <= range.to).length ?? 0;
   const suggestion =
     creator && content
-      ? content.suggestion.title + '. ' + content.suggestion.detail
+      ? guided!.advice.title + '. ' + guided!.advice.detail
       : current && prior
         ? advice(owner.goal!, current, prior, pages[0]?.name)
         : undefined;
@@ -320,7 +322,8 @@ export async function summary(
             before: publishedIn(previous(window)),
             best: content.best,
             platforms: content.platforms,
-            suggestion: content.suggestion,
+            suggestion: guided!.advice,
+            adviceResult: guided!.result,
             rhythm: rhythm(
               users!.db,
               owner.id,

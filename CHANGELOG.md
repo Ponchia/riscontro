@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Get one suggestion a week, and answer it with Done or Not for me. It does not
+  come back the next week, and a week after Done you see how later posts did.
+- Suggest a topic, format or weekday only when its lead is too large to put down
+  to chance. Weaker ones are listed as such.
 - See which posts led to bookings, orders or enquiries. Make a link for each
   post and count what arrives through it from Calendly, Cal.com, Typeform,
   Fillout or Polar, without a script on your site. Add what people say when you

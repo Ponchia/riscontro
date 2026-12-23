@@ -1,6 +1,6 @@
 import { readWeeks } from './weekly-csv.js';
 import { workspace, openPage } from './workspace.js';
-import { accountFields, standouts } from './content.js';
+import { accountFields, adviceAnswers, adviceNotes, adviceOutcome, standouts } from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => {
@@ -373,6 +373,18 @@ function renderActions(r) {
         ? first.title + '. ' + first.detail
         : r.suggestion,
   );
+  const answers = $('adviceAnswers');
+  answers.replaceChildren();
+  if (model.kind === 'creator') {
+    adviceAnswers(styled, answers, r.content.suggestion, (value) =>
+      run(async () => {
+        await request('tools', { action: 'content-advice', value });
+        await load(adviceNotes[value.answer]);
+      }),
+    );
+    if (r.content.adviceResult)
+      answers.append(styled('p', adviceOutcome(r.content.adviceResult), 'hint'));
+  }
   $('editDiscovery').onclick = () => openDiscovery(current.from);
   const stats = $('discoveryStats');
   stats.replaceChildren();
