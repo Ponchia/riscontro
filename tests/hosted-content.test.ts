@@ -797,6 +797,64 @@ test('a link made for a post is credited with its bookings, in its own workspace
   await pass(3000);
   assert.equal((await read(a)).results.through, 0);
 });
+test('a link shared before keeps its address, and its last weeks count soon', async (t) => {
+  const names = ['Spring_26', 'Spring_26', 'spring_26', 'other'];
+  let calls = 0;
+  const fetcher: Fetcher = async () => {
+    calls++;
+    return Response.json({
+      data: names.map((utm_campaign, i) => ({
+        createdAt: date(3 + i),
+        status: 'accepted',
+        bookingFieldsResponses: { utm_campaign },
+      })),
+      pagination: { nextCursor: null },
+    });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  const pass = (minutes: number) =>
+    new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+  const read = async () => (await (await a.tool('content', { days: 90 })).json()).results.links;
+  await pass(1);
+  const before = calls;
+  const url = 'https://cal.com/ada/call?month=1&utm_source=ig&utm_campaign=Spring_26';
+  const keep = (address: string) =>
+    a.tool('content-link-keep', { label: 'Spring', platform: 'instagram', url: address });
+  assert.deepEqual(await (await keep(url)).json(), { url, name: 'Spring_26', soon: true });
+  const [link] = await read();
+  assert.deepEqual([link.url, link.kept, link.count], [url, true, null]);
+  assert.doesNotMatch(link.test, /Spring_26/);
+  await pass(3);
+  assert.ok(calls > before);
+  assert.equal((await read())[0].count, 2); // Another spelling is another name.
+  // The same name again, no name, one we cannot match, and Stripe without its own reference.
+  for (const address of [
+    url,
+    'https://cal.com/ada/call',
+    'https://cal.com/ada?utm_campaign=spring%20sale',
+    'https://cal.com/ada?utm_campaign=riscontro-test-0a1b2c3d',
+    'https://buy.stripe.com/abc?utm_campaign=spring',
+    'http://cal.com/ada?utm_campaign=spring',
+  ])
+    assert.equal((await keep(address)).status, 400, address);
+  const stripe = 'https://buy.stripe.com/abc?utm_campaign=x&client_reference_id=shop-1';
+  assert.equal((await (await keep(stripe)).json()).name, 'shop-1');
+  const form = 'https://ada.typeform.com/to/abc#utm_campaign=form_1&team=x';
+  assert.equal((await (await keep(form)).json()).url, form);
+  // Its first days were never counted, so no comparison is offered or accepted.
+  await a.tool('content-advice', { key: 'link:Spring_26', answer: 'done' });
+  assert.equal((await (await a.tool('content', { days: 90 })).json()).next, undefined);
+  const next = { label: 'Next', platform: 'instagram', after: 'Spring_26' };
+  assert.equal((await a.tool('content-link', next)).status, 400);
+  // A new link to the same address starts clean.
+  const fresh = await a.tool('content-link', { label: 'New', platform: 'instagram', url });
+  assert.match((await fresh.json()).url, /month=1&utm_source=instagram&.*utm_campaign=new$/);
+  for (const tag of ['Spring_26', 'shop-1', 'form_1']) await a.tool('content-unlink', tag);
+  assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_kept').get()!.n, 0);
+});
 test('a test shows whether an address keeps the name, and is never counted', async (t) => {
   const booking = (days: number, tag?: string) => ({
     createdAt: new Date(+now - 86400000 * days).toISOString(),

@@ -394,7 +394,7 @@ export function contentPanel(
         hint(
           [
             label + ' · ' + amount(total) + ' ' + goal + ' in this period.',
-            amount(through) + ' came through a link made here.',
+            amount(through) + ' came through one of these links.',
             ...(without ? [amount(without) + ' came without one of these links.'] : []),
             ...(unknown
               ? ['For ' + amount(unknown) + ' we could not check which link was used.']
@@ -444,6 +444,7 @@ export function contentPanel(
         ),
       );
     makeLink(report);
+    keepLink(report);
     heard(report);
     review(report);
   }
@@ -497,7 +498,7 @@ export function contentPanel(
       el(
         'small',
         link.where +
-          ' · made ' +
+          (link.kept ? ' · your own link, added ' : ' · made ') +
           shortDate(link.created) +
           (link.tested
             ? ' · tested ' + shortDate(link.tested)
@@ -573,14 +574,17 @@ export function contentPanel(
     );
     await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
   }
-  function linkFields(f, report, chosen) {
+  function linkFields(f, report, chosen, shared = false) {
     const fields = el('div', '', 'split');
     f.append(fields);
-    field(fields, 'Which post is it for?', 'label').maxLength = 80;
-    const where = field(fields, 'Where will you share it?', 'platform', [
-      ...places(report),
-      ['other', 'Somewhere else'],
-    ]);
+    field(fields, shared ? 'Which post is it in?' : 'Which post is it for?', 'label').maxLength =
+      80;
+    const where = field(
+      fields,
+      shared ? 'Where did you share it?' : 'Where will you share it?',
+      'platform',
+      [...places(report), ['other', 'Somewhere else']],
+    );
     if (chosen && [...where.options].some((option) => option.value === chosen))
       where.value = chosen;
   }
@@ -628,6 +632,36 @@ export function contentPanel(
     );
     const add = form(section, 'Make link', (v) => saveLink(v, { after }));
     linkFields(add.f, report, platform);
+    add.end();
+  }
+  /** Most people have shared links before. Those posts should not start from nothing. */
+  function keepLink(report) {
+    const section = box(area, 'Count a link you already shared');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'For links with a campaign name (utm_campaign) of your own. The link stays as it is. ' +
+          'If several posts use the same name, they are counted together.',
+      ),
+    );
+    const add = form(section, 'Count this link', async (v) => {
+      const { name, soon } = await api('content-link-keep', v);
+      changed();
+      await refresh(
+        'We count “' +
+          name +
+          '” now. ' +
+          (soon
+            ? 'Results of the last four weeks appear in a few minutes.'
+            : 'Results appear after the next update.'),
+      );
+    });
+    linkFields(add.f, report, '', true);
+    const target = field(add.f, 'The whole link, as it is in the post', 'url');
+    target.placeholder = 'https://calendly.com/yourname/first-call?utm_campaign=spring';
+    target.maxLength = 600;
+    target.autocapitalize = 'off';
+    target.spellcheck = false;
     add.end();
   }
   function makeLink(report) {

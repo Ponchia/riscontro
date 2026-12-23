@@ -207,7 +207,7 @@ test('a file credits posts by the names of the owner’s links and sends no othe
   });
   assert.match(
     result.notes.join(' '),
-    /2 of them came through a link.*1 row of your own link test/,
+    /2 of them came through one of your links.*1 row of your own link test/,
   );
   assert.doesNotMatch(JSON.stringify(result), /lovelace|shop\.example/);
   assert.equal(count(table, { id: 0 }).links, undefined); // Without the column nothing is claimed.

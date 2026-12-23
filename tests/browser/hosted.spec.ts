@@ -600,6 +600,17 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
       'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-2',
     );
     expect(await width()).toBe(320);
+    const before = 'https://calendly.com/ada/first-call?utm_campaign=Spring_Launch';
+    await panel.getByText('Count a link you already shared').click();
+    await panel.getByLabel('Which post is it in?').fill('Spring launch');
+    await panel.getByLabel('Where did you share it?').selectOption('youtube');
+    await panel.getByLabel('The whole link, as it is in the post').fill(before);
+    await button('Count this link').click();
+    await expect(panel).toContainText('We count “Spring_Launch” now.');
+    const own = panel.locator('.link-rows .post', { hasText: 'Spring launch' });
+    await expect(own).toContainText('your own link, added');
+    await expect(own.getByLabel('Use this in the post')).toHaveValue(before);
+    expect(await width()).toBe(320);
     await panel.getByText('Somebody told you how they found you').click();
     await button('Save answer').click();
     await expect(panel).toContainText('People told you they came from: A recommendation (1).');
@@ -792,7 +803,7 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(page.getByLabel('Name of the link they used')).toHaveValue('2');
     expect(await width()).toBe(320);
     await button('Count weeks').click();
-    await expect(page.getByText(/1 of them came through a link made here/)).toBeVisible();
+    await expect(page.getByText(/1 of them came through one of your links/)).toBeVisible();
     await button('Import ready weeks').click();
     await expect(page.getByText('1 week imported.')).toBeVisible();
     expect(sent.join()).toContain('lesson-2');

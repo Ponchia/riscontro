@@ -219,11 +219,18 @@ visitor is followed.
 | Paddle   | `utm_campaign` in the custom data that your page passes to the checkout        |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
+Did you share links with a `utm_campaign` name of your own before? Open **Count a
+link you already shared** and paste the whole link. It stays as it is, and the
+results of the last four weeks follow within minutes. Older ones can come from a
+[file](hosted.md#count-from-a-sales-or-booking-file). Upper and lower case count as
+different names. Posts that share one name are counted together, and such a link has
+no comparison with the next one, because its first days were not counted.
+
 The other services give totals only. If their downloaded file has a column with the
 link name, often called `utm_campaign`, choose that column under **Name of the link
 they used** when you [count the file](hosted.md#count-from-a-sales-or-booking-file).
 
-- Only names of links you made here leave the browser.
+- Only names of links that are listed here leave the browser.
 - A week that keeps an earlier number of yours gets no link names from the file.
 - On days when a connected service tells us which link was used, the file is left out,
   so the same sale never counts twice. A sale that is only in the file is then not
@@ -285,12 +292,12 @@ counts events as they happen.
 
 - Counts cover the last 28 days at each daily check, up to yesterday, and stay
   after that. A cancelled booking is taken off again.
-- For each service you see how many results came through a link made here, how
+- For each service you see how many results came through one of these links, how
   many came without one, and how many could not be checked. A link shows a
   dash instead of a zero until the service has been checked after you made it.
 - A deleted link still opens for people who have it. Its name is not used again,
   so a new post never gets the results of an old one.
-- Only names you made here are kept. Other campaign names, guests and answers
+- Only names of links that are listed here are kept. Other campaign names, guests and answers
   are read past.
 - Somebody can read a post today and book next month without the link. The page
   says how many came without one, and a low number does not mean a post failed.

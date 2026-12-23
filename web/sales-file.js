@@ -229,7 +229,7 @@ export function countFile(
   const through = read
     .flatMap((week) => week.days)
     .reduce((sum, day) => sum + Object.values(day.through).reduce((a, b) => a + b, 0), 0);
-  notes.unshift(through + ' of them came through a link made here.');
+  notes.unshift(through + ' of them came through one of your links.');
   return {
     weeks: weeks.reverse(),
     notes,

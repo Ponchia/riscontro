@@ -25,6 +25,7 @@ import {
   readPlatform,
 } from '../src/content/platforms.js';
 import { adviceResult, answerAdvice, clearLead, weeklyAdvice } from '../src/content/advice.js';
+import { linkNames } from '../src/content/feed.js';
 import type { PlatformId } from '../src/content/platforms.js';
 import type { Fetcher } from '../src/http.js';
 import { contentReport, rhythm } from '../src/content/report.js';
@@ -151,6 +152,13 @@ test('a link in a post is recognised by its name, however the platform writes it
       'video\nBye</media:description></entry>',
   );
   assert.deepEqual(await names('youtube', channel, answer(feed(described))), [['video']]);
+});
+test('names that an owner chose elsewhere are read whole, or not at all', () => {
+  const found = (text: string) => linkNames('https://x.example/?utm_campaign=' + text).names;
+  assert.deepEqual(found('Spring_Launch-2026.v2&x=1'), ['Spring_Launch-2026.v2']);
+  assert.deepEqual(found('spring. More'), ['spring']);
+  for (const other of ['spring%20sale', 'spring.%20', '', 'a'.repeat(61)])
+    assert.equal(found(other), undefined);
 });
 test('answers, videos and talks keep only what the platform publishes', async () => {
   const answers = await readPlatform(
