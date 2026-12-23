@@ -18,6 +18,7 @@ export function linkSchema(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS content_link_past(workspace TEXT,name TEXT,PRIMARY KEY(workspace,name)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_tests(workspace TEXT,name TEXT,source TEXT,day TEXT NOT NULL,PRIMARY KEY(workspace,name,source)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_posts(workspace TEXT,tag TEXT,item TEXT,chosen INTEGER NOT NULL,PRIMARY KEY(workspace,tag,item)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_link_kept(workspace TEXT,tag TEXT,url TEXT NOT NULL,PRIMARY KEY(workspace,tag)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_follow(workspace TEXT,tag TEXT,first TEXT NOT NULL,PRIMARY KEY(workspace,tag)) STRICT;
   `);
 }
@@ -89,8 +90,62 @@ export function taggedUrl(target: string, tag: string, platform: string) {
   const values = { utm_source: platform, utm_medium: 'post', utm_campaign: tag };
   for (const [key, value] of Object.entries(values)) url.searchParams.set(key, value);
   if (onStripe(url)) url.searchParams.set(stripeName, tag);
-  if (/(?:^|\.)typeform\.com$/.test(url.hostname)) url.hash = 'utm_campaign=' + tag;
+  if (onTypeform(url)) url.hash = 'utm_campaign=' + tag;
   return url.href;
+}
+const onTypeform = (url: URL) => /(?:^|\.)typeform\.com$/.test(url.hostname);
+/** The name that a service will repeat for a link that is already out there. */
+function ownName(url: URL) {
+  if (onStripe(url)) return url.searchParams.get(stripeName) ?? '';
+  const after = onTypeform(url) ? new URLSearchParams(url.hash.slice(1)).get('utm_campaign') : '';
+  return after || (url.searchParams.get('utm_campaign') ?? '');
+}
+/** Counts a link that the owner shared before, without changing it. */
+export function keepLink(db: DatabaseSync, workspace: string, input: unknown, today: string) {
+  const { url, label, platform } = read(
+    z.strictObject({
+      url: z.string().check(z.maxLength(600)),
+      label: z.string().check(z.maxLength(80)),
+      platform: z.string().check(z.maxLength(20)),
+    }),
+    input,
+  );
+  const title = plainTitle(label, '');
+  const target = destination(url);
+  if (!title) return refuse('Give this link a name, such as the title of the post.');
+  if (!target) return refuse('Paste the whole https link, as it is in your post.');
+  if (!known(platform)) return refuse('Choose where you shared the link.');
+  const shared = new URL(/^https:/i.test(url.trim()) ? url.trim() : 'https://' + url.trim());
+  const tag = ownName(shared);
+  if (!tag)
+    return refuse(
+      'This link has no ' +
+        (onStripe(shared) ? stripeName : 'utm_campaign') +
+        ' in it, so nothing tells us who used it. Make a new link for the post instead.',
+    );
+  if (!/^[a-z0-9](?:[\w.-]{0,58}[\w-])?$/i.test(tag) || isTestName(tag))
+    return refuse(
+      'We can only count names of up to 60 letters, digits, dots, dashes and underscores. Make a new link for the post instead.',
+    );
+  const taken = linkTags(db, workspace);
+  if (taken.has(tag)) return refuse('Links with the name “' + tag + '” are counted already.');
+  if (taken.size >= linkLimit) return refuse('Remove a link you no longer use first.');
+  target.searchParams.delete(stripeName);
+  if (onTypeform(target)) target.hash = '';
+  db.prepare('INSERT INTO content_links VALUES(?,?,?,?,?,?)').run(
+    workspace,
+    tag,
+    title,
+    platform,
+    target.href,
+    today,
+  );
+  db.prepare('INSERT OR REPLACE INTO content_link_kept VALUES(?,?,?)').run(
+    workspace,
+    tag,
+    shared.href,
+  );
+  return { url: shared.href, name: tag };
 }
 export function addLink(db: DatabaseSync, workspace: string, input: unknown, today: string) {
   const { url, label, platform, after } = read(
@@ -106,6 +161,9 @@ export function addLink(db: DatabaseSync, workspace: string, input: unknown, tod
   const title = plainTitle(label, '');
   const same = after === undefined ? undefined : linkTarget(db, workspace, after);
   if (after !== undefined && !same) return refuse('The link of the first post was deleted.');
+  // Its first days were not counted, so there is nothing fair to compare with.
+  if (after !== undefined && keptLinks(db, workspace).has(after))
+    return refuse('A link you made elsewhere cannot be compared. Make a new link instead.');
   const target = same ? new URL(same) : destination(url ?? '');
   if (!title) return refuse('Give this link a name, such as the title of the post.');
   if (!target) return refuse('Paste the https address of your booking page, form or shop.');
@@ -152,6 +210,7 @@ export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
   const target = linkTarget(db, workspace, tag);
   db.prepare('DELETE FROM content_links WHERE workspace=? AND tag=?').run(workspace, tag);
   db.prepare('DELETE FROM content_link_posts WHERE workspace=? AND tag=?').run(workspace, tag);
+  db.prepare('DELETE FROM content_link_kept WHERE workspace=? AND tag=?').run(workspace, tag);
   db.prepare('DELETE FROM content_link_follow WHERE workspace=?1 AND (tag=?2 OR first=?2)').run(
     workspace,
     tag,
@@ -305,6 +364,14 @@ export function saveLinkTests(
   );
   for (const [name, day] of tests) if (own.has(name)) save.run(workspace, name, source, day);
 }
+/** Links made elsewhere, with the address that the owner shared. */
+const keptLinks = (db: DatabaseSync, workspace: string) =>
+  new Map(
+    db
+      .prepare('SELECT tag,url FROM content_link_kept WHERE workspace=?')
+      .all(workspace)
+      .map((row) => [String(row.tag), String(row.url)]),
+  );
 export const linkTags = (db: DatabaseSync, workspace: string) =>
   new Set(
     db
@@ -476,6 +543,8 @@ export interface LinkReport {
     target: string;
     url: string;
     created: string;
+    /** Made elsewhere and shared before we counted it. */
+    kept: boolean;
     /** Null when no service has told us about links since this one was made. */
     count: number | null;
     /** The same address with a name that is left out of every count. */
@@ -550,6 +619,7 @@ export function linkReport(
     if (tag && (source === fromFile || sources.includes(source)))
       byTag.set(tag, (byTag.get(tag) ?? 0) + count);
   }
+  const keptUrls = keptLinks(db, workspace);
   const links = db
     .prepare(
       'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created DESC,rowid DESC',
@@ -564,8 +634,9 @@ export function linkReport(
         platform,
         where: platformLabel(platform),
         target: String(row.url),
-        url: taggedUrl(String(row.url), tag, platform),
+        url: keptUrls.get(tag) ?? taggedUrl(String(row.url), tag, platform),
         created: String(row.created),
+        kept: keptUrls.has(tag),
         count: byTag.get(tag) ?? (spans.some(({ last }) => last >= String(row.created)) ? 0 : null),
         test: taggedUrl(String(row.url), testName(String(row.url)), 'test'),
         tested: tested.get(testName(String(row.url))) ?? null,
@@ -676,6 +747,9 @@ export function exportLinks(db: DatabaseSync, workspace: string) {
       .prepare(
         'SELECT tag,label,platform,url,created FROM content_links WHERE workspace=? ORDER BY created,tag',
       )
+      .all(workspace),
+    shared: db
+      .prepare('SELECT tag,url FROM content_link_kept WHERE workspace=? ORDER BY tag')
       .all(workspace),
     followUps: db
       .prepare('SELECT tag,first FROM content_link_follow WHERE workspace=? ORDER BY tag')

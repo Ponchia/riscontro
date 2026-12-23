@@ -21,6 +21,7 @@ import {
   addLink,
   chooseLinkPost,
   heardPlaces,
+  keepLink,
   ledByPost,
   linkPosts,
   linkReport,
@@ -159,6 +160,19 @@ export async function contentCommand(
     case 'content-link':
       invariant(hasWeeks(owner), 'Choose a result to count first.');
       return addLink(db, id, value, dateInZone(now));
+    case 'content-link-keep': {
+      invariant(hasWeeks(owner), 'Choose a result to count first.');
+      const kept = keepLink(db, id, value, dateInZone(now));
+      // It is out there already, so its last weeks can be read now. A failed read keeps its wait.
+      const soon = users.spend(id, 'linkKeep', +now, 10);
+      const services = connected(users, owner).filter((s) => Object.hasOwn(linkSources, s));
+      if (soon)
+        for (const source of services)
+          db.prepare(
+            'UPDATE jobs SET due=MIN(due,?) WHERE workspace=? AND source=? AND issue IS NULL',
+          ).run(+now, id, source);
+      return { ...kept, soon: soon && services.length > 0 };
+    }
     case 'content-link-test':
       return findTest(users, owner, read(z.string().check(z.maxLength(60)), value), now, fetcher);
     case 'content-unlink':

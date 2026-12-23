@@ -226,6 +226,44 @@ export function standouts(el, parent, report, goal, limit = 3) {
   for (const post of report.best.slice(0, limit))
     parent.append(postLine(el, post, report.platforms, goal));
 }
+/** What each topic or format brought. A single post says nothing about its topic. */
+export function ledByKind({ posts, results, goal }, kind) {
+  const saved = new Map(posts.map((post) => [post.id, post]));
+  const groups = new Map();
+  for (const link of results.links) {
+    if (link.count === null || !link.posts.length) continue;
+    const names = new Set(link.posts.map(({ id }) => saved.get(id)?.[kind]));
+    const [name] = names;
+    // A link in posts about different things belongs to none of them.
+    if (names.size > 1 || !name) continue;
+    const group = groups.get(name) ?? { count: 0, posts: new Set() };
+    group.count += link.count;
+    for (const { id } of link.posts) group.posts.add(id);
+    groups.set(name, group);
+  }
+  const rows = [...groups]
+    .filter(([, group]) => group.posts.size > 1)
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+  if (rows.length < 2 || !rows[0][1].count) return '';
+  return (
+    'By ' +
+    kind +
+    ': ' +
+    rows
+      .slice(0, 5)
+      .map(
+        ([name, group]) =>
+          (kind === 'topic' ? '#' : '') +
+          name +
+          ' ' +
+          outcomes(group.count, goal) +
+          ' from ' +
+          many(group.posts.size),
+      )
+      .join(' · ') +
+    '.'
+  );
+}
 /** Reach and results often point to different posts. Say so when the numbers do. */
 export function contrast(posts, goal) {
   const known = posts.filter((post) => post.led && post.led.count !== null && !post.led.shared);
@@ -388,13 +426,17 @@ export function contentPanel(
     }
     const other = contrast(report.posts, goal);
     if (other) area.append(el('p', other));
+    const kinds = ['topic', 'format'].map((kind) => ledByKind(report, kind)).filter(Boolean);
+    for (const line of kinds) area.append(el('p', line));
+    if (kinds.length)
+      area.append(hint('Only posts whose link was counted. Small numbers change easily.'));
     const named = counted.filter((c) => c.names && c.total);
     for (const { label, total, through, without, unknown } of named)
       area.append(
         hint(
           [
             label + ' · ' + amount(total) + ' ' + goal + ' in this period.',
-            amount(through) + ' came through a link made here.',
+            amount(through) + ' came through one of these links.',
             ...(without ? [amount(without) + ' came without one of these links.'] : []),
             ...(unknown
               ? ['For ' + amount(unknown) + ' we could not check which link was used.']
@@ -444,6 +486,7 @@ export function contentPanel(
         ),
       );
     makeLink(report);
+    keepLink(report);
     heard(report);
     review(report);
   }
@@ -497,7 +540,7 @@ export function contentPanel(
       el(
         'small',
         link.where +
-          ' · made ' +
+          (link.kept ? ' · your own link, added ' : ' · made ') +
           shortDate(link.created) +
           (link.tested
             ? ' · tested ' + shortDate(link.tested)
@@ -505,7 +548,8 @@ export function contentPanel(
               ? ' · not tested'
               : ''),
       ),
-      ...(link.posts.length
+      // A post with the same name says nothing new.
+      ...(link.posts.some((post) => post.title !== link.label)
         ? [
             el(
               'small',
@@ -573,14 +617,17 @@ export function contentPanel(
     );
     await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
   }
-  function linkFields(f, report, chosen) {
+  function linkFields(f, report, chosen, shared = false) {
     const fields = el('div', '', 'split');
     f.append(fields);
-    field(fields, 'Which post is it for?', 'label').maxLength = 80;
-    const where = field(fields, 'Where will you share it?', 'platform', [
-      ...places(report),
-      ['other', 'Somewhere else'],
-    ]);
+    field(fields, shared ? 'Which post is it in?' : 'Which post is it for?', 'label').maxLength =
+      80;
+    const where = field(
+      fields,
+      shared ? 'Where did you share it?' : 'Where will you share it?',
+      'platform',
+      [...places(report), ['other', 'Somewhere else']],
+    );
     if (chosen && [...where.options].some((option) => option.value === chosen))
       where.value = chosen;
   }
@@ -628,6 +675,36 @@ export function contentPanel(
     );
     const add = form(section, 'Make link', (v) => saveLink(v, { after }));
     linkFields(add.f, report, platform);
+    add.end();
+  }
+  /** Most people have shared links before. Those posts should not start from nothing. */
+  function keepLink(report) {
+    const section = box(area, 'Count a link you already shared');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'For links with a campaign name (utm_campaign) of your own. The link stays as it is. ' +
+          'If several posts use the same name, they are counted together.',
+      ),
+    );
+    const add = form(section, 'Count this link', async (v) => {
+      const { name, soon } = await api('content-link-keep', v);
+      changed();
+      await refresh(
+        'We count “' +
+          name +
+          '” now. ' +
+          (soon
+            ? 'Results of the last four weeks appear in a few minutes.'
+            : 'Results appear after the next update.'),
+      );
+    });
+    linkFields(add.f, report, '', true);
+    const target = field(add.f, 'The whole link, as it is in the post', 'url');
+    target.placeholder = 'https://calendly.com/yourname/first-call?utm_campaign=spring';
+    target.maxLength = 600;
+    target.autocapitalize = 'off';
+    target.spellcheck = false;
     add.end();
   }
   function makeLink(report) {

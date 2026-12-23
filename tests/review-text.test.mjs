@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewText } from '../web/content.js';
+import { contrast, ledByKind, reviewText } from '../web/content.js';
 
 const link = (label, count) => ({ label, where: 'LinkedIn', count });
 const report = {
@@ -52,4 +52,46 @@ test('a review without numbers claims nothing', () => {
     text,
     'Bookings and posts until 21 Dec 2024\n\nNo weekly number of bookings yet.\n2 posts published.',
   );
+});
+
+test('topics add up what their links brought, and a shared link counts once', () => {
+  const posts = [
+    ['a', 'pricing'],
+    ['b', 'pricing'],
+    ['c', 'stories'],
+    ['d', 'stories'],
+    ['e', 'alone'],
+  ].map(([id, topic]) => ({ id, topic }));
+  const led = (count, ...ids) => ({ count, posts: ids.map((id) => ({ id })) });
+  const by = (...links) => ledByKind({ goal: 'enquiries', posts, results: { links } }, 'topic');
+  assert.equal(
+    by(led(3, 'a', 'b'), led(1, 'c'), led(0, 'd'), led(9, 'e')),
+    'By topic: #pricing 3 enquiries from 2 posts · #stories 1 enquiry from 2 posts.',
+  );
+  // Across topics, unread or in a post we do not list: it belongs to no topic.
+  assert.equal(
+    by(led(3, 'a', 'b'), led(5, 'b', 'c'), led(0, 'c', 'd'), led(null, 'c'), led(2, 'gone')),
+    'By topic: #pricing 3 enquiries from 2 posts · #stories 0 enquiries from 2 posts.',
+  );
+  assert.equal(by(led(3, 'a', 'b'), led(1, 'c')), ''); // One post is not a topic.
+  assert.equal(by(led(0, 'a', 'b'), led(0, 'c', 'd')), '');
+});
+test('reach and results are contrasted only when they point to different posts', () => {
+  const post = (title, multiple, count, shared = false) => ({
+    title,
+    multiple,
+    label: 'YouTube',
+    led: { count, shared },
+  });
+  assert.equal(
+    contrast([post('Quiet', 0.8, 4), post('Viral', 5, 0)], 'bookings'),
+    '“Quiet” brought 4 bookings. “Viral” did better on YouTube (5×) and brought 0.',
+  );
+  for (const posts of [
+    [post('Both', 5, 4), post('Neither', 0.8, 0)],
+    [post('One', 0.8, 1), post('Viral', 5, 0)], // One result can be luck.
+    [post('Shared', 0.8, 4, true), post('Viral', 5, 0)],
+    [post('Quiet', 0.8, 4), post('Unread', 5, null)],
+  ])
+    assert.equal(contrast(posts, 'bookings'), '');
 });

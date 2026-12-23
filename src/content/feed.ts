@@ -39,7 +39,7 @@ export function plainTitle(value: string, fallback = 'Untitled') {
 export function linkNames(source: string): { names?: string[] } {
   // An address inside HTML inside a feed is encoded twice.
   const found = decode(decode(source)).matchAll(
-    /[?&#](?:utm_campaign|client_reference_id)=([a-z0-9-]{1,60})(?![\w%-])/g,
+    /[?&#](?:utm_campaign|client_reference_id)=([a-z0-9](?:[\w.-]{0,58}[\w-])?)(?!\.?[\w%-])/gi,
   );
   const names = [...new Set([...found].map((match) => match[1]!))];
   return names.length ? { names } : {};

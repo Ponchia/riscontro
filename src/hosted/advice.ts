@@ -16,7 +16,7 @@ import { hasWeeks, type Accounts, type Owner } from './accounts.js';
 /** One result can be luck. Two through the same link are worth a second post. */
 const minimumThrough = 2;
 export function linkSuggestion(
-  links: { tag: string; label: string; where: string; count: number | null }[],
+  links: { tag: string; label: string; where: string; count: number | null; kept?: boolean }[],
   goal: string,
 ): Suggestion | undefined {
   const top = links[0];
@@ -32,7 +32,8 @@ export function linkSuggestion(
       top.count +
       ' ' +
       goal +
-      ' in the last 90 days, more than any other link. Make a new link for the next post, so you can compare them.',
+      ' in the last 90 days, more than any other link. Make a new link for the next post' +
+      (top.kept ? ' too.' : ', so you can compare them.'),
   };
 }
 /** After "Done", the new post needs its own link to the same offer. */
@@ -54,6 +55,7 @@ function nextLink(
         ? link.tag === name
         : aboutPost && carried.get(link.tag)?.some(({ id }) => id === name),
     );
+    if (first?.kept) return undefined;
     if (first)
       return follows.some((next) => next.first.tag === first.tag && next.created >= day)
         ? undefined
