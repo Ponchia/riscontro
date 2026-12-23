@@ -113,6 +113,11 @@ const names = {
   hubspot: 'HubSpot contacts',
   eventbrite: 'Eventbrite',
   polar: 'Polar',
+  savvycal: 'SavvyCal',
+  tidycal: 'TidyCal',
+  luma: 'Luma',
+  teachable: 'Teachable',
+  opencollective: 'Open Collective',
   dependents: 'Package dependents',
   health: 'Website health',
   mailchimp: 'Mailchimp',
@@ -477,7 +482,7 @@ export function workspace(model, request, load, run, resume) {
           (s.source === 'matomo' && s.metric === 'visits')) &&
           model.source === 'manual') ||
         ((s.source === 'forms' || s.source === 'netlify') && s.metric === model.goal) ||
-        (['cal', 'calcom', 'calendly', 'acuity'].includes(s.source) &&
+        (['cal', 'calcom', 'calendly', 'acuity', 'savvycal', 'tidycal'].includes(s.source) &&
           model.goal === 'bookings' &&
           s.metric === 'bookings') ||
         ([
@@ -489,6 +494,9 @@ export function workspace(model, request, load, run, resume) {
           'gumroad',
           'polar',
           'eventbrite',
+          'luma',
+          'teachable',
+          'opencollective',
         ].includes(s.source) &&
           s.metric === model.goal) ||
         (s.source === 'plausible' && s.metric === 'goals');
@@ -855,20 +863,31 @@ export function workspace(model, request, load, run, resume) {
       eventbrite:
         'In Eventbrite open Account settings, then Developer links, then API keys, and copy the private token.',
       polar: 'In Polar create an organization access token with orders:read only.',
+      savvycal:
+        'In SavvyCal open Settings, then Developer settings, and create a personal access token.',
+      tidycal:
+        'In TidyCal open Integrations, Advanced, Manage API keys, and create a personal token.',
+      luma: 'In Luma open the settings of your calendar, then API keys. A key covers one calendar.',
+      teachable: 'In Teachable open Settings, then API, and create a key.',
+      opencollective:
+        'Paste the address of your public page. No key is needed. We count new contributions.',
       slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
     };
     source.onchange = () => {
       area.replaceChildren(
         hint([guides[source.value], p.keys.states?.[source.value]].filter(Boolean).join(' ')),
       );
-      const key = field(
-        area,
-        source.value === 'slack' ? 'Webhook address' : 'Key',
-        'key',
-        'password',
-      );
-      key.autocomplete = 'off';
-      key.maxLength = 2000;
+      if (source.value === 'opencollective') field(area, 'Public page', 'page');
+      else {
+        const key = field(
+          area,
+          source.value === 'slack' ? 'Webhook address' : 'Key',
+          'key',
+          'password',
+        );
+        key.autocomplete = 'off';
+        key.maxLength = 2000;
+      }
       if (source.value === 'plausible') {
         field(
           area,
@@ -888,7 +907,20 @@ export function workspace(model, request, load, run, resume) {
           ['us', 'Standard (US)'],
           ['eu', 'Europe'],
         ]);
-      if (['calcom', 'tally', 'gumroad', 'acuity', 'fillout', 'eventbrite'].includes(source.value))
+      if (
+        [
+          'calcom',
+          'tally',
+          'gumroad',
+          'acuity',
+          'fillout',
+          'eventbrite',
+          'savvycal',
+          'tidycal',
+          'luma',
+          'teachable',
+        ].includes(source.value)
+      )
         area.append(
           hint(
             'This kind of key can also make changes in ' +

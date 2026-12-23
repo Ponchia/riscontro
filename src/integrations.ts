@@ -75,6 +75,11 @@ export const resultStates: Record<OutcomeSource, TestState> = {
   hubspot: never(),
   eventbrite: never(),
   polar: never(),
+  savvycal: never(),
+  tidycal: never(),
+  luma: never('Luma includes its API in Luma Plus only.'),
+  teachable: never('Teachable includes its API from the Growth plan.'),
+  opencollective: seen('2026-12-23'),
 };
 export const connectorStates: Record<Provider, TestState> = {
   github: seen(today),
@@ -134,6 +139,11 @@ const names: Record<string, string> = {
   hubspot: 'HubSpot',
   eventbrite: 'Eventbrite',
   polar: 'Polar',
+  savvycal: 'SavvyCal',
+  tidycal: 'TidyCal',
+  luma: 'Luma',
+  teachable: 'Teachable',
+  opencollective: 'Open Collective',
   github: 'GitHub',
   npm: 'npm',
   artifacthub: 'Artifact Hub',

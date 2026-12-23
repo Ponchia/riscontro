@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Count bookings from SavvyCal and TidyCal, registrations from Luma, course
+  sales from Teachable and contributions from Open Collective. Open Collective
+  needs only the address of the public page.
+- See which posts led to SavvyCal bookings, Luma registrations and Tally answers.
+
 ## 0.2.0-beta.7 — Which posts bring in clients
 
 - Get a shorter weekly email as an expert or creator: one result, one suggestion

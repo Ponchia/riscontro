@@ -5,7 +5,7 @@ import type { Fetcher } from '../http.js';
 import { parseConfig } from '../config.js';
 import { RiscontroError, invariant } from '../errors.js';
 import { addDays, dateInZone } from '../time.js';
-import { toolsSchema, type Tools } from './settings.js';
+import { accountName, toolsSchema, type Tools } from './settings.js';
 import { analytics, channels } from './providers.js';
 import { isOutcomeSource, outcomes } from './outcomes.js';
 
@@ -39,6 +39,8 @@ export function unseal(users: Accounts, bound: string, value: string) {
 
 const key = z.string().check(z.minLength(8), z.maxLength(400), z.regex(/^[\x21-\x7e]+$/));
 const region = z.enum(['us', 'eu']);
+/** Services that do not document the form of their keys. */
+const token = z.string().check(z.regex(/^[\x21-\x7e]{16,2000}$/));
 const forms = {
   plausible: z.strictObject({
     key,
@@ -87,6 +89,11 @@ const forms = {
   }),
   eventbrite: z.strictObject({ key: z.string().check(z.regex(/^[A-Z0-9]{16,40}$/)) }),
   polar: z.strictObject({ key: z.string().check(z.regex(/^polar_oat_[A-Za-z0-9_-]{16,200}$/)) }),
+  savvycal: z.strictObject({ key: token }),
+  tidycal: z.strictObject({ key: token }),
+  luma: z.strictObject({ key: token }),
+  teachable: z.strictObject({ key: token }),
+  opencollective: z.strictObject({ page: z.string().check(z.maxLength(300)) }),
   slack: z.strictObject({
     key: z
       .string()
@@ -99,6 +106,18 @@ const forms = {
 };
 type Source = keyof typeof forms;
 export const ownKeys = Object.keys(forms) as Source[];
+const plainKeys = {
+  calcom: 1,
+  calendly: 1,
+  gumroad: 1,
+  hubspot: 1,
+  eventbrite: 1,
+  polar: 1,
+  savvycal: 1,
+  tidycal: 1,
+  luma: 1,
+  teachable: 1,
+};
 const needsSite = (source: string) => source === 'plausible' || source === 'umami';
 
 function grantFor(source: Source, input: unknown, host: string | null): Partial<Tools> {
@@ -113,8 +132,15 @@ function grantFor(source: Source, input: unknown, host: string | null): Partial<
   const value = parsed.data as Record<string, string | undefined>;
   if (source === 'stripe') return { stripe: value.key };
   if (source === 'slack') return { slack: value.key };
-  if (['calcom', 'calendly', 'gumroad', 'hubspot', 'eventbrite', 'polar'].includes(source))
-    return { [source]: value.key };
+  if (source === 'opencollective') {
+    const page = value.page!.trim().toLowerCase();
+    const name = accountName.safeParse(
+      /^https:\/\/(?:www\.)?opencollective\.com\/([^/?#]+)/.exec(page)?.[1] ?? page,
+    );
+    if (!name.success) throw new RiscontroError('CONFIG', 'Copy the address of the public page.');
+    return { opencollective: name.data };
+  }
+  if (Object.hasOwn(plainKeys, source)) return { [source]: value.key };
   if (source === 'acuity') return { acuity: { key: value.key!, user: value.user! } };
   if (['typeform', 'tally', 'jotform', 'fillout'].includes(source)) {
     // People copy the form's address. Its last part is the ID.
