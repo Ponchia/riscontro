@@ -7,21 +7,23 @@
 [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=riscontro) ·
 [Documentation](docs/README.md)
 
-**See which of your posts, pages and releases worked.**
+**See which of your posts bring in clients.**
 
-Riscontro is private analytics for people who share their work online. It
-reads aggregate counts from the places you publish, keeps the history in
-SQLite and suggests one thing to check next. It never tracks visitors.
+Riscontro is for consultants, teachers and others who publish to win work. It
+compares each post with your own usual result, counts the bookings and enquiries
+that came through its link and suggests one thing to try each week. It never
+tracks visitors. Small businesses and open-source projects can use it too.
 
-| You are                | You can                                                                                                              |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| An expert or creator   | [Compare each post](docs/content.md) with your usual result across YouTube, LinkedIn, newsletters, podcasts and more |
-| A small business       | [Compare weekly visits](docs/hosted.md#for-a-website-owner) with bookings, calls or orders, then test one change     |
-| An open-source project | [Review a release](docs/project-reviews.md) across GitHub, npm and your website, with missing days left visible      |
+| You are                | You can                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An expert or creator   | [See what a post led to](docs/content.md#see-what-a-post-led-to) and compare it with your usual result across YouTube, LinkedIn, newsletters and podcasts |
+| A small business       | [Compare weekly visits](docs/hosted.md#for-a-website-owner) with bookings, calls or orders, then test one change                                          |
+| An open-source project | [Review a release](docs/project-reviews.md) across GitHub, npm and your website, with missing days left visible                                           |
 
 The browser workspace is an [invited pilot](docs/hosted.md) you can host
-yourself. The command line runs on your machine. Content comparison is in the
-source build and not yet in the npm release:
+yourself. Counting what a post led to and the weekly suggestion need it. The
+command line compares posts on your machine. Content comparison is in the source
+build and not yet in the npm release:
 
 ```sh
 git clone https://github.com/Ponchia/riscontro.git && cd riscontro

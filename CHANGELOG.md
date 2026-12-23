@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0-beta.7 — Which posts bring in clients
+
 - Get a shorter weekly email as an expert or creator: one result, one suggestion
   and one link. The link opens a page where you enter the week's number with
   one tap, without signing in. In English, Italian, German and French.
