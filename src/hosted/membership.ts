@@ -209,12 +209,13 @@ export function stopAll(users: Accounts, id: string) {
   db.prepare(
     'INSERT INTO links(workspace,stop) VALUES(?,1) ON CONFLICT(workspace) DO UPDATE SET stop=1,notify=0',
   ).run(id);
-  // Followed accounts, personal keys and the public page go. Saved posts and their counts stay.
+  // Followed accounts, personal keys the public page and the email link go. Saved posts and their counts stay.
   for (const table of [
     'authorizations',
     'credentials',
     'content_accounts',
     'pages',
+    'week_links',
     'consent',
     'shares',
     'favorites',

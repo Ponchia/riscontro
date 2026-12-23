@@ -10,6 +10,7 @@ import { adviceText } from '../src/hosted/briefing.js';
 import { HostedService } from '../src/hosted/service.js';
 import { availableSources, supplement } from '../src/hosted/sources.js';
 import { toolsFor } from '../src/hosted/vault.js';
+import { stopAll } from '../src/hosted/membership.js';
 import type { Fetcher } from '../src/http.js';
 import type { Services } from '../src/hosted/settings.js';
 import { now } from './helpers.js';
@@ -473,7 +474,10 @@ test('the weekly email carries one result, one suggestion and a link that can do
     assert.equal((await open(path, undefined, {}, at)).status, 404);
   }
   const last = mails.at(-1)!.match(/(\/w\/[\w-]{22})\n/)![1]!;
+  assert.equal((await open(last, undefined, {}, monday(3))).status, 200);
   assert.equal((await open(last, undefined, {}, monday(5.1))).status, 404); // Expired.
+  stopAll(users, id);
+  assert.equal((await open(last, undefined, {}, monday(3))).status, 404);
 });
 test('every suggestion has a text without titles in each language', () => {
   for (const language of ['en', 'it', 'de', 'fr'])
