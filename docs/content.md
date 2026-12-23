@@ -4,17 +4,17 @@ Lifecycle: current
 
 Riscontro compares each video, post, article, episode or newsletter with your
 own usual result on the same platform. Use it in a [hosted workspace](hosted.md)
-or from the command line. This feature needs a source build. The published
-npm beta.6 package does not include it.
+or from the command line, starting with npm version 0.2.0-beta.7.
 
 ## Start on the command line
 
-Try the synthetic report, then follow one public account.
+[Install the package](quickstart.md), try the synthetic report, then follow one
+public account.
 
 ```sh
-node dist/cli.js content --demo
-node dist/cli.js content add https://bsky.app/profile/name.bsky.social
-node dist/cli.js content
+npx riscontro content --demo
+npx riscontro content add https://bsky.app/profile/name.bsky.social
+npx riscontro content
 ```
 
 `content sync` reads every followed account again. Run it daily if you want a
@@ -129,7 +129,7 @@ On the command line the key stays in your environment and is never saved:
 
 ```sh
 export BEEHIIV_API_KEY='...'
-node dist/cli.js content add beehiiv
+npx riscontro content add beehiiv
 ```
 
 The other names follow the same pattern, for example `KIT_API_KEY`. Most of
@@ -167,7 +167,7 @@ also works for Substack and other tools. On the command
 line, name the columns:
 
 ```sh
-node dist/cli.js content import --input letters.csv \
+npx riscontro content import --input letters.csv \
   --platform newsletter --columns "date=Sent at,title=Subject,views=Opens"
 ```
 

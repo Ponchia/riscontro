@@ -10,7 +10,7 @@ Enter public identifiers only. Download `riscontro.config.json` for anonymous
 collection or use the generated initialization command. Check the plan first.
 
 Install Node.js 24.15 or newer. In an empty directory you control, run
-`npm install --save-exact @ponchia/riscontro@0.2.0-beta.6`. Avoid global installs
+`npm install --save-exact @ponchia/riscontro@0.2.0-beta.7`. Avoid global installs
 when client configuration refers to a project-local binary.
 
 | Goal                                          | Command                                                                                 |
@@ -24,7 +24,7 @@ when client configuration refers to a project-local binary.
 Skip initialization if you saved the downloaded file in this directory.
 Otherwise pick one initialization command and append `--config riscontro.config.json`.
 Substitute a lowercase project ID and real source names. The builder already
-includes the path flags required by beta.6. Review the generated
+includes the path flags. Review the generated
 `riscontro.config.json`. Initialization refuses to overwrite a
 file. For existing portfolios, edit the [configuration](configuration.md) instead.
 Keep configuration, databases, exports and credentials outside version control.
