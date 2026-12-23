@@ -26,6 +26,8 @@
 - Compare new posts by their first seven days, so older posts have no head
   start. From day two, show how a new post does against others at the same age.
 - Read Buttondown opens and clicks for keys made with its current API version.
+- Import a file correctly when a caption names a date or a version number. Such
+  text could swap the day and month of every post, or refuse a clear file.
 - Say which services create an API key only on a paid plan, before you connect them.
 - Say for every integration whether it was tested with a real account, in the
   docs, in `riscontro integrations` and beside each service you connect.

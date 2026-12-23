@@ -241,6 +241,13 @@ test('unknown tables need matched columns, and unclear dates or numbers are refu
   ]);
   const map = (text: string) => readPosts(bytes(text), { platform: 'newsletter', columns });
   await assert.rejects(map('a,b,c\nOne,3/4/2026,1\n'), /two ways/);
+  // Text that names a date or a version does not say how the file writes its dates.
+  await assert.rejects(map('a,b,c\nWorkshop 13.3.2026,3/4/2026,1\n'), /two ways/);
+  const release = await map('a,b,c\nRelease 1.2.10,3/14/2026 9:05 AM,1\nNext,3/4/2026,2\n');
+  assert.deepEqual('rows' in release && release.rows.map((row) => row.date), [
+    '2026-03-14',
+    '2026-03-04',
+  ]);
   await assert.rejects(map('a,b,c\nOne,2026-03-04,1.2K\n'), /Row 2: views/);
   await assert.rejects(map('a,b,c\nOne,4 March,1\n'), /day, month and year/);
   await assert.rejects(readPosts(bytes('nothing here')), /no posts/);

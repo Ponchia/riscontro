@@ -29,11 +29,17 @@ const iso = (y, m, d) => {
   return value.toISOString().slice(0, 10);
 };
 const numeric = /(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/g;
-/** 3/4/2026 is March or April. Only another date in the same file can settle it. */
+const clock = /\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?/gi;
+/** 3/4/2026 is March or April. Only another date in the same file can settle it.
+ * A caption may name a date or a version such as 1.2.10, so text never counts. */
 function dayFirst(cells) {
   let first, second;
   for (const cell of cells)
-    if (typeof cell === 'string' && cell.length < 200)
+    if (
+      typeof cell === 'string' &&
+      cell.length < 200 &&
+      !/[\p{L}\p{N}]/u.test(cell.replace(numeric, '').replace(clock, ''))
+    )
       for (const [, a, mark, b] of cell.matchAll(numeric)) {
         if (Number(a) > 12 || mark === '.') first = true;
         if (Number(b) > 12) second = true;
