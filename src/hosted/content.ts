@@ -102,6 +102,9 @@ export async function contentCommand(
               heardPlaces,
               results: linkReport(db, id, report.window.from, report.window.to),
               counted: counted(users, owner, report.window),
+              naming: (Object.keys(linkSources) as OutcomeSource[])
+                .filter((source) => outcomeSources[source].goal === owner.goal)
+                .map(serviceName),
             }
           : {}),
       };

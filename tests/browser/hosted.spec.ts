@@ -533,6 +533,7 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     // A link for one post, and what people said when asked.
     await panel.getByText('Make a link for a post').click();
     await panel.getByLabel('Which post is it for?').fill('Lesson 2');
+    await panel.getByLabel('Where will you share it?').selectOption('youtube');
     await panel.getByLabel('Your booking page, form or shop').fill('calendly.com/ada/first-call');
     await button('Make link').click();
     await expect(panel).toContainText(

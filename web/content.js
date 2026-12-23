@@ -199,7 +199,7 @@ export function contentPanel(
     manual(report, false);
   }
   function results(report) {
-    const { goal, results: found, counted } = report;
+    const { goal, results: found, counted, naming } = report;
     if (!goal) return;
     area.append(el('h3', 'What led to ' + goal));
     const lines = el('div', '', 'link-rows');
@@ -234,9 +234,15 @@ export function contentPanel(
     if (!counted.length && found.links.length)
       area.append(
         hint(
-          'Connect the service that receives your ' +
-            goal +
-            ' under Sources. Calendly, Cal.com, Typeform, Fillout and Polar can name the link somebody used.',
+          naming.length
+            ? 'To count ' +
+                goal +
+                ' for each link, connect ' +
+                naming.join(' or ') +
+                ' under Sources.'
+            : 'No service we read counts ' +
+                goal +
+                ' for each link yet. Ask people how they found you, and add it below.',
         ),
       );
     if (found.heard.length)
