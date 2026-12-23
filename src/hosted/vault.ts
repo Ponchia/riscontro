@@ -8,6 +8,7 @@ import { addDays, dateInZone } from '../time.js';
 import { accountName, toolsSchema, type Tools } from './settings.js';
 import { analytics, channels } from './providers.js';
 import { isOutcomeSource, outcomes } from './outcomes.js';
+import { isPaymentSource, payhipSignature } from './payments.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const vaultKey = (users: Accounts) => users.services.vaultKey ?? users.services.google?.vaultKey;
@@ -94,6 +95,9 @@ const forms = {
   luma: z.strictObject({ key: token }),
   teachable: z.strictObject({ key: token }),
   opencollective: z.strictObject({ page: z.string().check(z.maxLength(300)) }),
+  kofi: z.strictObject({ key: z.string().check(z.regex(/^[A-Za-z0-9-]{20,80}$/)) }),
+  buymeacoffee: z.strictObject({ key: token }),
+  payhip: z.strictObject({ key: token }),
   slack: z.strictObject({
     key: z
       .string()
@@ -117,6 +121,8 @@ const plainKeys = {
   tidycal: 1,
   luma: 1,
   teachable: 1,
+  kofi: 1,
+  buymeacoffee: 1,
 };
 const needsSite = (source: string) => source === 'plausible' || source === 'umami';
 
@@ -141,6 +147,7 @@ function grantFor(source: Source, input: unknown, host: string | null): Partial<
     return { opencollective: name.data };
   }
   if (Object.hasOwn(plainKeys, source)) return { [source]: value.key };
+  if (source === 'payhip') return { payhip: payhipSignature(value.key!) };
   if (source === 'acuity') return { acuity: { key: value.key!, user: value.user! } };
   if (['typeform', 'tally', 'jotform', 'fillout'].includes(source)) {
     // People copy the form's address. Its last part is the ID.
@@ -212,7 +219,8 @@ export async function saveKey(
         fetcher,
       );
     else if (isOutcomeSource(source)) await outcomes(source, grant as Tools, now, fetcher);
-    else if (source !== 'slack') await channels(source, grant as Tools, now, fetcher);
+    else if (source !== 'slack' && !isPaymentSource(source))
+      await channels(source, grant as Tools, now, fetcher);
   } catch (error) {
     if (error instanceof RiscontroError && error.message === 'Financial report truncated.')
       throw new RiscontroError(

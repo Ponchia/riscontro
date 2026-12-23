@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Accounts, Owner } from './accounts.js';
 import { invariant } from '../errors.js';
 import { isOutcomeSource, outcomeSources } from './outcomes.js';
+import { paymentMetrics } from './payments.js';
 import { day, addDays, dateInZone, days } from '../time.js';
 import { dailyStart, firstReviewDay, lastWeek, type Checkin } from './history.js';
 
@@ -31,6 +32,9 @@ export const feeds: Record<string, string[]> = {
   luma: ['signups'],
   teachable: ['orders'],
   opencollective: ['orders'],
+  kofi: paymentMetrics,
+  buymeacoffee: paymentMetrics,
+  payhip: paymentMetrics,
   sponsors: ['started', 'cancelled'],
   mailchimp: ['sent', 'clicks', 'unsubscribed'],
   stripe: ['payments', 'refunds', 'fees'],

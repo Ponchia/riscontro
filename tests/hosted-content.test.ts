@@ -1,4 +1,5 @@
 import { test, type TestContext } from 'node:test';
+import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -397,6 +398,97 @@ test('Open Collective needs the address of a public page and nothing else', asyn
   assert.equal(await add('https://example.org/studio'), 400);
   assert.equal(await add('../studio'), 400);
   assert.deepEqual(asked, ['studio', 'studio']);
+});
+
+test('Ko-fi, Buy Me a Coffee and Payhip payments count once, without names, amounts or keys', async (t) => {
+  const { root, users, login } = await fixture(t, async () => new Response(feed()), {
+    vaultKey: 'v'.repeat(40),
+  });
+  const app = new HostedService(root, users, origin);
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'orders', accounts: [] });
+  const id = (await a.me()).portal.id;
+  const token = '11111111-2222-4333-8444-555555555555',
+    secret = 's'.repeat(32),
+    payhip = 'payhip-api-key-example';
+  const post = async (source: string, body: string, headers: Record<string, string> = {}) =>
+    (
+      await app.respond(
+        new Request(origin + '/hooks/' + source + '/' + id, { method: 'POST', body, headers }),
+        now,
+      )
+    ).status;
+  const kofi = (change: object) =>
+    post(
+      'kofi',
+      new URLSearchParams({
+        data: JSON.stringify({
+          verification_token: token,
+          timestamp: now.toISOString(),
+          type: 'Donation',
+          from_name: 'Private Person',
+          email: 'guest@example.org',
+          amount: '5.00',
+          kofi_transaction_id: 'aaaaaaaa-1111-2222-3333-444444444444',
+          ...change,
+        }),
+      }).toString(),
+    );
+  assert.equal(await kofi({}), 403); // Not connected yet.
+  for (const [source, key] of Object.entries({ kofi: token, buymeacoffee: secret, payhip }))
+    assert.deepEqual(await (await a.tool('key', { source, key })).json(), {
+      saved: true,
+      waits: true,
+    });
+  assert.equal(await kofi({ verification_token: 'b'.repeat(36) }), 403);
+  // Ko-fi repeats a call until it gets 200.
+  for (let i = 0; i < 2; i++) assert.equal(await kofi({}), 200);
+  const member = {
+    type: 'Subscription',
+    is_subscription_payment: true,
+    kofi_transaction_id: 'bbbbbbbb-1111-2222-3333-444444444444',
+  };
+  assert.equal(await kofi(member), 200);
+  assert.equal(await kofi({ kofi_transaction_id: '00000000-1111-2222-3333-444444444444' }), 200);
+  assert.equal(await post('kofi', 'data=nonsense'), 400);
+  const coffee = (change: object, key = secret) => {
+    const body = JSON.stringify({
+      event_id: 7,
+      type: 'donation.created',
+      live_mode: true,
+      created: +now / 1000,
+      data: { supporter_name: 'Private Person' },
+      ...change,
+    });
+    return post('buymeacoffee', body, {
+      'x-signature-sha256': createHmac('sha256', key).update(body).digest('hex'),
+    });
+  };
+  assert.equal(await coffee({}, 'another secret'), 403);
+  assert.equal(await coffee({}), 200);
+  assert.equal(await coffee({ event_id: 8, live_mode: false }), 200);
+  assert.equal(await coffee({ event_id: 9, type: 'membership.updated' }), 200);
+  assert.equal(await coffee({ event_id: 10, type: 'donation.refunded' }), 200);
+  const signature = createHash('sha256').update(payhip).digest('hex');
+  const sale = { id: 'ZG', type: 'paid', date: +now / 1000, items: [], email: 'guest@example.org' };
+  assert.equal(await post('payhip', JSON.stringify({ ...sale, signature: 'f'.repeat(64) })), 403);
+  assert.equal(await post('payhip', JSON.stringify(sale)), 403);
+  assert.equal(await post('payhip', JSON.stringify({ ...sale, signature })), 200);
+  const counts = users.db
+    .prepare("SELECT source||'.'||metric AS name,count,tag FROM daily ORDER BY name")
+    .all()
+    .map((row) => [row.name, row.count, row.tag]);
+  assert.deepEqual(counts, [
+    ['buymeacoffee.orders', 1, 'events'],
+    ['buymeacoffee.refunds', 1, 'events'],
+    ['kofi.orders', 1, 'events'],
+    ['kofi.renewals', 1, 'events'],
+    ['payhip.orders', 1, 'events'],
+  ]);
+  const archive = JSON.stringify(await (await a.tool('export', {})).json());
+  assert.doesNotMatch(archive, /Private Person|guest@example|payhip-api-key|11111111-2222/);
+  await a.tool('forget-key', 'kofi');
+  assert.equal(await kofi({ kofi_transaction_id: 'cccccccc-1111-2222-3333-444444444444' }), 403);
 });
 
 test('the weekly email carries one result, one suggestion and a link that can do little else', async (t) => {

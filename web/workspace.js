@@ -118,6 +118,9 @@ const names = {
   luma: 'Luma',
   teachable: 'Teachable',
   opencollective: 'Open Collective',
+  kofi: 'Ko-fi',
+  buymeacoffee: 'Buy Me a Coffee',
+  payhip: 'Payhip',
   dependents: 'Package dependents',
   health: 'Website health',
   mailchimp: 'Mailchimp',
@@ -815,9 +818,19 @@ export function workspace(model, request, load, run, resume) {
       }
     }
     if (!p.keys) return;
+    const hook = (source) => location.origin + '/hooks/' + source + '/' + p.id;
     for (const source of p.keys.saved) {
       const row = el('div', '', 'metric-row');
-      row.append(el('strong', title(source)), el('small', 'Your own key, stored encrypted'));
+      const calls = p.keys.calls.includes(source);
+      row.append(
+        el('strong', title(source)),
+        el('small', calls ? 'Waits for payments' : 'Your own key, stored encrypted'),
+      );
+      if (calls) {
+        const address = field(row, 'Webhook address', 'hook-' + source, 'text', hook(source));
+        address.readOnly = true;
+        address.onfocus = () => address.select();
+      }
       button(row, 'Forget ' + title(source) + ' key', () =>
         save('forget-key', source, 'Key deleted. Saved readings stay in place.'),
       );
@@ -829,10 +842,15 @@ export function workspace(model, request, load, run, resume) {
     );
     const add = form(section, 'Test and save', (v) =>
       save('key', v, (result) =>
-        result.fills
+        result.waits
           ? title(v.source) +
-            ' connected. It fills weeks you have not entered yourself. Your own numbers stay.'
-          : title(v.source) + ' connected. The first check is queued.',
+            ' saved. Copy its webhook address from the list above into ' +
+            title(v.source) +
+            '.'
+          : result.fills
+            ? title(v.source) +
+              ' connected. It fills weeks you have not entered yourself. Your own numbers stay.'
+            : title(v.source) + ' connected. The first check is queued.',
       ),
     );
     const source = field(
@@ -871,6 +889,11 @@ export function workspace(model, request, load, run, resume) {
       teachable: 'In Teachable open Settings, then API, and create a key.',
       opencollective:
         'Paste the address of your public page. No key is needed. We count new contributions.',
+      kofi: 'In Ko-fi open More, then API, then Webhooks, and copy the verification token.',
+      buymeacoffee:
+        'In Buy Me a Coffee open Integrations, create a webhook and copy its signing secret.',
+      payhip:
+        'In Payhip open Settings, then Developer, and copy the API key. We keep only a fingerprint of it.',
       slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
     };
     source.onchange = () => {
@@ -926,6 +949,13 @@ export function workspace(model, request, load, run, resume) {
             'This kind of key can also make changes in ' +
               title(source.value) +
               '. We only read with it. Create one just for this, so you can remove it any time.',
+          ),
+        );
+      if (p.keys.calls.includes(source.value))
+        area.append(
+          hint(
+            title(source.value) +
+              ' reports each new payment and cannot list earlier ones. It must be able to reach this workspace from the internet. Otherwise download your payments there and use Import past weeks.',
           ),
         );
       if (!['plausible', 'umami', 'stripe', 'slack'].includes(source.value))
