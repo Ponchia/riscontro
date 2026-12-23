@@ -373,6 +373,19 @@
               /></label>
               <button>Preview import</button>
             </form>
+            <h3>Count from a sales or booking file</h3>
+            <p>
+              Ko-fi, Patreon, Etsy, Shopify, PayPal and most booking tools let you download your
+              orders or bookings. Choose that CSV or Excel file. It is read on this device, and only
+              weekly totals are sent. Names, addresses and amounts are not.
+            </p>
+            <label
+              >Choose a sales or booking file<input
+                type="file"
+                id="sales"
+                accept=".csv,.tsv,.txt,.xlsx,.zip"
+            /></label>
+            <form id="salesChoices" hidden></form>
             <div id="preview" hidden>
               <h3 id="previewTitle" tabindex="-1"></h3>
               <p id="importNotes"></p>

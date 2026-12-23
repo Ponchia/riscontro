@@ -87,6 +87,7 @@ const hostedFiles = new Set([
   '/hosted.js',
   '/workspace.js',
   '/weekly-csv.js',
+  '/sales-file.js',
   '/netlify.js',
   '/insights.js',
   '/acquisition.js',

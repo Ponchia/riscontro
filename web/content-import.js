@@ -32,7 +32,7 @@ const numeric = /(?<!\d)(\d{1,2})([/.-])(\d{1,2})\2(\d{4}|\d{2})(?!\d)/g;
 const clock = /\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?/gi;
 /** 3/4/2026 is March or April. Only another date in the same file can settle it.
  * A caption may name a date or a version such as 1.2.10, so text never counts. */
-function dayFirst(cells) {
+export function dayFirst(cells) {
   let first, second;
   for (const cell of cells)
     if (
@@ -46,7 +46,7 @@ function dayFirst(cells) {
       }
   return first === second ? undefined : !!first;
 }
-function toDay(cell, order) {
+export function toDay(cell, order) {
   // Spreadsheets count days since 1899-12-30.
   if (typeof cell === 'number')
     return cell > 30000 && cell < 80000
@@ -438,9 +438,8 @@ const lines = (bytes) =>
       .replace(/\r\n?/g, '\n'),
   );
 
-/** With a mapping, reads the first table that has it. Without one, recognizes
- * the file or returns its columns so that the owner can match them. */
-export async function readPosts(bytes, mapping) {
+/** Every table in a CSV, a spreadsheet or an archive of them. */
+export async function openTables(bytes, empty = 'The file has no rows.') {
   let sheets;
   if (isZip(bytes)) {
     const zip = unzip(bytes);
@@ -453,17 +452,24 @@ export async function readPosts(bytes, mapping) {
       for (const name of zip.names.filter((n) => /\.csv$/i.test(n)).slice(0, 10))
         sheets.push({ name, rows: lines(await zip.read(name)) });
     }
-  } else {
-    const rows = lines(bytes);
-    if (
-      !mapping &&
-      ['date', 'platform', 'title'].every((key) => rows[0]?.some((c) => has(columns[key], c)))
-    )
-      return finish({ source: 'Your list', rows: contentRows(decode(bytes)) });
-    sheets = [{ name: '', rows }];
-  }
+  } else sheets = [{ name: '', rows: lines(bytes) }];
   sheets = sheets.filter((s) => s.rows.length > 1);
-  if (!sheets.length) throw Error('The file has no posts.');
+  if (!sheets.length) throw Error(empty);
+  return sheets;
+}
+
+/** With a mapping, reads the first table that has it. Without one, recognizes
+ * the file or returns its columns so that the owner can match them. */
+export async function readPosts(bytes, mapping) {
+  const sheets = await openTables(bytes, 'The file has no posts.');
+  if (
+    !mapping &&
+    !isZip(bytes) &&
+    ['date', 'platform', 'title'].every((key) =>
+      sheets[0].rows[0].some((c) => has(columns[key], c)),
+    )
+  )
+    return finish({ source: 'Your list', rows: contentRows(decode(bytes)) });
   const order = dayFirst(sheets.flatMap((s) => s.rows.flat()));
   if (mapping) {
     const rows = (sheets.find((s) => s.name === mapping.sheet) ?? sheets[0]).rows;

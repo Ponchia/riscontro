@@ -183,6 +183,23 @@ UTF-8 CSV with commas or semicolons, up to 64 KiB and 366 data rows.
   check-in to correct it intentionally. A stale preview must be run again
   if a selected week changed. Importing the same file twice adds nothing.
 
+### Count from a sales or booking file
+
+Ko-fi, Patreon, Etsy, Shopify, PayPal and most booking tools let you download
+your payments, orders or bookings. Under **Import past weeks**, choose that CSV
+or Excel file. Your browser reads it and shows what it found before counting.
+
+- Choose the date of the sale or booking, not the date of the appointment.
+- Leave refunds, cancellations, fees and payouts unticked. Rows with a negative
+  amount are left out.
+- An order with several lines counts once when the file has an order number.
+- Say from when until when the file is complete. A full week without rows
+  inside those dates counts as zero. A week cut off at either end is skipped.
+
+Only weekly totals leave your browser. Names, addresses, messages and amounts
+do not. A number you saved before is kept. The reader works from the columns
+and was tried with made-up files, so compare the first totals with the service.
+
 ## Check progress against a target
 
 Set a positive number under **Weekly target**. The report measures the
