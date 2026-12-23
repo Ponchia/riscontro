@@ -19,6 +19,7 @@ import {
   type ContentMetric,
   type Counts,
 } from './platforms.js';
+import { adviceSchema, exportAdvice, forgetAdvice } from './advice.js';
 import { exportLinks, linkSchema } from './links.js';
 
 const oneDay = 86400000;
@@ -30,9 +31,11 @@ export const contentTables = [
   'content_audience',
   'content_links',
   'content_results',
+  'content_advice',
 ] as const;
 
 export function contentSchema(db: DatabaseSync) {
+  adviceSchema(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS content_accounts(workspace TEXT,platform TEXT,handle TEXT,due INTEGER NOT NULL,checked INTEGER,issue TEXT,name TEXT,PRIMARY KEY(workspace,platform,handle)) STRICT;
     CREATE INDEX IF NOT EXISTS content_due ON content_accounts(due);
@@ -152,6 +155,7 @@ export function unfollowAccount(
         platform,
         handle,
       );
+      forgetAdvice(db, workspace);
     }
     return removed > 0;
   });
@@ -487,6 +491,7 @@ export function removePost(db: DatabaseSync, workspace: string, item: string) {
   atomic(db, () => {
     db.prepare('DELETE FROM content_readings WHERE workspace=? AND item=?').run(workspace, item);
     db.prepare('DELETE FROM content_items WHERE workspace=? AND id=?').run(workspace, item);
+    forgetAdvice(db, workspace);
   });
 }
 
@@ -542,5 +547,6 @@ export function exportContent(db: DatabaseSync, workspace: string) {
       )
       .all(workspace),
     ...exportLinks(db, workspace),
+    ...exportAdvice(db, workspace),
   };
 }

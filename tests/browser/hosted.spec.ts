@@ -530,6 +530,12 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Letter about pricing');
     expect(await page.content()).not.toContain(letters);
     expect(await width()).toBe(320);
+    // One suggestion a week, answered once and the same on Home.
+    await button('Done').click();
+    await expect(panel).toContainText('Marked as done.');
+    await expect(panel).toContainText('Done this week: Follow up on “Lesson 2”');
+    await expect(button('Not for me')).toHaveCount(0);
+    expect(await width()).toBe(320);
     // A link for one post, and what people said when asked.
     await panel.getByText('Make a link for a post').click();
     await panel.getByLabel('Which post is it for?').fill('Lesson 2');

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { addDays, dateInZone } from '../time.js';
+import { clearLead } from './advice.js';
 import {
   age,
   audience,
@@ -61,6 +62,16 @@ export interface Pattern {
   name: string;
   posts: number;
   multiple: number;
+  /** Too large a lead to put down to luck. Only these become a suggestion. */
+  clear: boolean;
+}
+export interface Suggestion {
+  /** Stable, so an answer is remembered. Empty when there is nothing to answer. */
+  key: string;
+  title: string;
+  detail: string;
+  /** Loses its value within days. */
+  urgent?: boolean;
 }
 export interface ContentReport {
   window: { from: string; to: string };
@@ -73,7 +84,9 @@ export interface ContentReport {
   again: ReportedPost[];
   patterns: Pattern[];
   weeks: { from: string; posts: number }[];
-  suggestion: { title: string; detail: string };
+  /** Most useful first. `suggestion` is the first of them. */
+  suggestions: Suggestion[];
+  suggestion: Suggestion;
   accounts: {
     platform: string;
     label: string;
@@ -276,6 +289,8 @@ export function contentReport(
       ),
   );
   const patterns: Pattern[] = [];
+  const compared: { kind: Pattern['kind']; name: string; values: number[]; rest: number[] }[] = [];
+  let looked = 0;
   for (const [kind, name] of [
     ['topic', (p: ReportedPost) => p.topic],
     ['format', (p: ReportedPost) => p.format],
@@ -307,7 +322,20 @@ export function contentReport(
           ? ready.length > 1 && median(values) >= 1.3
           : ready.length > 1 || median(values) >= 1.3
       )
-        patterns.push({ kind, name: key, posts: values.length, multiple: round(median(values)) });
+        compared.push({
+          kind,
+          name: key,
+          values,
+          rest: [...groups].flatMap(([other, found]) => (other === key ? [] : found)),
+        });
+    looked += ready.length;
+  }
+  for (const { kind, name, values, rest } of compared) {
+    const multiple = round(median(values));
+    const clear = multiple >= 1.3 && clearLead(values, rest, looked);
+    // Every post has a weekday, so an unclear one is not worth a line.
+    if (clear || kind !== 'weekday')
+      patterns.push({ kind, name, posts: values.length, multiple, clear });
   }
   patterns.sort((a, b) => b.multiple - a.multiple || a.name.localeCompare(b.name));
   const current = monday(to);
@@ -320,24 +348,28 @@ export function contentReport(
     };
   });
   const followed = contentAccounts(db, workspace);
+  const again = library ? worthRepeating(library, to) : [];
+  const suggestions = suggest(
+    summaries,
+    best,
+    patterns,
+    to,
+    latest,
+    followed.some((account) => account.checked !== null),
+    again,
+    rising,
+  );
   return {
     window: { from, to },
     total,
     posts,
     platforms: summaries,
     best,
-    again: library ? worthRepeating(library, to) : [],
+    again,
     patterns,
     weeks,
-    suggestion: suggest(
-      summaries,
-      best,
-      patterns,
-      to,
-      latest,
-      followed.some((account) => account.checked !== null),
-      rising,
-    ),
+    suggestions,
+    suggestion: suggestions[0]!,
     accounts: followed.map(({ platform, handle, checked, issue, name }) => ({
       platform,
       label: platformLabel(platform),
@@ -397,21 +429,30 @@ function suggest(
   today: string,
   latest: string | null,
   connected: boolean,
+  again: ReportedPost[],
   rising?: ReportedPost,
-) {
-  if (!latest && connected)
-    return {
-      title: 'Your posts will appear here',
-      detail:
-        'Your account is connected, and we found no post yet. We look again every day. You can also import a list.',
-    };
+): Suggestion[] {
   if (!latest)
-    return {
-      title: 'Add the places you publish',
-      detail: 'Connect an account or import a list. You’ll see which posts did better than usual.',
-    };
+    return [
+      connected
+        ? {
+            key: '',
+            title: 'Your posts will appear here',
+            detail:
+              'Your account is connected, and we found no post yet. We look again every day. You can also import a list.',
+          }
+        : {
+            key: '',
+            title: 'Add the places you publish',
+            detail:
+              'Connect an account or import a list. You’ll see which posts did better than usual.',
+          },
+    ];
+  const found: Suggestion[] = [];
   if (rising)
-    return {
+    found.push({
+      key: 'pace:' + rising.id,
+      urgent: true,
       title: '“' + brief(rising.title) + '” is off to a strong start',
       detail:
         'After ' +
@@ -421,32 +462,33 @@ function suggest(
         '× what your ' +
         rising.label +
         ' posts usually had by then. Answer the comments while people are reading.',
-    };
+    });
   const gap = Math.round((Date.parse(today) - Date.parse(latest)) / 86400000);
   if (gap >= 21)
-    return {
+    found.push({
+      key: 'gap:' + latest,
       title: 'Publish something small this week',
       detail:
         'Your last post was ' + gap + ' days ago. A short follow-up to an earlier post counts.',
-    };
-  const top = best[0];
-  if (top && top.multiple! >= 2) {
-    const { metric } = platforms.find((p) => p.platform === top.platform)!;
-    return {
-      title: 'Follow up on “' + brief(top.title) + '”',
+    });
+  for (const post of best.filter((entry) => entry.multiple! >= 2)) {
+    const { metric } = platforms.find((p) => p.platform === post.platform)!;
+    found.push({
+      key: 'follow:' + post.id,
+      title: 'Follow up on “' + brief(post.title) + '”',
       detail:
-        (top.basis === 'week' ? 'In its first week it got ' : 'It got ') +
-        top.multiple +
+        (post.basis === 'week' ? 'In its first week it got ' : 'It got ') +
+        post.multiple +
         '× your usual ' +
         metric +
         ' on ' +
-        top.label +
+        post.label +
         '. Answer a question it raised or adapt it for another channel.',
-    };
+    });
   }
-  const pattern = patterns.find((p) => p.multiple >= 1.3);
-  if (pattern)
-    return {
+  for (const pattern of patterns.filter((entry) => entry.clear))
+    found.push({
+      key: pattern.kind + ':' + pattern.name,
       title:
         pattern.kind === 'topic'
           ? 'Plan another post about ' + pattern.name
@@ -459,28 +501,45 @@ function suggest(
         ' recent examples typically got ' +
         pattern.multiple +
         '× your usual result.',
-    };
-  if (!platforms.some((p) => p.usual !== null))
-    return platforms.some((p) => p.metric)
-      ? {
-          title: 'Keep publishing for a fair comparison',
-          detail:
-            'We need ' +
-            minimumPosts +
-            ' posts on one platform, each at least ' +
-            settleDays +
-            ' days old, to tell what is usual for you.',
-        }
-      : {
-          title: 'Add counts to compare your posts',
-          detail:
-            'These posts have dates but no results yet. New posts need ' +
-            settleDays +
-            ' days, and some platforms never publish counts. Import those from the platform’s own report.',
-        };
-  return {
-    title: 'No clear standout yet',
-    detail:
-      'Your recent posts performed much alike. Try one new topic or format and compare it here.',
-  };
+    });
+  for (const post of again)
+    found.push({
+      key: 'again:' + post.id,
+      title: 'Share “' + brief(post.title) + '” again',
+      detail:
+        'It got ' +
+        post.multiple +
+        '× your usual result on ' +
+        post.label +
+        ' and is over four months old. Update it or adapt it for another channel.',
+    });
+  // Always last, and only shown when there is nothing better to say.
+  if (platforms.some((p) => p.usual !== null))
+    found.push({
+      key: '',
+      title: 'No clear standout yet',
+      detail:
+        'Your recent posts performed much alike. Try one new topic or format and compare it here.',
+    });
+  else if (platforms.some((p) => p.metric))
+    found.push({
+      key: '',
+      title: 'Keep publishing for a fair comparison',
+      detail:
+        'We need ' +
+        minimumPosts +
+        ' posts on one platform, each at least ' +
+        settleDays +
+        ' days old, to tell what is usual for you.',
+    });
+  else
+    found.push({
+      key: '',
+      title: 'Add counts to compare your posts',
+      detail:
+        'These posts have dates but no results yet. New posts need ' +
+        settleDays +
+        ' days, and some platforms never publish counts. Import those from the platform’s own report.',
+    });
+  return found;
 }

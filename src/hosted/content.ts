@@ -15,6 +15,8 @@ import {
   unfollowAccount,
 } from '../content/library.js';
 import { contentReport } from '../content/report.js';
+import { answerAdvice } from '../content/advice.js';
+import { ownerAdvice } from './advice.js';
 import { addLink, heardPlaces, linkReport, removeLink, saveHeard } from '../content/links.js';
 import { isOutcomeSource, linkSources, outcomeSources, type OutcomeSource } from './outcomes.js';
 import { dateInZone } from '../time.js';
@@ -88,8 +90,12 @@ export async function contentCommand(
         value,
       );
       const report = contentReport(db, id, now, days, true);
+      const { advice, result } = ownerAdvice(users, owner, now, days === 90 ? report : undefined);
+      const { suggestions: _, ...rest } = report;
       return {
-        ...report,
+        ...rest,
+        suggestion: advice,
+        adviceResult: result,
         posts: report.posts.slice(0, shownPosts),
         omitted: Math.max(0, report.posts.length - shownPosts),
         available: platformChoices,
@@ -109,6 +115,9 @@ export async function contentCommand(
           : {}),
       };
     }
+    case 'content-advice':
+      answerAdvice(db, id, value, now);
+      break;
     case 'content-link':
       invariant(hasWeeks(owner), 'Choose a result to count first.');
       return addLink(db, id, value, dateInZone(now));

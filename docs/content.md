@@ -241,8 +241,13 @@ withholds the number, your posts are still read and nothing is shown.
   Views on one platform are never added to or ranked against views on another.
 - Topics and formats need three settled posts. A topic comes from the
   platform's first tag. Change it under **Edit**. Your choice is kept.
-- A weekday is named only when it has five settled posts on three different
-  dates, another weekday has as many, and it reached at least 1.3× your usual result. Days are UTC.
+- A topic, format or weekday becomes a suggestion only when it reached at least
+  1.3× your usual result and chance is an unlikely reason. A rank test compares
+  it with your other posts, so one viral post is not enough, and it gets
+  stricter the more groups you have. Topics and formats that miss this are still
+  listed, marked **could be chance**.
+- A weekday is named only when it passes the same test with five settled posts
+  on three different dates and another weekday has as many. Days are UTC.
 - **Home** compares your weekly results in weeks with and without a new post.
   It needs four known weeks of each. Weeks before the oldest post we know of
   an account are left out, because we cannot tell whether they were quiet.
@@ -254,6 +259,21 @@ repositories and link votes.
 
 A result above your usual is a reason to try something similar. It cannot tell
 you why a post did well, who read it or whether it brought in work.
+
+## One suggestion a week
+
+**Home** and **Content** show the same suggestion, and it stays until Monday. A new
+post that takes off is the only thing that replaces it earlier.
+
+- Choose **Done** when you did it. After a week you see how your later posts
+  compared with your usual result. Other things may explain a difference.
+- Choose **Not for me** to get another one. It does not return for 26 weeks.
+- A finished suggestion rests for 12 weeks and one you left unanswered for 8.
+- Two or more bookings or enquiries through one [link](#see-what-a-post-led-to)
+  come before views.
+
+When nothing new stands out, Riscontro says so. The command line has no memory
+of your answers and shows the strongest suggestion each time.
 
 ## Share your results on a public page
 

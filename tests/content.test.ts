@@ -13,6 +13,7 @@ import {
   followAccount,
   importPosts,
   libraryItems,
+  removePost,
   setTopic,
   unfollowAccount,
 } from '../src/content/library.js';
@@ -23,6 +24,7 @@ import {
   platformOf,
   readPlatform,
 } from '../src/content/platforms.js';
+import { adviceResult, answerAdvice, clearLead, weeklyAdvice } from '../src/content/advice.js';
 import { contentReport, rhythm } from '../src/content/report.js';
 import { formatContent } from '../src/content/cli.js';
 import { contentRows, contentTemplate } from '../web/content-csv.js';
@@ -568,7 +570,9 @@ test('a weekday is named only with five posts, another day to compare and a clea
     importPosts(db, 'w', rows, now);
     return contentReport(db, 'w', now).patterns.filter((p) => p.kind === 'weekday');
   };
-  assert.deepEqual(plan(5, 300), [{ kind: 'weekday', name: 'Tuesday', posts: 5, multiple: 1.5 }]);
+  assert.deepEqual(plan(5, 300), [
+    { kind: 'weekday', name: 'Tuesday', posts: 5, multiple: 1.5, clear: true },
+  ]);
   assert.deepEqual(plan(4, 300), []);
   assert.deepEqual(plan(5, 120), []);
   // A launch day with many posts is one good day, not a good weekday.
@@ -584,6 +588,119 @@ test('a weekday is named only with five posts, another day to compare and a clea
   const launch = contentReport(db, 'l', now);
   assert.deepEqual(launch.patterns, []);
   assert.match(launch.suggestion.title, /^Follow up on “A film with .{30,60}…”$/);
+});
+
+test('a topic is suggested only when its lead is too large for luck', () => {
+  const plan = (pricing: number[]) => {
+    const db = library();
+    const others = [60, 70, 80, 90, 100, 110, 120, 130, 140, 150];
+    importPosts(
+      db,
+      'w',
+      [
+        ...pricing.map((views) => ({ topic: 'pricing', views })),
+        ...others.map((views) => ({ topic: 'studio', views })),
+      ].map((row, i) => ({
+        ...row,
+        date: new Date(+new Date('2026-07-10') - i * 86400000).toISOString().slice(0, 10),
+        platform: 'linkedin',
+        title: 'post ' + i,
+      })),
+      now,
+    );
+    const report = contentReport(db, 'w', now);
+    return {
+      clear: report.patterns.find((p) => p.name === 'pricing')?.clear,
+      suggested: report.suggestions.some((entry) => entry.key === 'topic:pricing'),
+    };
+  };
+  assert.deepEqual(plan([200, 210, 220, 230, 240]), { clear: true, suggested: true });
+  // The typical post is well ahead here too, but three posts can do that by luck.
+  assert.deepEqual(plan([50, 200, 210]), { clear: false, suggested: false });
+  assert.equal(clearLead([9, 9, 9, 9, 9], [1, 2, 3, 4, 5], 1), true);
+  assert.equal(clearLead([9, 9, 9, 9, 9], [1, 2, 3, 4, 5], 20), false); // The best of many looks good.
+  assert.equal(clearLead([1, 1, 1000], [1, 1, 1, 1], 1), false);
+  assert.equal(clearLead([], [1], 1), false);
+});
+
+test('one suggestion stays for the week, takes an answer and does not come back soon', () => {
+  const db = library();
+  const at = (date: string) => new Date(date + 'T09:00Z');
+  const offer = (...keys: string[]) => ({
+    suggestions: [
+      ...keys.map((key) => ({
+        key,
+        title: 'T ' + key,
+        detail: '',
+        urgent: key.startsWith('pace'),
+      })),
+      { key: '', title: 'Nothing special', detail: '' },
+    ],
+  });
+  const week = (date: string, ...keys: string[]) => weeklyAdvice(db, 'w', offer(...keys), at(date));
+  // 2026-07-20 is a Monday.
+  assert.equal(week('2026-07-20', 'topic:a', 'topic:b').key, 'topic:a');
+  assert.equal(week('2026-07-24', 'topic:b', 'topic:a').key, 'topic:a'); // A new order changes nothing.
+  answerAdvice(db, 'w', { key: 'topic:a', answer: 'skipped' }, at('2026-07-24'));
+  assert.equal(week('2026-07-24', 'topic:a', 'topic:b').key, 'topic:b');
+  assert.equal(week('2026-07-25', 'topic:b', 'pace:n').key, 'pace:n'); // This cannot wait.
+  assert.equal(week('2026-07-26', 'topic:b').key, 'topic:b');
+  answerAdvice(db, 'w', { key: 'topic:b', answer: 'done' }, at('2026-07-26'));
+  const done = week('2026-07-26', 'topic:a', 'topic:b', 'topic:c');
+  assert.equal(done.done, true);
+  assert.match(done.title, /T topic:b/);
+  assert.equal(week('2026-07-27', 'topic:a', 'topic:b', 'topic:c').key, 'topic:c');
+  // With everything answered or shown, say so instead of repeating or claiming no standout.
+  assert.match(week('2026-08-03', 'topic:a', 'topic:b', 'topic:c').title, /Nothing new/);
+  assert.equal(week('2026-08-03').title, 'Nothing special');
+  assert.equal(week('2026-09-28', 'topic:a', 'topic:b', 'topic:c').key, 'topic:c');
+  assert.equal(week('2027-02-01', 'topic:a').key, 'topic:a');
+  assert.equal(weeklyAdvice(db, 'other', offer('topic:b'), at('2026-07-26')).key, 'topic:b');
+  for (const input of [{ key: 'topic:x', answer: 'done' }, { key: 'topic:a', answer: 'x' }, null])
+    assert.throws(() => answerAdvice(db, 'w', input, at('2026-07-26')), /suggestion changed/);
+});
+
+test('a finished suggestion is followed by how later posts did, and forgets a removed post', () => {
+  const db = library();
+  const row = (date: string, title: string, views: number, topic = '') => ({
+    date,
+    platform: 'linkedin',
+    title,
+    views,
+    topic,
+  });
+  importPosts(
+    db,
+    'w',
+    [
+      ...['01', '02', '03', '04', '05'].map((d) => row('2026-06-' + d, 'old ' + d, 100)),
+      row('2026-07-08', 'on topic', 200, 'pricing'),
+      row('2026-07-09', 'off topic', 100),
+      row('2026-07-19', 'too young', 900, 'pricing'),
+    ],
+    now,
+  );
+  const report = contentReport(db, 'w', now);
+  const add = (key: string, state: string, date: string) =>
+    db.prepare('INSERT INTO content_advice VALUES(?,?,?,?,?)').run('w', key, key, state, date);
+  add('topic:pricing', 'done', '2026-07-06');
+  assert.deepEqual(adviceResult(db, 'w', report, now), {
+    title: 'topic:pricing',
+    day: '2026-07-06',
+    posts: 1,
+    typical: 2,
+  });
+  assert.equal(adviceResult(db, 'w', report, new Date('2026-07-10T09:00Z')), undefined);
+  const { id } = report.posts.find((p) => p.title === 'on topic')!;
+  add('follow:' + id, 'shown', '2026-07-13');
+  removePost(db, 'w', id);
+  assert.deepEqual(
+    db
+      .prepare('SELECT key FROM content_advice')
+      .all()
+      .map((r) => r.key),
+    ['topic:pricing'],
+  );
 });
 
 test('weeks with and without a post are compared only where the library is complete', () => {
