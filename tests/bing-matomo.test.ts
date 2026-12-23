@@ -292,6 +292,9 @@ test('Matomo strips URL data, retains referrer hosts and ignores actions outside
       { url: 'https://site.example.org/private-journal/secret-id', nb_hits: 99 },
     ],
     'Referrers.getWebsites': [{ label: 'https://example.net/private?secret=x', nb_visits: 2 }],
+    'Referrers.getSearchEngines': [],
+    'Referrers.getSocials': [],
+    'Referrers.getAIAssistants': [],
     'Events.getAction': [
       { label: 'contact_link', nb_events: 2 },
       { label: 'contact_link', nb_events: '1' },
@@ -349,6 +352,78 @@ test('Matomo strips URL data, retains referrer hosts and ignores actions outside
   }
   assert.ok(!JSON.stringify([pages, refs, events]).includes('private@'));
   assert.ok(!JSON.stringify([pages, refs, events]).includes('private_form_value'));
+});
+
+test('Matomo referrers cover search, social and AI sources without keywords or double counts', async () => {
+  const config = matomo(),
+    resource = config.resources[0]!;
+  if (resource.provider !== 'matomo') assert.fail();
+  // Shapes from Matomo 6.0.0: search has a full address, social and AI a bare host.
+  const payloads: Record<string, unknown> = {
+    'Referrers.getSearchEngines': [
+      { label: 'Google', nb_visits: 11, url: 'http://google.com', segment: 'referrerName==Google' },
+      { label: 'Bing', nb_visits: 2, url: 'http://bing.com' },
+    ],
+    'Referrers.getSocials': [{ label: 'LinkedIn', nb_visits: 3, url: 'linkedin.com' }],
+    'Referrers.getAIAssistants': [
+      { label: 'ChatGPT', nb_visits: 4, url: 'chatgpt.com' },
+      { label: 'Unlisted assistant', nb_visits: 1, url: false },
+    ],
+    'Referrers.getWebsites': [
+      { label: 'www.linkedin.com/feed', nb_visits: 3 },
+      { label: 'notlinkedin.com', nb_visits: 5 },
+    ],
+  };
+  const context = ctx(config, []);
+  context.window = { from: '2026-10-12', to: '2026-10-12' };
+  const flat = new Map<string, string | null>();
+  context.bindings = {
+    selfHosted: {
+      settings: { FIXTURE_ADDRESS: '93.184.216.34' },
+      exchange: async (call) => {
+        if (call.read.variant !== 'matomo-selfhosted') assert.fail();
+        flat.set(call.read.method, new URLSearchParams(wireRequest(call.read).body).get('flat'));
+        return {
+          status: 200,
+          retryAfter: null,
+          body: new TextEncoder().encode(JSON.stringify(payloads[call.read.method])),
+        };
+      },
+    },
+  };
+  const rows = async () => {
+    const result = await collectMatomo(resource, 'referrers', context);
+    validateCollected(result, 'matomo', 100);
+    return {
+      notes: result.notes.join(' '),
+      rows: result.observations.map((o) => [
+        o.dimensions.channel,
+        o.dimensions.referrer ?? null,
+        o.value,
+      ]),
+    };
+  };
+  const first = await rows();
+  assert.deepEqual(first.rows, [
+    ['search', 'google.com', 11],
+    ['search', 'bing.com', 2],
+    ['social', 'linkedin.com', 3],
+    ['ai', 'chatgpt.com', 4],
+    ['ai', null, 1],
+    ['website', 'notlinkedin.com', 5],
+  ]);
+  // Flat search rows would carry keywords, so this read must never be flat.
+  assert.equal(flat.get('Referrers.getSearchEngines'), '0');
+  assert.doesNotMatch(first.notes, /no AI assistant report/);
+
+  payloads['Referrers.getAIAssistants'] = { result: 'error', message: 'private detail' };
+  const older = await rows();
+  assert.ok(!older.rows.some(([channel]) => channel === 'ai'));
+  assert.match(older.notes, /no AI assistant report/);
+  assert.doesNotMatch(older.notes, /private detail/);
+
+  payloads['Referrers.getSearchEngines'] = { result: 'error' };
+  await assert.rejects(rows(), /Matomo refused/);
 });
 
 test('Matomo actual TLS sends token only in an encoded POST body and refuses raw visitor methods', async () => {

@@ -344,10 +344,10 @@ export const METRICS: Readonly<Record<string, MetricDefinition>> = Object.freeze
       ),
       m(
         'matomo.referrer_visits',
-        'Matomo referring-website visits',
+        'Matomo referred visits',
         'visits',
         'sum',
-        'Host-only website-referrer breakdown. Direct traffic and stripped referrers are absent; not an AI citation count.',
+        'Visits by source: search engines, social networks, AI assistants and other websites, by hostname only. Direct traffic and stripped referrers are absent; not an AI citation count.',
       ),
       m(
         'matomo.events',

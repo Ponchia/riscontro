@@ -10,6 +10,8 @@
   post and count what arrives through it from Calendly, Cal.com, Typeform,
   Fillout or Polar, without a script on your site. Add what people say when you
   ask how they found you.
+- Show Matomo visits from search engines, social networks and AI assistants, not
+  only from other websites. Search keywords are never collected.
 - Compare each post, video, article, episode or newsletter with your usual
   result on the same platform. Follow public YouTube, Bluesky, Mastodon, DEV,
   Hacker News, Substack, Medium and podcast accounts. Add LinkedIn,
