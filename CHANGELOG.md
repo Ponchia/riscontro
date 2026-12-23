@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Collect the activity counts of Illusioni, the new Sense6 experiment.
 - Look back over 13 weeks on Home. Riscontro says when the difference to the 13
   weeks before is small enough to be chance.
 - See which topics and formats brought results, not only which got the most views.
