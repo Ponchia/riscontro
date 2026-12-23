@@ -72,6 +72,8 @@ test('the announced feed is found, and the usual places only from a front page',
   );
   assert.equal((await readPlatform('website', 'example.org', usual)).length, 1);
   assert.equal(seen.length, 3);
+  const asked = pages({ 'https://example.org/?p=1': '<html>', 'https://example.org/feed': feed });
+  assert.equal((await readPlatform('website', 'example.org?p=1', asked)).length, 1);
   const inner = pages({ 'https://example.org/about': '<html>' }, ((seen.length = 0), seen));
   await assert.rejects(readPlatform('website', 'example.org/about', inner), /found no feed/);
   assert.equal(seen.length, 1);
@@ -143,6 +145,23 @@ test('RSS, Atom and podcast entries keep their own identity, words and newest da
   );
   const kept = sitePosts(item(oldestFirst.join('')), 'https://example.org/feed');
   assert.deepEqual([kept.length, kept[0]!.title, kept.at(-1)!.title], [50, '79', '30']);
+});
+
+test('an RSS 1.0 contents list is not an entry, and a tag may continue on the next line', () => {
+  const entry = (n: number, gap = ' ') =>
+    `<item${gap}rdf:about="https://example.org/${n}"><title>Post ${n}</title><link>https://example.org/${n}</link><dc:date>2026-07-0${n}</dc:date></item>`;
+  const rdf = sitePosts(
+    '<rdf:RDF><channel rdf:about="https://example.org/"><items><rdf:Seq><rdf:li resource="https://example.org/3"/></rdf:Seq></items></channel>' +
+      entry(3) +
+      entry(2, '\r\n  ') +
+      entry(1, '\t') +
+      '</rdf:RDF>',
+    'https://example.org/index.rdf',
+  );
+  assert.deepEqual(
+    rdf.map((post) => post.title),
+    ['Post 3', 'Post 2', 'Post 1'],
+  );
 });
 
 test('the connection goes only to checked public addresses, sends no identity and verifies the name', async (t) => {

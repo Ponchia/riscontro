@@ -226,7 +226,7 @@ export const website: Platform = {
       ? [announced]
       : handle.includes('/')
         ? []
-        : usual.map((p) => address + p);
+        : usual.map((p) => new URL(p, address).href);
     for (const place of places) {
       try {
         const xml = await get(place);
