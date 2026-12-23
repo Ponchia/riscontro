@@ -49,7 +49,7 @@ export function contentExample() {
     });
     saveLinkResults(db, 'sample', 'form', { from: day, to: day, rows });
     const report = contentReport(db, 'sample', now, 90);
-    const { links } = linkReport(db, 'sample', report.window.from, report.window.to);
+    const { links } = linkReport(db, 'sample', report.window.from, report.window.to, ['form']);
     return { ...report, led: Object.fromEntries(links.map((link) => [link.label, link.count])) };
   } finally {
     db.close();
