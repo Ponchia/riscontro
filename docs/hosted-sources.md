@@ -12,32 +12,34 @@ Open **Sources**, then **Add your own account**. This appears when the
 operator has set an encryption key. Riscontro tests the key once and stores
 nothing if the service refuses it.
 
-| Service          | What to create                                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| Google Analytics | Choose **Connect Google Analytics**, allow read access and pick the property for this website |
-| Plausible        | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
-| Umami Cloud      | API key and website ID. Website workspaces only.                                              |
-| Stripe           | Restricted key with read access to balance transactions. Full secret keys are refused.        |
-| Cal.com          | API key. New bookings by the day they were made.                                              |
-| Calendly         | Personal access token with `users:read` and `scheduled_events:read`                           |
-| Typeform         | Personal token with Responses: Read, and the form link                                        |
-| Tally            | API key and the form link                                                                     |
-| Gumroad          | Access token of your own application. Sales without refunds.                                  |
-| Polar            | Organization access token with `orders:read`. New orders without renewals.                    |
-| Acuity           | User ID and API key. New bookings by the day they were made.                                  |
-| Jotform          | API key with Read Access, the form link and where the account is kept                         |
-| Fillout          | API key, the form link and where the account is kept                                          |
-| HubSpot          | Private app token with `crm.objects.contacts.read`. New contacts a day count as enquiries.    |
-| Eventbrite       | Private token. New registrations count as signups.                                            |
-| SavvyCal         | Personal access token. New bookings by the day they were made.                                |
-| TidyCal          | Personal token. New bookings by the day they were made.                                       |
-| Luma             | API key of one calendar, needs Luma Plus. Approved registrations count as signups.            |
-| Teachable        | API key, from the Growth plan. A sale paid in instalments counts once.                        |
-| Open Collective  | Address of the public page, no key. New contributions count as orders.                        |
-| Ko-fi            | Verification token of its webhook. New payments from then on.                                 |
-| Buy Me a Coffee  | Signing secret of a webhook. New payments from then on.                                       |
-| Payhip           | API key, kept only as a fingerprint. New payments from then on.                               |
-| Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
+| Service              | What to create                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| Google Analytics     | Choose **Connect Google Analytics**, allow read access and pick the property for this website |
+| Plausible            | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
+| Umami Cloud          | API key and website ID. Website workspaces only.                                              |
+| Stripe               | Restricted key with read access to balance transactions. Full secret keys are refused.        |
+| Cal.com              | API key. New bookings by the day they were made.                                              |
+| Calendly             | Personal access token with `users:read` and `scheduled_events:read`                           |
+| Typeform             | Personal token with Responses: Read, and the form link                                        |
+| Tally                | API key and the form link                                                                     |
+| Gumroad              | Access token of your own application. Sales without refunds.                                  |
+| Polar                | Organization access token with `orders:read`. New orders without renewals.                    |
+| Acuity               | User ID and API key. New bookings by the day they were made.                                  |
+| Jotform              | API key with Read Access, the form link and where the account is kept                         |
+| Fillout              | API key, the form link and where the account is kept                                          |
+| HubSpot              | Private app token with `crm.objects.contacts.read`. New contacts a day count as enquiries.    |
+| Eventbrite           | Private token. New registrations count as signups.                                            |
+| SavvyCal             | Personal access token. New bookings by the day they were made.                                |
+| TidyCal              | Personal token. New bookings by the day they were made.                                       |
+| Luma                 | API key of one calendar, needs Luma Plus. Approved registrations count as signups.            |
+| Teachable            | API key, from the Growth plan. A sale paid in instalments counts once.                        |
+| Open Collective      | Address of the public page, no key. New contributions count as orders.                        |
+| Stripe Payment Links | Restricted key with read access to Checkout Sessions. Paid orders, refunds not taken off.     |
+| Paddle               | API key with transaction read access. New orders without renewals, refunds not taken off.     |
+| Ko-fi                | Verification token of its webhook. New payments from then on.                                 |
+| Buy Me a Coffee      | Signing secret of a webhook. New payments from then on.                                       |
+| Payhip               | API key, kept only as a fingerprint. New payments from then on.                               |
+| Slack                | Incoming webhook for one channel. Notices go there instead of email.                          |
 
 Newsletter and podcast tools are connected under
 [Content](content.md#connect-a-newsletter-or-podcast-tool-with-your-own-key).

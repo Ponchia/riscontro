@@ -488,6 +488,39 @@ const sources: Record<
       meta: { number_of_pages: 1 },
     }),
   },
+  stripelinks: {
+    tools: { stripelinks: 'rk_live_' + 'a'.repeat(24) },
+    count: 2,
+    answer: (url) => {
+      const sale = {
+        payment_link: 'plink_1',
+        payment_status: 'paid',
+        created: +new Date(booked) / 1000,
+      };
+      return url.searchParams.get('starting_after')
+        ? { data: [{ id: 'cs_4', ...sale }], has_more: false }
+        : {
+            data: [
+              { id: 'cs_1', ...sale, customer_email: 'x' },
+              { id: 'cs_2', ...sale, payment_status: 'unpaid' },
+              { id: 'cs_3', ...sale, payment_link: null },
+            ],
+            has_more: true,
+          };
+    },
+  },
+  paddle: {
+    tools: { paddle: 'pdl_live_apikey_' + 'a'.repeat(30) },
+    count: 2,
+    answer: (url) => ({
+      data: [{ created_at: booked, status: 'completed', details: {} }],
+      meta: {
+        pagination: url.searchParams.get('after')
+          ? { has_more: false }
+          : { has_more: true, next: 'https://elsewhere.example.org/transactions?after=txn_1' },
+      },
+    }),
+  },
   opencollective: {
     tools: { opencollective: 'studio' },
     count: 2,
@@ -590,6 +623,43 @@ const linked: [OutcomeSource, (url: URL) => object][] = [
         { created_at: booked, status: 'paid', billing_reason: 'purchase', metadata: foreign },
       ],
       pagination: { max_page: 1 },
+    }),
+  ],
+  [
+    'stripelinks',
+    () => ({
+      data: ['pricing-talk', 'order-77'].map((client_reference_id) => ({
+        client_reference_id,
+        payment_link: 'plink_1',
+        payment_status: 'paid',
+        created: +new Date(booked) / 1000,
+      })),
+      has_more: false,
+    }),
+  ],
+  [
+    'paddle',
+    () => ({
+      data: [
+        { created_at: booked, custom_data: named },
+        { created_at: booked, custom_data: foreign },
+      ],
+      meta: { pagination: { has_more: false } },
+    }),
+  ],
+  [
+    'jotform',
+    () => ({
+      content: [
+        {
+          created_at: '2026-12-18 10:00:00',
+          answers: { 3: { name: 'utm_campaign', type: 'control_hidden', answer: 'pricing-talk' } },
+        },
+        {
+          created_at: '2026-12-18 11:00:00',
+          answers: { 4: { name: 'message', answer: 'pricing-talk from guest@example.org' } },
+        },
+      ],
     }),
   ],
   [

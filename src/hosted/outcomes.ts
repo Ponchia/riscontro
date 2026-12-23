@@ -26,6 +26,8 @@ export const outcomeSources = {
   luma: { metric: 'signups', goal: 'signups' },
   teachable: { metric: 'orders', goal: 'orders' },
   opencollective: { metric: 'orders', goal: 'orders' },
+  stripelinks: { metric: 'orders', goal: 'orders' },
+  paddle: { metric: 'orders', goal: 'orders' },
 } as const;
 export type OutcomeSource = keyof typeof outcomeSources;
 export const isOutcomeSource = (source: string): source is OutcomeSource =>
@@ -39,8 +41,12 @@ const eventLookups = 50;
 export const linkSources: Partial<Record<OutcomeSource, string>> = {
   calendly: '',
   polar: '',
+  stripelinks: '',
   savvycal: '',
   luma: '',
+  jotform:
+    'In Jotform, add a hidden box to the form and set its unique name to utm_campaign. Share the form’s own link, because a form inside a page can lose the name.',
+  paddle: 'In Paddle, pass utm_campaign as custom data when your page opens the checkout.',
   tally: 'In Tally, add a hidden field called utm_campaign to the form.',
   fillout: 'In Fillout, add a URL parameter called utm_campaign to the form.',
   typeform: 'In Typeform, add a hidden field called utm_campaign to the form.',
@@ -121,10 +127,11 @@ export async function outcomes(
     headers: Record<string, string>,
     read: (answer: Row) => { rows: unknown[]; next?: string },
     each: (row: Row) => void,
+    most = pages,
   ) {
     let url: string | undefined = first;
     for (let page = 0; url; page++) {
-      if (page === pages)
+      if (page === most)
         throw new RiscontroError('ROW_LIMIT', 'This account has more activity than we can read.');
       const { rows, next } = read(object(await remote(fetcher, url, { headers })));
       for (const row of rows) each(object(row));
@@ -291,6 +298,8 @@ export async function outcomes(
       form +
       '/submissions';
     let offset = 0;
+    let any = false,
+      named = false;
     const range = () =>
       query({
         limit: String(size),
@@ -307,10 +316,20 @@ export async function outcomes(
         return { rows, next: rows.length === size ? base + range() : undefined };
       },
       (row) => {
+        if (row.status === 'DELETED') return;
         // The time has no zone, so its calendar day is used as it is.
-        if (row.status !== 'DELETED') tally(day(text(row.created_at).slice(0, 10)));
+        const made = day(text(row.created_at).slice(0, 10));
+        const hidden = Object.values(row.answers ?? {}).find(
+          (entry: Row | null) => entry?.name === campaign || entry?.text === campaign,
+        ) as Row | undefined;
+        if (hidden) named = true;
+        any = true;
+        tally(made);
+        credit(made, hidden?.answer);
       },
     );
+    // Answers arrived and none had the field. That is unknown, not zero.
+    if (any && !named) linked = false;
   } else if (source === 'fillout') {
     const { key, form, region } = tools.fillout!;
     const size = 150;
@@ -552,6 +571,53 @@ export async function outcomes(
         add(row.purchased_at ?? row.created_at);
       },
     );
+  } else if (source === 'stripelinks') {
+    const base = 'https://api.stripe.com/v1/checkout/sessions';
+    const range = {
+      status: 'complete',
+      'created[gte]': String(Date.parse(since) / 1000),
+      'created[lt]': String(Date.parse(until) / 1000),
+      limit: '100',
+    };
+    await every(
+      base + query(range),
+      bearer(tools.stripelinks!),
+      (answer) => {
+        const rows = array(answer.data);
+        const last = answer.has_more === true ? text(object(rows.at(-1)).id) : undefined;
+        return { rows, next: last ? base + query({ ...range, starting_after: last }) : undefined };
+      },
+      (row) => {
+        // A renewal opens no new session. Checkouts of a shop system are not payment links.
+        if (row.payment_link && row.payment_status === 'paid')
+          add(new Date(Number(row.created) * 1000).toISOString(), row.client_reference_id);
+      },
+    );
+  } else if (source === 'paddle') {
+    const base = 'https://api.paddle.com/transactions';
+    const range = {
+      status: 'paid,completed',
+      origin: 'web,api',
+      'created_at[GTE]': since,
+      'created_at[LT]': until,
+      per_page: '30',
+    };
+    await every(
+      base + query(range),
+      bearer(tools.paddle!),
+      (answer) => {
+        const page = object(object(answer.meta).pagination);
+        // The answer holds a full address. Only its cursor is used.
+        const after =
+          page.has_more === true ? new URL(text(page.next)).searchParams.get('after') : undefined;
+        return {
+          rows: array(answer.data),
+          next: after ? base + query({ ...range, after }) : undefined,
+        };
+      },
+      (row) => add(row.created_at, field(row.custom_data)),
+      40,
+    );
   } else if (source === 'opencollective') {
     // Public ledger, no key. Only dates and states are asked for, never who gave or how much.
     const size = 100;
@@ -611,7 +677,9 @@ export async function outcomes(
         (source === 'acuity' || source === 'jotform'
           ? 'Daily counts by the day they were made, on the calendar of the service. '
           : 'Daily counts by the day they were made, UTC. ') +
-        'Cancelled or refunded ones are left out.',
+        (source === 'stripelinks' || source === 'paddle'
+          ? 'Later refunds are not taken off.'
+          : 'Cancelled or refunded ones are left out.'),
       items: [],
     },
   };

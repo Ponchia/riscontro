@@ -42,6 +42,7 @@ const key = z.string().check(z.minLength(8), z.maxLength(400), z.regex(/^[\x21-\
 const region = z.enum(['us', 'eu']);
 /** Services that do not document the form of their keys. */
 const token = z.string().check(z.regex(/^[\x21-\x7e]{16,2000}$/));
+const restricted = z.string().check(z.regex(/^rk_(?:live|test)_[A-Za-z0-9]{10,240}$/));
 const forms = {
   plausible: z.strictObject({
     key,
@@ -52,10 +53,10 @@ const forms = {
     key,
     website: z.string().check(z.maxLength(128), z.regex(/^[A-Za-z0-9_-]+$/)),
   }),
-  // A restricted key can be limited to reading balance transactions.
-  stripe: z.strictObject({
-    key: z.string().check(z.regex(/^rk_(?:live|test)_[A-Za-z0-9]{10,240}$/)),
-  }),
+  // A restricted key can be limited to reading one kind of record.
+  stripe: z.strictObject({ key: restricted }),
+  stripelinks: z.strictObject({ key: restricted }),
+  paddle: z.strictObject({ key: token }),
   mailchimp: z.strictObject({
     key: z.string().check(z.regex(/^[a-f0-9]{32}-us[1-9]\d?$/)),
     campaign: z.string().check(z.regex(/^[a-zA-Z0-9]{1,40}$/)),
@@ -121,6 +122,8 @@ const plainKeys = {
   tidycal: 1,
   luma: 1,
   teachable: 1,
+  stripelinks: 1,
+  paddle: 1,
   kofi: 1,
   buymeacoffee: 1,
 };
@@ -131,7 +134,7 @@ function grantFor(source: Source, input: unknown, host: string | null): Partial<
   if (!parsed.success)
     throw new RiscontroError(
       'CONFIG',
-      source === 'stripe'
+      source === 'stripe' || source === 'stripelinks'
         ? 'Use a restricted Stripe key that starts with rk_. Full secret keys are refused.'
         : 'Check the key and the other fields for this source.',
     );

@@ -32,6 +32,8 @@ export const feeds: Record<string, string[]> = {
   luma: ['signups'],
   teachable: ['orders'],
   opencollective: ['orders'],
+  stripelinks: ['orders'],
+  paddle: ['orders'],
   kofi: paymentMetrics,
   buymeacoffee: paymentMetrics,
   payhip: paymentMetrics,
