@@ -238,7 +238,8 @@ export function contentPanel(
     area.append(el('h3', 'What led to ' + goal));
     const lines = el('div', '', 'link-rows');
     area.append(lines);
-    for (const link of found.links) lines.append(linkLine(link));
+    const testable = counted.some((c) => c.names && c.active);
+    for (const link of found.links) lines.append(linkLine(link, goal, testable));
     const named = counted.filter((c) => c.names && c.total);
     for (const { label, total, through, without, unknown } of named)
       area.append(
@@ -296,12 +297,64 @@ export function contentPanel(
     makeLink(report);
     heard(report);
   }
-  function linkLine(link) {
+  /** One test per address shows whether the booking page, form or shop keeps the name. */
+  function linkTest(more, link, goal) {
+    more.append(
+      hint(
+        link.tested
+          ? 'Tested on ' +
+              shortDate(link.tested) +
+              '. The name came back. Test again after you change the form or page.'
+          : 'Test this address once before you rely on it. Open the test link, ' +
+              (goal === 'orders'
+                ? 'buy something once and refund it. This is a real purchase, so use a free or cheap product.'
+                : 'book or answer once and cancel or delete it afterwards.') +
+              ' It has its own name and is never counted. Don’t share it.',
+      ),
+    );
+    const open = el('a', 'Open test link', 'link');
+    open.href = link.test;
+    open.target = '_blank';
+    open.rel = 'noopener noreferrer';
+    more.append(open);
+    button(more, 'Look for my test', async () => {
+      const { found, looked } = await api('content-link-test', link.tag);
+      changed();
+      await refresh(
+        found
+          ? found + ' returned the name of your test. This link works, and the test is not counted.'
+          : looked
+              .map(({ label, arrived, setup }) =>
+                arrived === null
+                  ? 'We could not read ' + label + ' just now. Try again later.'
+                  : label +
+                    (arrived
+                      ? ' shows ' +
+                        amount(arrived) +
+                        ' new since yesterday, but none has the name of the test. ' +
+                        setup
+                      : ' shows nothing new since yesterday. It can take a few minutes to appear.'),
+              )
+              .join(' '),
+      );
+    });
+  }
+  function linkLine(link, goal, testable) {
     const row = el('article', '', 'post');
     const main = el('div', '', 'post-main');
     main.append(
       el('strong', link.label),
-      el('small', link.where + ' · made ' + shortDate(link.created)),
+      el(
+        'small',
+        link.where +
+          ' · made ' +
+          shortDate(link.created) +
+          (link.tested
+            ? ' · tested ' + shortDate(link.tested)
+            : testable && !link.count
+              ? ' · not tested'
+              : ''),
+      ),
     );
     const result = el('div', '', 'post-result');
     result.append(el('b', amount(link.count), link.count ? 'up' : ''));
@@ -319,6 +372,7 @@ export function contentPanel(
     button(more, 'Delete link', () =>
       act('content-unlink', link.tag, 'Link deleted here. It still opens for people who have it.'),
     );
+    if (testable) linkTest(more, link, goal);
     return row;
   }
   const places = (report) => {

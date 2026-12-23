@@ -7,7 +7,7 @@ import { addDays, dateInZone } from '../time.js';
 import { openInstallation } from '../installation.js';
 import { retryNotBefore } from '../retry-after.js';
 import type { Fetcher } from '../http.js';
-import { linkTags, saveLinkResults } from '../content/links.js';
+import { linkTags, saveLinkResults, saveLinkTests } from '../content/links.js';
 import type { Accounts, Owner } from './accounts.js';
 import { dailyStart, firstReviewDay, lastWeek, fillDiscovery, type Checkin } from './history.js';
 import { searchGrant } from './oauth.js';
@@ -299,6 +299,7 @@ async function obtain(
     pages?: PageHistory;
     from?: string;
     links?: Parameters<typeof saveLinkResults>[3];
+    tests?: Parameters<typeof saveLinkTests>[3];
   }
 > {
   const tools = toolsFor(users, owner);
@@ -629,6 +630,7 @@ export async function supplement(
           db.prepare("UPDATE jobs SET due=? WHERE workspace=? AND source='fill'").run(at, owner.id);
       }
       if (result.links) saveLinkResults(db, owner.id, source, result.links);
+      if (result.tests) saveLinkTests(db, owner.id, source, result.tests);
       if (result.pages && result.from) {
         const keep = result.pages.filter((p) => p.loss >= 5).slice(0, 3);
         const tracked = readSnapshot<string>(users, owner.id, 'tracked-path');

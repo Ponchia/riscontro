@@ -219,8 +219,27 @@ visitor is followed.
 | Paddle   | `utm_campaign` in the custom data that your page passes to the checkout        |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
-The other services give totals only. Link names have been tested with made-up
-answers, so make one test booking before you rely on them.
+The other services give totals only.
+
+### Test a link once
+
+A form inside a page, or a missing hidden field, can drop the name. You would only
+notice after weeks without results. So test each address once:
+
+1. Open **Link** under the name of the post, then **Open test link**.
+2. Book, answer or buy once. A purchase is a real one, so choose a free or cheap
+   product and refund it.
+3. Choose **Look for my test**. Riscontro asks the connected service and tells you
+   whether the name came back.
+
+The test link leads to the same address but carries the name `riscontro-test-` and
+eight characters. Results with such a name are left out of every daily count, also
+when you do not cancel them. Do not share this link. The test covers every post
+that leads to the same address. Test again after you change the form or the page.
+
+Two cases still count a test. Calendly names cannot be read above 100 bookings in
+28 days, so cancel the test there. A Cal.com webhook that your operator set up
+counts events as they happen.
 
 - Counts cover the last 28 days at each daily check, up to yesterday, and stay
   after that. A cancelled booking is taken off again.

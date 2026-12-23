@@ -494,8 +494,16 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     { vaultKey: 'v'.repeat(40) },
   );
   const letters = 'b'.repeat(32);
+  const tests: string[] = [];
   const answer = async (input: unknown, init?: RequestInit) => {
     const url = new URL(String(input));
+    if (url.host === 'api.typeform.com')
+      return Response.json({
+        items: tests.map((utm_campaign) => ({
+          submitted_at: new Date().toISOString(),
+          hidden: { utm_campaign },
+        })),
+      });
     if (url.host !== 'api.beehiiv.com') return new Response(feed);
     if (new Headers(init?.headers).get('authorization') !== 'Bearer ' + letters)
       return new Response(null, { status: 401 });
@@ -592,6 +600,38 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
       'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-2',
     );
     expect(await width()).toBe(320);
+    // Once a service is connected, the owner can check that it keeps the name.
+    expect(
+      await page.evaluate(async () => {
+        const { csrf } = await (await fetch('/account/me')).json();
+        const response = await fetch('/account/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Riscontro-Session': csrf },
+          body: JSON.stringify({
+            action: 'key',
+            value: { source: 'typeform', key: 'tfp_' + 'a'.repeat(40), form: 'AbCd12' },
+          }),
+        });
+        return response.status;
+      }),
+    ).toBe(200);
+    await button('Home').click();
+    await button('Content').click();
+    const made = panel.locator('.link-rows .post').first();
+    await expect(made).toContainText('not tested');
+    await made.getByText('Link', { exact: true }).click();
+    const trial = await made.getByRole('link', { name: 'Open test link' }).getAttribute('href');
+    await button('Look for my test').click();
+    await expect(panel).toContainText('Typeform shows nothing new since yesterday.');
+    expect(await width()).toBe(320);
+    tests.push(new URL(trial!).searchParams.get('utm_campaign')!);
+    await made.getByText('Link', { exact: true }).click();
+    await button('Look for my test').click();
+    await expect(panel).toContainText('Typeform returned the name of your test.');
+    await expect(made).toContainText('tested');
+    await expect(made).not.toContainText('not tested');
+    await made.getByText('Link', { exact: true }).click();
+    if (process.env.SHOTS) await panel.screenshot({ path: process.env.SHOTS });
     await panel.getByText('Somebody told you how they found you').click();
     await button('Save answer').click();
     await expect(panel).toContainText('People told you they came from: A recommendation (1).');

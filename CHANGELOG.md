@@ -5,6 +5,8 @@
 - Say how many bookings, orders or enquiries came through a link, without one, or
   could not be checked. A link that was never checked shows a dash, not zero.
 - Never give a new post the results of a deleted link with the same name.
+- Test a link before you rely on it. Open its test link, book or answer once, and
+  Riscontro tells you whether the name came back. The test is never counted.
 - Show a clear message when the workspace cannot read the server's reply.
   If you were saving a change, check whether it went through before trying again.
 - Count bookings from SavvyCal and TidyCal, registrations from Luma, course

@@ -795,6 +795,73 @@ test('a link made for a post is credited with its bookings, in its own workspace
   await pass(3000);
   assert.equal((await read(a)).results.through, 0);
 });
+test('a test shows whether an address keeps the name, and is never counted', async (t) => {
+  const booking = (days: number, tag?: string) => ({
+    createdAt: new Date(+now - 86400000 * days).toISOString(),
+    status: 'accepted',
+    bookingFieldsResponses: { email: 'guest@example.org', ...(tag ? { utm_campaign: tag } : {}) },
+  });
+  let bookings: object[] = [],
+    down = false;
+  const fetcher: Fetcher = async () =>
+    down
+      ? new Response(null, { status: 503 })
+      : Response.json({ data: bookings, pagination: { nextCursor: null } });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  const make = async (label: string, url = 'cal.com/ada/call') =>
+    a.tool('content-link', { label, platform: 'linkedin', url });
+  for (const label of ['One', 'Two']) await make(label);
+  await make('Elsewhere', 'cal.com/ada/other');
+  const links = async () => {
+    const { results, counted } = await (await a.tool('content', { days: 90 })).json();
+    const by = Object.fromEntries(results.links.map((l: { tag: string }) => [l.tag, l]));
+    return { by, total: counted[0]?.total };
+  };
+  const look = async (owner = a, tag = 'one') => {
+    const response = await owner.tool('content-link-test', tag);
+    return response.json();
+  };
+  assert.match((await look()).error, /Connect the service/);
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  const { one, two, elsewhere } = (await links()).by;
+  const name = new URL(one.test).searchParams.get('utm_campaign')!;
+  assert.match(name, /^riscontro-test-[a-f0-9]{8}$/);
+  assert.equal(one.test, two.test);
+  assert.notEqual(one.test, elsewhere.test);
+  assert.match((await look(b)).error, /was deleted/); // Another workspace has no such link.
+  // A form that drops the name: the booking arrives, the test does not.
+  bookings = [booking(0)];
+  assert.deepEqual(
+    (await look()).looked.map((l: { arrived: number }) => l.arrived),
+    [1],
+  );
+  assert.equal((await links()).by.one.tested, null);
+  down = true;
+  assert.deepEqual(
+    (await look()).looked.map((l: { arrived: null }) => l.arrived),
+    [null],
+  );
+  down = false;
+  bookings = [booking(0, name), booking(3, 'one')];
+  assert.equal((await look()).found, 'Cal.com');
+  let seen = await links();
+  assert.ok(seen.by.one.tested && seen.by.two.tested);
+  assert.equal(seen.by.elsewhere.tested, null);
+  // The owner forgets to cancel it. The daily update still leaves it out.
+  bookings = [booking(2, name), booking(3, 'one')];
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1));
+  seen = await links();
+  assert.equal(seen.total, 1);
+  assert.equal(seen.by.one.count, 1);
+  // A post cannot take a test's name, and the last link takes its test along.
+  assert.match((await (await make(name)).json()).url, new RegExp(name + '-2$'));
+  for (const tag of ['one', 'two', name + '-2']) await a.tool('content-unlink', tag);
+  assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_tests').get()!.n, 0);
+});
 test('bookings whose link could not be read are unknown, also after disconnecting', async (t) => {
   let guests = 101;
   const fetcher: Fetcher = async (input) => {
