@@ -70,26 +70,26 @@ A hosted workspace shows the state beside a service before you connect it.
 
 ### Bookings, forms and sales, own key
 
-| Integration          | State          | Last real check | Note                                                                      |
-| -------------------- | -------------- | --------------- | ------------------------------------------------------------------------- |
-| Cal.com              | Not tested     |                 |                                                                           |
-| Calendly             | Lightly tested | 2026-12-22      | A real key works. No booking has been counted yet.                        |
-| Typeform             | Not tested     |                 |                                                                           |
-| Tally                | Tested         | 2026-12-22      |                                                                           |
-| Gumroad              | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.                           |
-| Acuity               | Not tested     |                 | Acuity includes its API in the Premium plan only.                         |
-| Jotform              | Not tested     |                 |                                                                           |
-| Fillout              | Not tested     |                 | New accounts open Zite, a newer product. We found no forms there to test. |
-| HubSpot              | Not tested     |                 |                                                                           |
-| Eventbrite           | Not tested     |                 |                                                                           |
-| Polar                | Not tested     |                 |                                                                           |
-| SavvyCal             | Not tested     |                 |                                                                           |
-| TidyCal              | Not tested     |                 |                                                                           |
-| Luma                 | Not tested     |                 | Luma includes its API in Luma Plus only.                                  |
-| Teachable            | Not tested     |                 | Teachable includes its API from the Growth plan.                          |
-| Open Collective      | Tested         | 2026-12-23      |                                                                           |
-| Stripe Payment Links | Not tested     |                 |                                                                           |
-| Paddle               | Not tested     |                 |                                                                           |
+| Integration          | State          | Last real check | Note                                                                                      |
+| -------------------- | -------------- | --------------- | ----------------------------------------------------------------------------------------- |
+| Cal.com              | Not tested     |                 |                                                                                           |
+| Calendly             | Lightly tested | 2026-12-22      | A real key works. No booking has been counted yet.                                        |
+| Typeform             | Not tested     |                 |                                                                                           |
+| Tally                | Tested         | 2026-12-23      | Link names and test links were read too.                                                  |
+| Gumroad              | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.                                           |
+| Acuity               | Not tested     |                 | Acuity includes its API in the Premium plan only.                                         |
+| Jotform              | Not tested     |                 |                                                                                           |
+| Fillout              | Not tested     |                 | New accounts open Zite, a newer product. We found no forms there to test.                 |
+| HubSpot              | Not tested     |                 |                                                                                           |
+| Eventbrite           | Not tested     |                 |                                                                                           |
+| Polar                | Not tested     |                 |                                                                                           |
+| SavvyCal             | Not tested     |                 |                                                                                           |
+| TidyCal              | Not tested     |                 |                                                                                           |
+| Luma                 | Not tested     |                 | Luma includes its API in Luma Plus only.                                                  |
+| Teachable            | Not tested     |                 | Teachable includes its API from the Growth plan.                                          |
+| Open Collective      | Tested         | 2026-12-23      |                                                                                           |
+| Stripe Payment Links | Lightly tested | 2026-12-23      | Read from a Stripe test sandbox, link names and test links included. No live account yet. |
+| Paddle               | Not tested     |                 |                                                                                           |
 
 ### Websites, search and packages
 

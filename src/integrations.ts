@@ -67,7 +67,7 @@ export const resultStates: Record<OutcomeSource, TestState> = {
   calcom: never(),
   calendly: partly(today, 'A real key works. No booking has been counted yet.'),
   typeform: never(),
-  tally: seen(today),
+  tally: seen('2026-12-23', 'Link names and test links were read too.'),
   gumroad: partly(today, 'A real key works. No sale has been counted yet.'),
   acuity: never('Acuity includes its API in the Premium plan only.'),
   jotform: never(),
@@ -80,7 +80,10 @@ export const resultStates: Record<OutcomeSource, TestState> = {
   luma: never('Luma includes its API in Luma Plus only.'),
   teachable: never('Teachable includes its API from the Growth plan.'),
   opencollective: seen('2026-12-23'),
-  stripelinks: never(),
+  stripelinks: partly(
+    '2026-12-23',
+    'Read from a Stripe test sandbox, link names and test links included. No live account yet.',
+  ),
   paddle: never(),
 };
 export const connectorStates: Record<Provider, TestState> = {
