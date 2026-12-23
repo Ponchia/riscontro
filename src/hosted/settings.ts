@@ -99,6 +99,9 @@ export const toolsSchema = z.strictObject({
   luma: z.optional(key),
   teachable: z.optional(key),
   opencollective: z.optional(accountName),
+  kofi: z.optional(key),
+  buymeacoffee: z.optional(key),
+  payhip: z.optional(z.string().check(z.regex(/^[a-f0-9]{64}$/))),
   stripe: z.optional(key),
   mailchimp: z.optional(
     z.strictObject({ key, region: z.string().check(z.regex(/^us[1-9]\d?$/)), campaign: slug }),

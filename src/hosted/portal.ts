@@ -52,6 +52,7 @@ import { gaReport } from './providers.js';
 import { contentAction, contentCommand, withChannels } from './content.js';
 import { isOutcomeSource, outcomeSources } from './outcomes.js';
 import { canStore, ownKeys, removeKey, savedKeys, saveKey, toolsFor } from './vault.js';
+import { isPaymentSource, paymentSources } from './payments.js';
 import { keyState, testText } from '../integrations.js';
 import { beginAnalytics, chooseProperty, finishAnalytics, pendingProperties } from './ga-oauth.js';
 import { dailyStart, firstReviewDay, importWeeks } from './history.js';
@@ -90,6 +91,7 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
             }),
           ),
           saved: savedKeys(users, id),
+          calls: [...paymentSources],
         }
       : undefined,
     googleAnalytics:
@@ -275,6 +277,8 @@ export async function command(
       invariant(!prefs(users, id).stop, 'Resume connections first.');
       const { source, ...fields } = object(value);
       await saveKey(users, owner, text(source), fields, now, fetcher);
+      // These call us. There is nothing to ask for, so no check is planned.
+      if (isPaymentSource(text(source))) return { saved: true, waits: true };
       if (source !== 'slack') chooseSource(users, owner, { source, enabled: true }, now);
       return { saved: true, fills: fillFrom(users, owner, text(source), now) };
     }

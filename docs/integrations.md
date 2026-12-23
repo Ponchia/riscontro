@@ -111,6 +111,9 @@ A hosted workspace shows the state beside a service before you connect it.
 | Integration                   | State      | Last real check | Note |
 | ----------------------------- | ---------- | --------------- | ---- |
 | Google Analytics              | Not tested |                 |      |
+| Ko-fi                         | Not tested |                 |      |
+| Buy Me a Coffee               | Not tested |                 |      |
+| Payhip                        | Not tested |                 |      |
 | Stripe                        | Not tested |                 |      |
 | Slack                         | Not tested |                 |      |
 | GitHub response times         | Tested     | 2026-12-22      |      |

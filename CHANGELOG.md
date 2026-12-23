@@ -5,6 +5,9 @@
 - Count bookings from SavvyCal and TidyCal, registrations from Luma, course
   sales from Teachable and contributions from Open Collective. Open Collective
   needs only the address of the public page.
+- Count new payments from Ko-fi, Buy Me a Coffee and Payhip when they happen.
+  Renewals and refunds are counted apart. The workspace must be reachable from
+  the internet for this.
 - See which posts led to SavvyCal bookings, Luma registrations and Tally answers.
 - Count sales or bookings per week from a file you download from Ko-fi, Patreon,
   Etsy, Shopify, PayPal or a booking tool. Your browser reads the file and sends

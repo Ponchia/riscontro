@@ -34,6 +34,9 @@ nothing if the service refuses it.
 | Luma             | API key of one calendar, needs Luma Plus. Approved registrations count as signups.            |
 | Teachable        | API key, from the Growth plan. A sale paid in instalments counts once.                        |
 | Open Collective  | Address of the public page, no key. New contributions count as orders.                        |
+| Ko-fi            | Verification token of its webhook. New payments from then on.                                 |
+| Buy Me a Coffee  | Signing secret of a webhook. New payments from then on.                                       |
+| Payhip           | API key, kept only as a fingerprint. New payments from then on.                               |
 | Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
 
 Newsletter and podcast tools are connected under
@@ -51,6 +54,15 @@ real account.
 HubSpot is asked for creation dates only, and Open Collective for dates and
 states only. Acuity and Jotform give dates without a
 time zone, so those days follow the calendar of the service. The others use UTC.
+
+Ko-fi, Buy Me a Coffee and Payhip cannot list past payments. They call the
+webhook address shown under **Sources** once per payment, so the workspace must
+be reachable from the internet. Without that,
+[count from a file](hosted.md#count-from-a-sales-or-booking-file) instead. Tips, shop orders and
+the first payment of a membership count as orders. Ko-fi renewals are counted
+apart, while Payhip does not mark them. Refunds have their own count and are
+not subtracted. A day without a call stays unknown, so these counts do not
+fill weeks. Test payments are not counted.
 
 Keys are encrypted for one workspace and never shown again. **Forget key**
 deletes the stored copy and stops the checks. Saved readings stay. Revoke the

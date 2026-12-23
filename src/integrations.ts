@@ -104,6 +104,9 @@ export const fileStates = {
 } satisfies Record<string, TestState>;
 export const toolStates = {
   ga4: never(),
+  kofi: never(),
+  buymeacoffee: never(),
+  payhip: never(),
   stripe: never(),
   slack: never(),
   'github-responses': seen(today),
@@ -162,6 +165,9 @@ const names: Record<string, string> = {
   'youtube-studio': 'YouTube Studio',
   meta: 'Meta Business Suite',
   ga4: 'Google Analytics',
+  kofi: 'Ko-fi',
+  buymeacoffee: 'Buy Me a Coffee',
+  payhip: 'Payhip',
   stripe: 'Stripe',
   slack: 'Slack',
   'github-responses': 'GitHub response times',
