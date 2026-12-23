@@ -9,12 +9,12 @@ validation additionally enforces cross-resource identity and overlap rules.
 
 ## Local files and upgrades
 
-| Purpose       | Current source checkout       | Published beta.6 and earlier |
-| ------------- | ----------------------------- | ---------------------------- |
-| Configuration | `riscontro.config.json`       | `pulse.config.json`          |
-| Local history | `.riscontro/riscontro.db`     | `.pulse/pulse.db`            |
-| Standard demo | `.riscontro/demo.db`          | `.pulse/demo.db`             |
-| Evidence demo | `.riscontro/demo-evidence.db` | `.pulse/demo-evidence.db`    |
+| Purpose       | beta.7 and later              | beta.6 and earlier        |
+| ------------- | ----------------------------- | ------------------------- |
+| Configuration | `riscontro.config.json`       | `pulse.config.json`       |
+| Local history | `.riscontro/riscontro.db`     | `.pulse/pulse.db`         |
+| Standard demo | `.riscontro/demo.db`          | `.pulse/demo.db`          |
+| Evidence demo | `.riscontro/demo-evidence.db` | `.pulse/demo-evidence.db` |
 
 Use the files already on disk. Keep the existing project and resource IDs,
 including `pulse` in older starter projects. The CLI checks each default

@@ -151,7 +151,13 @@ assert.deepEqual(sample.best.map((p) => [p.title, p.multiple]).slice(0, 2), [
   ['How I raised my prices', 2.3],
 ]);
 assert.ok(!sample.best.some((p) => p.title === 'What I check before signing'));
-assert.match(await read('content/index.html'), /newer than the npm release/);
+for (const [page, command] of [
+  ['content', 'content --demo'],
+  ['discussions', 'demo --serve'],
+])
+  assert.ok(
+    (await read(`${page}/index.html`)).includes(`npx -y @ponchia/riscontro@${version} ${command}`),
+  );
 const demo = await examples();
 assert.deepEqual(
   demo.map((x) => [x.before.value, x.after.value, x.delta]),
@@ -189,7 +195,7 @@ assert.match(discussionPage, /2 comments · 14 reactions/);
 assert.ok(discussionPage.includes('Comments 2 → 5 (+3)'));
 assert.ok(discussionPage.includes('Reactions 14 → 23 (+9)'));
 assert.doesNotMatch(discussionPage, /urn:li:|linkedin\.com|12345/);
-assert.doesNotMatch(discussionPage, /npx |mention:|https:\/\/bsky\.app/);
+assert.doesNotMatch(discussionPage, /mention:|https:\/\/bsky\.app/);
 const html = await read('mcp/index.html');
 const config = JSON.parse(
   html.match(/<pre><code>(.*?)<\/code><\/pre>/s)[1].replaceAll('&quot;', '"'),
