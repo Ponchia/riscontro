@@ -31,6 +31,9 @@ Repository rulesets enforce these rules, and release tags (`v*`) can be neither
 moved nor deleted. Dependabot's version updates target `dev`. Its automatic
 security pull requests are off, because they can only target `main`; its alerts
 remain on, and the next weekly update or a manual change on `dev` carries the fix.
+Weekly updates cannot change what a dependency brings in itself. An alert for
+`tooling/publisher/package-lock.json` therefore always needs a manual change,
+followed by `npm run publisher:readiness`.
 
 Changes are developed through [Entire](https://entire.com) Trails based on
 `dev`. Each Trail's pull request runs the normal CI, and the agent sessions
