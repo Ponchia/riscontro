@@ -815,6 +815,8 @@ function renderTrend(r, goal) {
     line.append(bars);
     $('trendRows').append(line);
   }
+  show('lookBack', !!t.longer);
+  text('lookBack', t.longer ?? '');
   text('targetLabel', goal + ' per week');
   field('targetForm', 'target').value = t.target ?? '';
   show('removeTarget', t.target !== null);

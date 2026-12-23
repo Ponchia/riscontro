@@ -211,6 +211,12 @@ it again. The four-week review compares each total against the previous
 four completed weeks. A gap prevents comparison for that measure only.
 Select any of the eight week buttons to open its check-in.
 
+With a few results a month, one week says little. Once 11 of the last 13 weeks
+have a number, the review also gives the total of those 13 weeks, compares it with
+the 13 before and says when the difference is small enough to be chance. That is a
+rule of thumb: counts are expected to vary by about their square root. Weeks
+without a number are named and taken into account.
+
 Opt-in weekly emails include the target gap when known and the four-week
 outcome comparison when complete. Updates appear in the next scheduled
 review. Saving a target or importing history does not send an extra email.
