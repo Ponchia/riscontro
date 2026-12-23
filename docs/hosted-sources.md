@@ -29,6 +29,11 @@ nothing if the service refuses it.
 | Fillout          | API key, the form link and where the account is kept                                          |
 | HubSpot          | Private app token with `crm.objects.contacts.read`. New contacts a day count as enquiries.    |
 | Eventbrite       | Private token. New registrations count as signups.                                            |
+| SavvyCal         | Personal access token. New bookings by the day they were made.                                |
+| TidyCal          | Personal token. New bookings by the day they were made.                                       |
+| Luma             | API key of one calendar, needs Luma Plus. Approved registrations count as signups.            |
+| Teachable        | API key, from the Growth plan. A sale paid in instalments counts once.                        |
+| Open Collective  | Address of the public page, no key. New contributions count as orders.                        |
 | Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
 
 Newsletter and podcast tools are connected under
@@ -39,11 +44,12 @@ and onwards. Names, answers and amounts are read past and never stored. When a
 source counts the result you chose at setup, it fills weeks you left blank.
 Weeks you typed in stay as they are, and **Sources** lists what is filled
 automatically. A list too long to read completely is refused instead of
-counted in part. All of them are tested with synthetic answers. With real
-accounts, Tally was checked with one form answer. Calendly and Gumroad accepted
-the key but had nothing to count yet. The others have not been tried.
+counted in part. All of them are tested with synthetic answers.
+[Which integrations are tested](integrations.md) says what was checked with a
+real account.
 
-HubSpot is asked for creation dates only. Acuity and Jotform give dates without a
+HubSpot is asked for creation dates only, and Open Collective for dates and
+states only. Acuity and Jotform give dates without a
 time zone, so those days follow the calendar of the service. The others use UTC.
 
 Keys are encrypted for one workspace and never shown again. **Forget key**

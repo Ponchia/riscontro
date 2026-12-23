@@ -379,6 +379,26 @@ test('bookings from an owner’s key fill blank weeks and never replace typed on
   );
 });
 
+test('Open Collective needs the address of a public page and nothing else', async (t) => {
+  const asked: string[] = [];
+  const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).startsWith('https://api.opencollective.com/')) return new Response(feed());
+    asked.push(JSON.parse(String(init!.body)).variables.slug);
+    assert.equal(new Headers(init!.headers).get('authorization'), null);
+    return Response.json({ data: { account: { orders: { totalCount: 0, nodes: [] } } } });
+  };
+  const { login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'orders', accounts: [] });
+  const add = async (page: string) =>
+    (await a.tool('key', { source: 'opencollective', page })).status;
+  assert.equal(await add('https://opencollective.com/studio?ref=x'), 200);
+  assert.equal(await add('Studio'), 200);
+  assert.equal(await add('https://example.org/studio'), 400);
+  assert.equal(await add('../studio'), 400);
+  assert.deepEqual(asked, ['studio', 'studio']);
+});
+
 test('the weekly email carries one result, one suggestion and a link that can do little else', async (t) => {
   const { root, users, login, mails } = await fixture(t, async () => new Response(feed()));
   const app = new HostedService(root, users, origin);

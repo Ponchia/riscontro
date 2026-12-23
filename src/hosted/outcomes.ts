@@ -8,7 +8,7 @@ import type { Reading } from './signals.js';
 
 /** Bookings, form answers and sales from an owner's own key. Each answer also
  * holds names and messages. Only the date and status are read, and only daily
- * counts are kept. Checked against each API reference on 2026-12-21. */
+ * counts are kept. Checked against each API reference on 2026-12-23. */
 export const outcomeSources = {
   calcom: { metric: 'bookings', goal: 'bookings' },
   calendly: { metric: 'bookings', goal: 'bookings' },
@@ -21,6 +21,11 @@ export const outcomeSources = {
   hubspot: { metric: 'enquiries', goal: 'enquiries' },
   eventbrite: { metric: 'signups', goal: 'signups' },
   polar: { metric: 'orders', goal: 'orders' },
+  savvycal: { metric: 'bookings', goal: 'bookings' },
+  tidycal: { metric: 'bookings', goal: 'bookings' },
+  luma: { metric: 'signups', goal: 'signups' },
+  teachable: { metric: 'orders', goal: 'orders' },
+  opencollective: { metric: 'orders', goal: 'orders' },
 } as const;
 export type OutcomeSource = keyof typeof outcomeSources;
 export const isOutcomeSource = (source: string): source is OutcomeSource =>
@@ -28,10 +33,15 @@ export const isOutcomeSource = (source: string): source is OutcomeSource =>
 const pages = 10;
 /** Calendly names the link only on the guest, which takes one request per booking. */
 const guestLookups = 100;
+/** Luma lists registrations one event at a time. */
+const eventLookups = 50;
 /** These services repeat the name in a link. The others give totals only. */
 export const linkSources: Partial<Record<OutcomeSource, string>> = {
   calendly: '',
   polar: '',
+  savvycal: '',
+  luma: '',
+  tally: 'In Tally, add a hidden field called utm_campaign to the form.',
   fillout: 'In Fillout, add a URL parameter called utm_campaign to the form.',
   typeform: 'In Typeform, add a hidden field called utm_campaign to the form.',
   calcom:
@@ -47,6 +57,23 @@ const field = (holder: unknown) => {
       : undefined;
   return typeof value === 'string' ? value : undefined;
 };
+/** Tally keeps hidden fields as one question. The answer names each by its title or its ID. */
+function hiddenNames(questions: unknown) {
+  const names = new Map<string, Set<string>>();
+  for (const entry of Array.isArray(questions) ? questions : []) {
+    const question = object(entry);
+    if (question.type !== 'HIDDEN_FIELDS') continue;
+    const fields = array(question.fields ?? [])
+      .map((item) => object(item))
+      .filter((item) => item.title === campaign);
+    if (fields.length || question.title === campaign)
+      names.set(
+        text(question.id),
+        new Set([campaign, ...fields.map((item) => String(item.uuid ?? campaign))]),
+      );
+  }
+  return names;
+}
 const bearer = (key: string) => ({ Authorization: 'Bearer ' + key });
 const query = (values: Record<string, string>) => '?' + new URLSearchParams(values);
 
@@ -199,6 +226,20 @@ export async function outcomes(
     const { key, form } = tools.tally!;
     const base = 'https://api.tally.so/forms/' + form + '/submissions';
     let page = 1;
+    let hidden = new Map<string, Set<string>>();
+    const named = (responses: unknown) => {
+      for (const entry of Array.isArray(responses) ? responses : []) {
+        const { questionId, answer } = object(entry);
+        const names = hidden.get(String(questionId));
+        if (!names) continue;
+        if (typeof answer === 'string') return answer;
+        for (const [name, value] of answer && typeof answer === 'object'
+          ? Object.entries(answer)
+          : [])
+          if (names.has(name)) return value as unknown;
+      }
+      return undefined;
+    };
     const range = () =>
       query({
         filter: 'completed',
@@ -212,12 +253,15 @@ export async function outcomes(
       bearer(key),
       (answer) => {
         page++;
+        hidden = hiddenNames(answer.questions);
+        // Without the field nothing can be credited. That is unknown, not zero.
+        if (!hidden.size) linked = false;
         return {
           rows: array(answer.submissions),
           next: answer.hasMore === true ? base + range() : undefined,
         };
       },
-      (row) => add(row.submittedAt),
+      (row) => add(row.submittedAt, named(row.responses)),
     );
   } else if (source === 'acuity') {
     const { user, key } = tools.acuity!;
@@ -395,6 +439,150 @@ export async function outcomes(
           add(row.created_at, field(row.metadata));
       },
     );
+  } else if (source === 'savvycal') {
+    const base = 'https://api.savvycal.com/v1/events';
+    // A meeting cannot start before it was booked, so this covers every new booking.
+    const range = {
+      state: 'confirmed',
+      period: 'fixed',
+      from,
+      until: addDays(today, 730),
+      time_zone: 'Etc/UTC',
+      limit: '100',
+    };
+    await every(
+      base + query(range),
+      bearer(tools.savvycal!),
+      (answer) => {
+        const after = object(answer.metadata).after;
+        return {
+          rows: array(answer.entries),
+          next: after ? base + query({ ...range, after: text(after) }) : undefined,
+        };
+      },
+      (row) => add(row.created_at, field(row.metadata)),
+    );
+  } else if (source === 'tidycal') {
+    const base = 'https://tidycal.com/api/bookings';
+    let page = 1;
+    const range = () => query({ order_by: 'created_at desc', page: String(page) });
+    await every(
+      base + range(),
+      { ...bearer(tools.tidycal!), Accept: 'application/json' },
+      (answer) => {
+        const rows = array(answer.data);
+        const last = rows.at(-1);
+        // Newest first. Stop at the first page that reaches back far enough.
+        const more = last && answer.next_page_url && text(object(last).created_at) >= since;
+        page++;
+        return { rows, next: more ? base + range() : undefined };
+      },
+      (row) => {
+        if (!row.cancelled_at) add(row.created_at);
+      },
+    );
+  } else if (source === 'luma') {
+    const headers = { 'x-luma-api-key': tools.luma! };
+    const root = 'https://public-api.luma.com/v1/';
+    const listed = root + 'calendars/events/list';
+    // People register before an event starts, so this covers every new registration.
+    const upcoming = { after: since, pagination_limit: '50' };
+    const events: string[] = [];
+    const next = (base: string, range: Record<string, string>, answer: Row) =>
+      answer.has_more === true
+        ? base + query({ ...range, pagination_cursor: text(answer.next_cursor) })
+        : undefined;
+    await every(
+      listed + query(upcoming),
+      headers,
+      (answer) => ({ rows: array(answer.entries), next: next(listed, upcoming, answer) }),
+      (row) => events.push(text(row.id)),
+    );
+    if (events.length > eventLookups)
+      throw new RiscontroError('ROW_LIMIT', 'This account has more activity than we can read.');
+    const guests = root + 'events/guests/list';
+    for (const event_id of events) {
+      const range = {
+        event_id,
+        approval_status: 'approved',
+        sort_column: 'registered_at',
+        sort_direction: 'desc nulls last',
+        pagination_limit: '100',
+      };
+      await every(
+        guests + query(range),
+        headers,
+        (answer) => {
+          const rows = array(answer.entries);
+          const last = rows.length ? object(rows.at(-1)).registered_at : undefined;
+          const more = typeof last === 'string' && last >= since;
+          return { rows, next: more ? next(guests, range, answer) : undefined };
+        },
+        (row) => {
+          // An invited guest who has not answered has no registration date.
+          if (row.registered_at) add(row.registered_at, field(row.attribution_params));
+        },
+      );
+    }
+  } else if (source === 'teachable') {
+    const base = 'https://developers.teachable.com/v1/transactions';
+    const sales = new Set<string>();
+    let page = 1;
+    const range = () =>
+      query({
+        start: since,
+        end: until,
+        is_fully_refunded: 'false',
+        per: '100',
+        page: String(page),
+      });
+    await every(
+      base + range(),
+      { apiKey: tools.teachable! },
+      (answer) => {
+        const more = Number(object(answer.meta).number_of_pages) > page;
+        page++;
+        return { rows: array(answer.transactions), next: more ? base + range() : undefined };
+      },
+      (row) => {
+        // Instalments and renewals belong to one sale. Count the sale once.
+        const sale = String(row.sale_id ?? row.id);
+        if (row.status !== 'paid' || row.has_chargeback === true || sales.has(sale)) return;
+        sales.add(sale);
+        add(row.purchased_at ?? row.created_at);
+      },
+    );
+  } else if (source === 'opencollective') {
+    // Public ledger, no key. Only dates and states are asked for, never who gave or how much.
+    const size = 100;
+    for (let page = 0; ; page++) {
+      if (page === pages)
+        throw new RiscontroError('ROW_LIMIT', 'This account has more activity than we can read.');
+      const answer = object(
+        await remote(
+          fetcher,
+          'https://api.opencollective.com/graphql/v2',
+          post({
+            query:
+              'query($slug:String!,$from:DateTime!,$to:DateTime!,$limit:Int!,$offset:Int!){account(slug:$slug){orders(filter:INCOMING,dateFrom:$from,dateTo:$to,limit:$limit,offset:$offset,orderBy:{field:CREATED_AT,direction:ASC}){totalCount nodes{createdAt status}}}}',
+            variables: {
+              slug: tools.opencollective!,
+              from: since,
+              to: until,
+              limit: size,
+              offset: page * size,
+            },
+          }),
+        ),
+      );
+      const orders = object(object(object(answer.data).account).orders);
+      for (const entry of array(orders.nodes)) {
+        const row = object(entry);
+        // A monthly contribution is one order. Its later charges are not new ones.
+        if (row.status === 'PAID' || row.status === 'ACTIVE') add(row.createdAt);
+      }
+      if (Number(orders.totalCount) <= (page + 1) * size) break;
+    }
   } else {
     const base = 'https://api.gumroad.com/v2/sales';
     const range = { after: addDays(from, -1), before: addDays(today, 1) };

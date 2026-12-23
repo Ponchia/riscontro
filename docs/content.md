@@ -208,9 +208,12 @@ visitor is followed.
 | Service  | What to set up first                                                           |
 | -------- | ------------------------------------------------------------------------------ |
 | Calendly | Nothing                                                                        |
+| SavvyCal | Nothing                                                                        |
+| Luma     | Nothing. Use the link of the event                                             |
 | Polar    | Nothing. Use the link of a checkout                                            |
 | Fillout  | A URL parameter called `utm_campaign` in the form                              |
 | Typeform | A hidden field called `utm_campaign` in the form                               |
+| Tally    | A hidden field called `utm_campaign` in the form                               |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
 The other services give totals only. Link names have been tested with made-up
