@@ -10,6 +10,8 @@ const secret = z.string().check(z.minLength(32), z.maxLength(256), z.regex(/^\S+
 export const serviceOptions = z.strictObject({
   /** A free YouTube Data API key. Turns a channel @handle into its ID, once. */
   youtubeKey: z.optional(z.string().check(z.regex(/^[A-Za-z0-9_-]{30,60}$/))),
+  /** Notes on which days an account opens its workspace, and tells the owner so. */
+  pilot: z.optional(z.boolean()),
   signupLimit: z.optional(z.int().check(z.gte(1), z.lte(1000))),
   /** Encrypts keys that owners add themselves. Falls back to google.vaultKey. */
   vaultKey: z.optional(secret),

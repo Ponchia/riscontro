@@ -43,6 +43,9 @@
   Mailchimp and Slack themselves. Keys are tested once and stored encrypted.
 - Run the hosted workspace in a container: choose its listening address and
   send mail through an authenticated TLS account.
+- Run a pilot with experts and creators. An operator can turn on a record of the
+  days people come back, which the workspace discloses, and read it with
+  `node dist/hosted/pilot.js`. See [run a creator pilot](docs/creator-pilot.md).
 - Group the hosted workspace into Home, Content, Sources and Settings, with
   page addresses that work with the browser's back button.
 - Start `brief` and project pages with the numbers. Include a first snapshot

@@ -252,6 +252,11 @@ For mail, either configure a local `/usr/sbin/sendmail` that supports
 }
 ```
 
+To learn whether people come back during a [pilot](creator-pilot.md), add
+`"pilot": true` to the same file. Riscontro then notes the days on which an
+account opened its workspace or answered the weekly email, keeps them for 180
+days and says so under **Settings**. It records nothing by default.
+
 Riscontro connects over TLS on port 465 and checks the certificate. Set
 `port` if yours differs. STARTTLS is not supported. The sender address must
 be one this account may use.

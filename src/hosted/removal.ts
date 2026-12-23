@@ -122,7 +122,7 @@ export async function removeAccount(directory: string, id?: string, apply = fals
           'favorites',
         ])
           writer.prepare('DELETE FROM ' + name + ' WHERE workspace=?').run(item);
-        for (const name of ['notices', 'search_sync', 'confirmations', 'plans'])
+        for (const name of ['notices', 'search_sync', 'confirmations', 'plans', 'visits'])
           writer.prepare('DELETE FROM ' + name + ' WHERE owner=?').run(item);
         writer.prepare('DELETE FROM quotas WHERE id=?').run(item);
       }
