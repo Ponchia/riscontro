@@ -22,6 +22,7 @@
   [compare what you publish](docs/content.md).
 - Publish an optional results page for clients and sponsors. Choose the
   platforms and numbers it shows, preview it, and turn it off at any time.
+- Follow an account after importing its posts without storing them twice.
 - Compare new posts by their first seven days, so older posts have no head
   start. From day two, show how a new post does against others at the same age.
 - Read Buttondown opens and clicks for keys made with its current API version.
