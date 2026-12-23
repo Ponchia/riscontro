@@ -17,8 +17,18 @@ import {
 import { contentReport } from '../content/report.js';
 import { answerAdvice } from '../content/advice.js';
 import { ownerAdvice } from './advice.js';
-import { addLink, heardPlaces, linkReport, removeLink, saveHeard } from '../content/links.js';
-import { goalSources, linkSources, outcomeSources } from './outcomes.js';
+import {
+  addLink,
+  heardPlaces,
+  linkReport,
+  linkTags,
+  linkTarget,
+  removeLink,
+  saveHeard,
+  saveLinkTests,
+  testName,
+} from '../content/links.js';
+import { goalSources, linkSources, outcomes, outcomeSources } from './outcomes.js';
 import { dateInZone } from '../time.js';
 import {
   choosePlatform,
@@ -34,7 +44,7 @@ import {
 } from '../content/platforms.js';
 import { keyStates, postStates, serviceName, testText } from '../integrations.js';
 import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms } from '../content/keyed.js';
-import { canStore, contentKey, forgetContentKey, storeContentKey } from './vault.js';
+import { canStore, contentKey, forgetContentKey, storeContentKey, toolsFor } from './vault.js';
 import { pageDraft, savePage } from './page.js';
 import { prefs } from './signals.js';
 import { object, text } from '../validation.js';
@@ -120,6 +130,8 @@ export async function contentCommand(
     case 'content-link':
       invariant(hasWeeks(owner), 'Choose a result to count first.');
       return addLink(db, id, value, dateInZone(now));
+    case 'content-link-test':
+      return findTest(users, owner, read(z.string().check(z.maxLength(60)), value), now, fetcher);
     case 'content-unlink':
       removeLink(db, id, read(z.string().check(z.maxLength(60)), value));
       break;
@@ -233,6 +245,48 @@ export async function contentCommand(
   }
   return { saved: true };
 }
+/** Connected services that count this owner's goal. */
+const connected = (users: Accounts, owner: Owner) => {
+  const active = new Set(
+    users.db
+      .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1')
+      .all(owner.id)
+      .map((row) => String(row.source)),
+  );
+  return goalSources(owner.goal).filter((source) => active.has(source));
+};
+/** Asks each connected service whether the owner's own test came back with its name. */
+async function findTest(users: Accounts, owner: Owner, tag: string, now: Date, fetcher?: Fetcher) {
+  const { db } = users,
+    id = owner.id;
+  const target = linkTarget(db, id, tag);
+  if (!target) throw new RiscontroError('NOT_FOUND', 'This link was deleted.');
+  if (prefs(users, id).stop)
+    throw new RiscontroError('CONFIG', 'Allow connections in Settings first.');
+  const services = connected(users, owner).filter((source) => Object.hasOwn(linkSources, source));
+  if (!services.length)
+    throw new RiscontroError('CONFIG', 'Connect the service behind this link under Sources first.');
+  if (!users.spend(id, 'linkTest', +now, 24))
+    throw new RiscontroError('CONFIG', 'Too many checks today. The daily update looks again.');
+  const tools = toolsFor(users, owner),
+    tags = linkTags(db, id);
+  const looked = [];
+  for (const source of services) {
+    const label = serviceName(source);
+    try {
+      const { tests, rows } = await outcomes(source, tools, now, fetcher, tags, true);
+      invariant(users.active(id), 'Sign in again.');
+      saveLinkTests(db, id, source, tests);
+      if (tests.has(testName(target))) return { found: label, looked: [] };
+      const arrived = rows.reduce((sum, row) => sum + row.count, 0);
+      looked.push({ label, arrived, setup: linkSources[source] });
+    } catch (error) {
+      if (!users.active(id)) throw error;
+      looked.push({ label, arrived: null, setup: '' });
+    }
+  }
+  return { found: null, looked };
+}
 /** Results per link, and how much of each service's total we could check for links.
  * A total without that check is unknown, never "without a link". */
 function linked(users: Accounts, owner: Owner, window: { from: string; to: string }) {
@@ -243,12 +297,7 @@ function linked(users: Accounts, owner: Owner, window: { from: string; to: strin
   );
   const total = (source: (typeof sources)[number], from: string, to: string) =>
     Number(sum.get(owner.id, source, outcomeSources[source].metric, from, to)?.n ?? 0);
-  const active = new Set(
-    users.db
-      .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1')
-      .all(owner.id)
-      .map((row) => String(row.source)),
-  );
+  const active = new Set(connected(users, owner));
   const counted = sources
     .map((source) => {
       const all = total(source, window.from, window.to),

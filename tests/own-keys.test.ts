@@ -734,6 +734,29 @@ for (const [id, answer] of linked)
     );
     assert.doesNotMatch(JSON.stringify(result), /example\.org/);
     assert.equal((await run()).links, undefined); // Without links nothing more is asked.
+    // The same answer with a test's name: seen, and left out of the total and of every link.
+    const test = 'riscontro-test-0a1b2c3d';
+    const tried = await outcomes(
+      id,
+      sources[id].tools,
+      now,
+      async (input) =>
+        Response.json(
+          JSON.parse(
+            JSON.stringify(answer(new URL(String(input)))).replaceAll(
+              '"pricing-talk"',
+              `"${test}"`,
+            ),
+          ),
+        ),
+      new Set(['pricing-talk']),
+    );
+    assert.deepEqual([...tried.tests], [[test, '2026-12-18']]);
+    assert.deepEqual(tried.links!.rows, []);
+    assert.equal(
+      tried.rows.reduce((sum, row) => sum + row.count, 0),
+      1,
+    );
   });
 test('a busy Calendly account keeps its total and credits no link in part', async () => {
   let lookups = 0;

@@ -16,6 +16,7 @@ export function linkSchema(db: DatabaseSync) {
     CREATE TABLE IF NOT EXISTS content_results(workspace TEXT,source TEXT,tag TEXT,day TEXT,count INTEGER NOT NULL,PRIMARY KEY(workspace,source,tag,day)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_days(workspace TEXT,source TEXT,first TEXT NOT NULL,last TEXT NOT NULL,PRIMARY KEY(workspace,source)) STRICT;
     CREATE TABLE IF NOT EXISTS content_link_past(workspace TEXT,name TEXT,PRIMARY KEY(workspace,name)) STRICT;
+    CREATE TABLE IF NOT EXISTS content_link_tests(workspace TEXT,name TEXT,source TEXT,day TEXT NOT NULL,PRIMARY KEY(workspace,name,source)) STRICT;
   `);
 }
 export const linkLimit = 50;
@@ -72,6 +73,12 @@ function named(label: string) {
       .replace(/^-|-$/g, '') || 'post'
   );
 }
+/** The name a test carries. It belongs to the address, because every post that
+ * leads there goes through the same form. Results with it are never counted. */
+export const testName = (target: string) =>
+  'riscontro-test-' + createHash('sha256').update(target).digest('hex').slice(0, 8);
+export const isTestName = (name: unknown): name is string =>
+  typeof name === 'string' && /^riscontro-test-[a-f0-9]{8}$/.test(name);
 /** Typeform fills hidden fields from the part after the #, the others from the query. */
 export function taggedUrl(target: string, tag: string, platform: string) {
   const url = new URL(target);
@@ -105,7 +112,11 @@ export function addLink(db: DatabaseSync, workspace: string, input: unknown, tod
   const past = db.prepare('SELECT 1 FROM content_link_past WHERE workspace=? AND name=?');
   const base = named(title);
   let tag = base;
-  for (let n = 2; taken.has(tag) || past.get(workspace, pastName(workspace, tag)); n++)
+  for (
+    let n = 2;
+    isTestName(tag) || taken.has(tag) || past.get(workspace, pastName(workspace, tag));
+    n++
+  )
     tag = base + '-' + n;
   db.prepare('INSERT INTO content_links VALUES(?,?,?,?,?,?)').run(
     workspace,
@@ -128,12 +139,47 @@ export function removeLink(db: DatabaseSync, workspace: string, tag: string) {
       workspace,
       pastName(workspace, tag),
     );
+  const target = linkTarget(db, workspace, tag);
   db.prepare('DELETE FROM content_links WHERE workspace=? AND tag=?').run(workspace, tag);
+  if (
+    target &&
+    !db.prepare('SELECT 1 FROM content_links WHERE workspace=? AND url=?').get(workspace, target)
+  )
+    db.prepare('DELETE FROM content_link_tests WHERE workspace=? AND name=?').run(
+      workspace,
+      testName(target),
+    );
   db.prepare('DELETE FROM content_results WHERE workspace=? AND tag=? AND source<>?').run(
     workspace,
     tag,
     typedIn,
   );
+}
+export function linkTarget(db: DatabaseSync, workspace: string, tag: string) {
+  const row = db
+    .prepare('SELECT url FROM content_links WHERE workspace=? AND tag=?')
+    .get(workspace, tag);
+  return row && String(row.url);
+}
+/** Remembers which addresses returned the name of a test, and when. */
+export function saveLinkTests(
+  db: DatabaseSync,
+  workspace: string,
+  source: string,
+  tests: ReadonlyMap<string, string>,
+) {
+  if (!tests.size) return;
+  const own = new Set(
+    db
+      .prepare('SELECT DISTINCT url FROM content_links WHERE workspace=?')
+      .all(workspace)
+      .map((row) => testName(String(row.url))),
+  );
+  const save = db.prepare(
+    `INSERT INTO content_link_tests VALUES(?,?,?,?)
+     ON CONFLICT(workspace,name,source) DO UPDATE SET day=max(day,excluded.day)`,
+  );
+  for (const [name, day] of tests) if (own.has(name)) save.run(workspace, name, source, day);
 }
 export const linkTags = (db: DatabaseSync, workspace: string) =>
   new Set(
@@ -217,6 +263,10 @@ export interface LinkReport {
     created: string;
     /** Null when no service has told us about links since this one was made. */
     count: number | null;
+    /** The same address with a name that is left out of every count. */
+    test: string;
+    /** The day of the last test that came back with its name. */
+    tested: string | null;
   }[];
   /** Results through any link in this period. */
   through: number;
@@ -261,6 +311,11 @@ export function linkReport(
       return [source, { through, ...span }];
     }),
   );
+  const tested = new Map<string, string>();
+  for (const row of db
+    .prepare('SELECT name,source,day FROM content_link_tests WHERE workspace=? ORDER BY day')
+    .all(workspace))
+    if (sources.includes(String(row.source))) tested.set(String(row.name), String(row.day));
   for (const { source, tag, count } of results)
     if (sources.includes(source)) byTag.set(tag, (byTag.get(tag) ?? 0) + count);
   const links = db
@@ -280,6 +335,8 @@ export function linkReport(
         url: taggedUrl(String(row.url), tag, platform),
         created: String(row.created),
         count: byTag.get(tag) ?? (spans.some(({ last }) => last >= String(row.created)) ? 0 : null),
+        test: taggedUrl(String(row.url), testName(String(row.url)), 'test'),
+        tested: tested.get(testName(String(row.url))) ?? null,
       };
     })
     .sort((a, b) => (b.count ?? -1) - (a.count ?? -1));

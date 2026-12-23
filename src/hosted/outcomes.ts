@@ -5,6 +5,7 @@ import { addDays, dateInZone, day, days } from '../time.js';
 import { post, remote } from './remote.js';
 import type { Tools } from './settings.js';
 import type { Reading } from './signals.js';
+import { isTestName } from '../content/links.js';
 
 /** Bookings, form answers and sales from an owner's own key. Each answer also
  * holds names and messages. Only the date and status are read, and only daily
@@ -95,19 +96,31 @@ export async function outcomes(
   fetcher?: Fetcher,
   /** Names of the owner's own links. Any other campaign name is ignored and never stored. */
   tags: ReadonlySet<string> = new Set(),
+  /** Looks for a test made just now. Reads yesterday and today, which is not over yet. */
+  recent = false,
 ): Promise<{
   rows: Reading[];
   links?: { from: string; to: string; rows: { tag: string; day: string; count: number }[] };
+  /** Names of tests that came back, with the day. They are in no count. */
+  tests: ReadonlyMap<string, string>;
   snapshot: { date: string; note: string; items: [] };
 }> {
   const today = dateInZone(now),
-    from = addDays(today, -28),
-    to = addDays(today, -1);
+    from = addDays(today, recent ? -1 : -28),
+    to = recent ? today : addDays(today, -1);
   const since = from + 'T00:00:00.000Z',
-    until = today + 'T00:00:00.000Z';
+    until = addDays(to, 1) + 'T00:00:00.000Z';
   const totals = new Map(days({ from, to }).map((day) => [day, 0]));
   const through = new Map<string, { tag: string; day: string; count: number }>();
   let linked = !!tags.size && Object.hasOwn(linkSources, source);
+  const tests = new Map<string, string>();
+  const test = (day: string, tag: unknown) => {
+    if (!isTestName(tag)) return false;
+    // A service that is ahead of UTC may already write tomorrow's date.
+    if ((recent || totals.has(day)) && day > (tests.get(tag) ?? ''))
+      tests.set(tag, day < today ? day : today);
+    return true;
+  };
   const credit = (value: unknown, tag: unknown) => {
     if (!linked || typeof tag !== 'string' || !tags.has(tag)) return;
     const day = new Date(Date.parse(text(value))).toISOString().slice(0, 10);
@@ -120,11 +133,12 @@ export async function outcomes(
     const stamp = Date.parse(text(value));
     invariant(Number.isFinite(stamp), 'Missing date.');
     const day = new Date(stamp).toISOString().slice(0, 10);
+    if (test(day, tag)) return;
     tally(day);
     credit(value, tag);
   };
-  const tally = (day: string) => {
-    if (totals.has(day)) totals.set(day, totals.get(day)! + 1);
+  const tally = (day: string, by = 1) => {
+    if (totals.has(day)) totals.set(day, totals.get(day)! + by);
   };
   /** Follows pages to the end. A partial list would look like a quiet month. */
   async function every(
@@ -182,7 +196,7 @@ export async function outcomes(
     const base = 'https://api.calendly.com/scheduled_events';
     // A meeting cannot start before it was booked, so this covers every new booking.
     const range = { user, status: 'active', min_start_time: since, count: '100' };
-    const recent: { event: string; created: unknown }[] = [];
+    const booked: { event: string; created: unknown }[] = [];
     await every(
       base + query(range),
       headers,
@@ -196,13 +210,13 @@ export async function outcomes(
       (row) => {
         add(row.created_at);
         if (linked && text(row.created_at) >= since && text(row.created_at) < until)
-          recent.push({ event: text(row.uri), created: row.created_at });
+          booked.push({ event: text(row.uri), created: row.created_at });
       },
     );
     // A partial answer would credit some links and not others.
-    if (recent.length > guestLookups) linked = false;
+    if (booked.length > guestLookups) linked = false;
     else
-      for (const { event, created } of recent) {
+      for (const { event, created } of booked) {
         invariant(
           /^https:\/\/api\.calendly\.com\/scheduled_events\/[A-Za-z0-9-]{1,80}$/.test(event),
           'Unexpected booking.',
@@ -213,12 +227,12 @@ export async function outcomes(
           }),
         );
         // One booking counts once, also when several people joined it.
-        credit(
-          created,
-          array(guests.collection)
-            .map((guest) => field(object(guest).tracking))
-            .find((tag) => tag !== undefined && tags.has(tag)),
-        );
+        const tag = array(guests.collection)
+          .map((guest) => field(object(guest).tracking))
+          .find((name) => name !== undefined && (tags.has(name) || isTestName(name)));
+        const made = new Date(Date.parse(text(created))).toISOString().slice(0, 10);
+        if (test(made, tag)) tally(made, -1);
+        else credit(created, tag);
       }
   } else if (source === 'typeform') {
     const { key, form } = tools.typeform!;
@@ -329,6 +343,7 @@ export async function outcomes(
         ) as Row | undefined;
         if (hidden) named = true;
         any = true;
+        if (test(made, hidden?.answer)) return;
         tally(made);
         credit(made, hidden?.answer);
       },
@@ -656,7 +671,7 @@ export async function outcomes(
     }
   } else {
     const base = 'https://api.gumroad.com/v2/sales';
-    const range = { after: addDays(from, -1), before: addDays(today, 1) };
+    const range = { after: addDays(from, -1), before: addDays(to, 2) };
     await every(
       base + query(range),
       bearer(tools.gumroad!),
@@ -676,6 +691,7 @@ export async function outcomes(
     // The whole period was read, so a day without activity is a real zero.
     rows: [...totals].map(([day, count]) => ({ source, metric, day, count })),
     ...(linked ? { links: { from, to, rows: [...through.values()] } } : {}),
+    tests,
     snapshot: {
       date: today,
       note:
