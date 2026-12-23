@@ -144,7 +144,8 @@ export function reviewText(
       new Date(Date.parse(week.from) + 6 * 86400000).toISOString().slice(0, 10) <= window.to,
   );
   const known = inside.filter((week) => week.outcomes !== null);
-  const missing = inside.length - known.length;
+  // Weeks before the first number were never counted, so they are not missing.
+  const missing = inside.findLastIndex((week) => week.outcomes !== null) + 1 - known.length;
   const lines = [
     goal[0].toUpperCase() +
       goal.slice(1) +
@@ -167,17 +168,19 @@ export function reviewText(
     many(posts.length + omitted) + ' published.',
   ];
   const used = results.links.filter((link) => link.count);
-  if (used.length) {
-    lines.push('', 'Through the link in a post:');
+  const sum = (key) => counted.reduce((total, entry) => total + (entry.names ? entry[key] : 0), 0);
+  // The weekly number can hold more than the services and files whose links we could check.
+  const checked = sum('through') + sum('without');
+  if (checked) {
+    lines.push('', 'We could check the link for ' + amount(checked) + ' of the ' + goal + ':');
     for (const link of used.slice(0, 5))
       lines.push('- “' + link.label + '” (' + link.where + '): ' + amount(link.count));
     if (used.length > 5)
       lines.push(
         '- Other links: ' + amount(used.slice(5).reduce((sum, link) => sum + link.count, 0)),
       );
+    if (sum('without')) lines.push('- None of these links: ' + amount(sum('without')));
   }
-  const sum = (key) => counted.reduce((total, entry) => total + (entry.names ? entry[key] : 0), 0);
-  if (sum('without')) lines.push(amount(sum('without')) + ' came without one of these links.');
   if (sum('unknown'))
     lines.push('For ' + amount(sum('unknown')) + ' we could not check which link was used.');
   if (results.heard.length)
