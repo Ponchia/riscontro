@@ -1,16 +1,17 @@
 import { adviceResult, weeklyAdvice } from '../content/advice.js';
 import { linkReport } from '../content/links.js';
 import { contentReport, type ContentReport, type Suggestion } from '../content/report.js';
+import { goalSources } from './outcomes.js';
 import { hasWeeks, type Accounts, type Owner } from './accounts.js';
 
 /** One result can be luck. Two through the same link are worth a second post. */
 const minimumThrough = 2;
 export function linkSuggestion(
-  links: { tag: string; label: string; where: string; count: number }[],
+  links: { tag: string; label: string; where: string; count: number | null }[],
   goal: string,
 ): Suggestion | undefined {
   const top = links[0];
-  if (!top || top.count < minimumThrough) return;
+  if (!top?.count || top.count < minimumThrough) return;
   return {
     key: 'link:' + top.tag,
     facts: { count: top.count },
@@ -31,7 +32,10 @@ export function ownerAdvice(users: Accounts, owner: Owner, now: Date, shown?: Co
   const { from, to } = report.window;
   const led =
     owner.goal && hasWeeks(owner)
-      ? linkSuggestion(linkReport(users.db, owner.id, from, to).links, owner.goal)
+      ? linkSuggestion(
+          linkReport(users.db, owner.id, from, to, goalSources(owner.goal)).links,
+          owner.goal,
+        )
       : undefined;
   // Results count for more than views, except for what cannot wait.
   const first = report.suggestions.filter((entry) => entry.urgent);

@@ -709,6 +709,12 @@ test('a link made for a post is credited with its bookings, in its own workspace
   );
   for (const url of ['http://cal.com/ada', 'javascript:alert(1)', 'https://a:b@cal.com/x', ''])
     assert.equal((await a.tool('content-link', { ...link, url })).status, 400);
+  const early = await (await a.tool('content', { days: 90 })).json();
+  // Nobody has asked the booking service yet, so this is not a zero.
+  assert.deepEqual(
+    early.results.links.map((l: { count: number | null }) => l.count),
+    [null, null],
+  );
   await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
   bookings = [booking(3, 'preis-wert'), booking(4, 'preis-wert'), booking(4), booking(5, 'other')];
   const pass = (minutes: number) =>
@@ -720,12 +726,21 @@ test('a link made for a post is credited with its bookings, in its own workspace
     report.results.links.map((l: { tag: string; count: number }) => [l.tag, l.count]),
     [
       ['preis-wert', 2],
-      ['preis-wert-2', 0],
+      ['preis-wert-2', null], // Made today. Counts end yesterday.
     ],
   );
   assert.equal(report.results.through, 2);
   assert.deepEqual(report.counted, [
-    { label: 'Cal.com', total: 4, names: true, setup: report.counted[0].setup },
+    {
+      label: 'Cal.com',
+      total: 4,
+      names: true,
+      setup: report.counted[0].setup,
+      through: 2,
+      without: 2,
+      unknown: 0,
+      active: true,
+    },
   ]);
   // What brought bookings is suggested first, on every page, until it is answered.
   assert.equal(report.suggestion.key, 'link:preis-wert');
@@ -763,6 +778,44 @@ test('a link made for a post is credited with its bookings, in its own workspace
   report = await read(a);
   assert.equal(report.results.through, 0);
   assert.equal(report.results.links.length, 1);
+  // People still have the deleted link. A new post must not inherit its bookings.
+  const fresh = await (await a.tool('content-link', link)).json();
+  assert.match(fresh.url, /utm_campaign=preis-wert-3$/);
+  await pass(3000);
+  assert.equal((await read(a)).results.through, 0);
+});
+test('bookings whose link could not be read are unknown, also after disconnecting', async (t) => {
+  let guests = 101;
+  const fetcher: Fetcher = async (input) => {
+    const { pathname } = new URL(String(input));
+    if (pathname === '/users/me')
+      return Response.json({ resource: { uri: 'https://api.calendly.com/users/AB12' } });
+    if (pathname.endsWith('/invitees'))
+      return Response.json({ collection: [{ tracking: { utm_campaign: 'price' } }] });
+    return Response.json({
+      collection: Array.from({ length: guests }, (_, i) => ({
+        uri: 'https://api.calendly.com/scheduled_events/' + i,
+        created_at: new Date(+now - 86400000 * 3).toISOString(),
+      })),
+      pagination: { next_page_token: null },
+    });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  await a.tool('content-link', { label: 'Price', platform: 'linkedin', url: 'calendly.com/ada' });
+  await a.tool('key', { source: 'calendly', key: 'a'.repeat(60) });
+  const read = async (minutes: number) => {
+    await new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+    const { results, counted } = await (await a.tool('content', { days: 90 })).json();
+    const { total, through, without, unknown } = counted[0];
+    return [results.links[0].count, total, through, without, unknown];
+  };
+  assert.deepEqual(await read(1), [null, 101, 0, 0, 101]);
+  guests = 2;
+  assert.deepEqual(await read(1500), [2, 2, 2, 0, 0]);
+  await a.tool('forget-key', 'calendly');
+  assert.deepEqual(await read(3000), [2, 2, 2, 0, 0]);
 });
 
 test('a YouTube channel name is resolved with the operator’s key', async (t) => {
