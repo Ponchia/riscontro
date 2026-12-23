@@ -115,17 +115,21 @@ Every request is a fixed `POST /index.php` with `module=API`, `format=JSON`,
 as URL-encoded `token_auth` in the body after transport admission; it is never
 placed in the URL or an Authorization header.
 
-| Group     | Fixed methods                  | Stored values                                      |
-| --------- | ------------------------------ | -------------------------------------------------- |
-| traffic   | VisitsSummary.get, Actions.get | Visits, optional daily visitor estimate, pageviews |
-| pages     | Actions.getPageUrls            | Allowlisted public paths and pageview counts       |
-| referrers | Referrers.getWebsites          | Referring hostname and visits                      |
-| events    | Events.getAction               | Allowlisted action name and count                  |
+| Group     | Fixed methods                                                        | Stored values                                      |
+| --------- | -------------------------------------------------------------------- | -------------------------------------------------- |
+| traffic   | VisitsSummary.get, Actions.get                                       | Visits, optional daily visitor estimate, pageviews |
+| pages     | Actions.getPageUrls                                                  | Allowlisted public paths and pageview counts       |
+| referrers | Referrers.getSearchEngines, getSocials, getAIAssistants, getWebsites | Channel, referring hostname and visits             |
+| events    | Events.getAction                                                     | Allowlisted action name and count                  |
 
 The `pagePaths` allowlist is mandatory when pages are enabled. The `eventNames`
 allowlist is mandatory when events are enabled. Empty, unapproved and private
 labels do not become evidence. Page query strings and fragments are removed.
-Referrers retain hostnames only. No raw visits, User IDs, custom dimensions,
+Referrers retain hostnames only. Each referrer row has a `channel`: `search`,
+`social`, `ai` or `website`. Search keywords are never requested. Matomo versions
+without an AI assistant report leave that channel unavailable, and the run says
+so. Reading referrers takes four requests per day, so keep one collection window
+to 30 days or fewer. No raw visits, User IDs, custom dimensions,
 person/device segments, event values or arbitrary Matomo methods are exposed.
 
 Daily unique visitors are estimates, may be suppressed by restricted mode and

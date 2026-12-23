@@ -185,7 +185,7 @@ export const CONNECTOR_CATALOG: Readonly<Record<Provider, ConnectorManifest>> = 
     providerOrigin: 'binding',
     selfHosted: {
       variant: 'matomo-selfhosted',
-      read: 'POST /index.php (five fixed aggregate report methods)',
+      read: 'POST /index.php (eight fixed aggregate report methods)',
       supportedRuntimes: ['node'],
       destination: 'operator-hostname-with-pinned-address',
       maturity: 'verified-on-one-installation',
