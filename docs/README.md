@@ -4,13 +4,13 @@ Lifecycle: current
 
 | Document                                                            | Purpose                                                                   |
 | ------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [Public preview](public-preview.md)                                 | Source publication, privacy boundaries and maturity                       |
-| [Quickstart](quickstart.md)                                         | Demo, private setup, offline planning and first reports                   |
-| [Project reviews](project-reviews.md)                               | Repository/package/site first review and optional conclusions             |
+| [Quickstart](quickstart.md)                                         | Try the post comparison demo or set up a private project                  |
 | [Compare what you publish](content.md)                              | Posts, videos and newsletters against your usual result                   |
+| [Which integrations are tested](integrations.md)                    | Services checked with real accounts and what remains unverified           |
+| [Hosted workspace pilot](hosted.md)                                 | Set up a private workspace for a creator, business or software project    |
+| [Project reviews](project-reviews.md)                               | Repository/package/site first review and optional conclusions             |
 | [Public discussions](discussions.md)                                | Track social mentions, developer articles and unanswered questions        |
 | [Impact and monitoring](growth.md)                                  | Campaigns, peers, engagement history, alerts and weekly reports           |
-| [Hosted workspace pilot](hosted.md)                                 | Website growth, public projects, email and browser onboarding             |
 | [Hosted connections and workspace controls](hosted-sources.md)      | Imports, provider access, account management and usage limits             |
 | [Agent review](agent-review.md)                                     | Codex/Claude plugin, local and private hosted MCP setup                   |
 | [MCP protocol](mcp-protocol.md)                                     | Read tool schemas, bounded evidence and private transports                |
@@ -33,7 +33,7 @@ Lifecycle: current
 | [ADR 0005](adr/0005-public-site-feeds.md)                           | Reading a public feed from an address the owner names                     |
 | [Product direction](product-strategy.md)                            | Competitive niche and staged roadmap (proposal)                           |
 | [ADR 0002](adr/0002-curated-connectors-and-provider-semantics.md)   | Fixed egress and source-native metrics                                    |
-| [Which integrations are tested](integrations.md)                    | What has read a real account, and what has not yet                        |
+| [Public preview](public-preview.md)                                 | Source publication, privacy boundaries and maturity                       |
 | [Providers](providers.md)                                           | API permissions, configuration and limitations                            |
 | [AI visibility](visibility.md)                                      | Offline prompts and private evidence                                      |
 | [Portable self-hosting](self-hosted-compose.md)                     | Docker Compose, SQLite, TLS proxy, recovery and limitations               |

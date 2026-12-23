@@ -1,8 +1,14 @@
 # Getting help
 
-Start with the [quickstart](../docs/quickstart.md), [configuration guide](../docs/configuration.md)
-and [operations guide](../docs/operations.md). For missing metrics, inspect
-`pulse doctor --json` and probe only the affected source/group.
+Start with the [quickstart](../docs/quickstart.md). For missing post counts,
+check [what each platform shares](../docs/content.md#accounts-you-can-follow)
+and [which integrations have been tested](../docs/integrations.md).
+
+For a configured project, run `npx riscontro doctor --json` in the directory
+where you installed the package. Keep the output private. Check the
+[configuration](../docs/configuration.md) and
+[operations guide](../docs/operations.md) before probing the affected
+source and group.
 
 File ordinary bugs and feature requests using the issue forms. Include the exact
 commit, runtime, source group, date convention and a synthetic reproduction.

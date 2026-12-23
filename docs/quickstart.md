@@ -4,14 +4,22 @@ Lifecycle: current
 
 ## Use the npm package
 
+Install Node.js 24.15 or newer. In an empty directory you control, run
+`npm install --save-exact @ponchia/riscontro@0.2.0-beta.7`. Avoid global
+installs when client configuration refers to a project-local binary.
+
+Run `npx riscontro content --demo` to see which sample posts did better
+than usual on each platform. The demo runs in memory and needs no account
+or configuration file. To try your own posts, [follow a public account or
+import a file](content.md). Before choosing a service, check
+[which integrations have been tested](integrations.md).
+
+## Set up a software project
+
 The [local command builder](https://docs.zeno.observer/riscontro/cli/#setup)
 prepares commands for public GitHub, npm, PyPI and Docker Hub sources.
 Enter public identifiers only. Download `riscontro.config.json` for anonymous
 collection or use the generated initialization command. Check the plan first.
-
-Install Node.js 24.15 or newer. In an empty directory you control, run
-`npm install --save-exact @ponchia/riscontro@0.2.0-beta.7`. Avoid global installs
-when client configuration refers to a project-local binary.
 
 | Goal                                          | Command                                                                                 |
 | --------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -46,9 +54,8 @@ Keep configuration, databases, exports and credentials outside version control.
 
 ## Explore without connecting an account
 
-The commands below use the source checkout. Fresh checkouts write
-`riscontro.config.json` and use the private `.riscontro/` directory.
-The pinned npm release above still uses the earlier names.
+The source checkout and the npm package above both use `riscontro.config.json`
+and the private `.riscontro/` directory for new installations.
 [Existing installations](configuration.md#local-files-and-upgrades) keep their files.
 
 Use Node.js 24.15 or newer; Node 24 is the tested line. From a repository checkout:
