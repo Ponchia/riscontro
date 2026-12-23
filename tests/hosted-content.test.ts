@@ -862,6 +862,63 @@ test('a test shows whether an address keeps the name, and is never counted', asy
   for (const tag of ['one', 'two', name + '-2']) await a.tool('content-unlink', tag);
   assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_tests').get()!.n, 0);
 });
+test('after Done, the next link is compared over the same number of days', async (t) => {
+  const booking = (days: number, tag: string) => ({
+    createdAt: new Date(+now - 86400000 * days).toISOString(),
+    status: 'accepted',
+    bookingFieldsResponses: { utm_campaign: tag },
+  });
+  const bookings = [
+    ...[18, 18, 5].map((days) => booking(days, 'one')), // The last one is after nine days.
+    booking(8, 'two'),
+  ];
+  const fetcher: Fetcher = async () =>
+    Response.json({ data: bookings, pagination: { nextCursor: null } });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  const make = async (label: string, days: number, where: object) => {
+    const answer = await a.tool('content-link', { label, platform: 'linkedin', ...where });
+    // Links are made today. Move them back to see what a few weeks bring.
+    const day = new Date(+now - 86400000 * days).toISOString().slice(0, 10);
+    users.db.prepare('UPDATE content_links SET created=? WHERE label=?').run(day, label);
+    return answer;
+  };
+  await make('One', 20, { url: 'cal.com/ada/call?month=1' });
+  await make('Old', 40, { url: 'cal.com/ada/old' });
+  assert.match(
+    (await (await make('Two', 9, { after: 'one' })).json()).url,
+    /^https:\/\/cal\.com\/ada\/call\?month=1&.*utm_campaign=two$/,
+  );
+  await make('Newer', 9, { after: 'old' });
+  const refused = { label: 'X', platform: 'linkedin', after: 'one' };
+  assert.equal((await b.tool('content-link', refused)).status, 400); // Not this workspace's link.
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1));
+  const read = async () => (await a.tool('content', { days: 90 })).json();
+  const compared = (report: { followUps: { tag: string; compared: object | null }[] }) =>
+    Object.fromEntries(report.followUps.map((f) => [f.tag, f.compared]));
+  let report = await read();
+  assert.deepEqual(compared(report), {
+    two: { days: 9, first: 2, next: 1 },
+    newer: null, // The first days of “Old” were before the service was read.
+  });
+  assert.equal(report.next, undefined);
+  assert.equal(report.suggestion.key, 'link:one');
+  await a.tool('content-advice', { key: 'link:one', answer: 'done' });
+  report = await read();
+  assert.deepEqual(report.next, { after: 'one', label: 'One', platform: 'linkedin' });
+  assert.deepEqual((await a.me()).review.content.next, report.next);
+  await make('Three', 0, { after: 'one' });
+  report = await read();
+  assert.equal(report.next, undefined);
+  assert.equal(report.followUp.tag, 'three');
+  assert.equal(report.followUp.compared, null); // Not a week old.
+  await a.tool('content-unlink', 'one');
+  assert.deepEqual(Object.keys(compared(await read())), ['newer']);
+});
 test('bookings whose link could not be read are unknown, also after disconnecting', async (t) => {
   let guests = 101;
   const fetcher: Fetcher = async (input) => {

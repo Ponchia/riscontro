@@ -1,7 +1,14 @@
 import { readWeeks } from './weekly-csv.js';
 import { countFile, openFile, period } from './sales-file.js';
 import { workspace, openPage } from './workspace.js';
-import { accountFields, adviceAnswers, adviceNotes, adviceOutcome, standouts } from './content.js';
+import {
+  accountFields,
+  adviceAnswers,
+  adviceNotes,
+  adviceOutcome,
+  followText,
+  standouts,
+} from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => {
@@ -429,8 +436,19 @@ function renderActions(r) {
         await load(adviceNotes[value.answer]);
       }),
     );
-    if (r.content.adviceResult)
-      answers.append(styled('p', adviceOutcome(r.content.adviceResult), 'hint'));
+    const { adviceResult, followUp, next } = r.content;
+    if (followUp) answers.append(styled('p', followText(followUp, model.goal), 'hint'));
+    else if (adviceResult) answers.append(styled('p', adviceOutcome(adviceResult), 'hint'));
+    if (next)
+      answers.append(
+        styled(
+          'p',
+          'Make the link for your next post under Content. Then you can compare it with “' +
+            next.label +
+            '”.',
+          'hint',
+        ),
+      );
   }
   $('editDiscovery').onclick = () => openDiscovery(current.from);
   const stats = $('discoveryStats');

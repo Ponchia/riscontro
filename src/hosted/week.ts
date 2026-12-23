@@ -313,6 +313,8 @@ export async function summary(
             platforms: content.platforms,
             suggestion: guided!.advice,
             adviceResult: guided!.result,
+            followUp: guided!.followUp,
+            next: guided!.next,
             rhythm: rhythm(
               users!.db,
               owner.id,

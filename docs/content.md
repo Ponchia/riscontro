@@ -221,6 +221,21 @@ visitor is followed.
 
 The other services give totals only.
 
+### Compare two posts
+
+After **Done**, open **Make the link for your next post** under **Content**. The new
+link leads to the same address as the first one, so both posts make the same offer.
+Once it is a week old, Home and Content show the results of both links over the same
+number of days, counted from the day each link was made. The comparison grows until
+28 days.
+
+- Nothing is shown before a full week, and no winner is named. With a few bookings,
+  one more or less changes the picture.
+- If your service was not read on all the days needed, for example because you
+  connected it later, Riscontro says that it cannot compare the two.
+- The offer stays for 28 days after **Done**. A suggestion about a post finds its
+  link when the link has the same name and platform as the post.
+
 ### Test a link once
 
 A form inside a page, or a missing hidden field, can drop the name. You would only
@@ -315,6 +330,8 @@ post that takes off is the only thing that replaces it earlier.
 
 - Choose **Done** when you did it. After a week you see how your later posts
   compared with your usual result. Other things may explain a difference.
+- When the suggestion is about a post with a link, **Done** also offers to make the
+  link for your next post. See [compare two posts](#compare-two-posts).
 - Choose **Not for me** to get another one. It does not return for 26 weeks.
 - A finished suggestion rests for 12 weeks and one you left unanswered for 8.
 - Two or more bookings or enquiries through one [link](#see-what-a-post-led-to)

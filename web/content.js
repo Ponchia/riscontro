@@ -103,6 +103,35 @@ export const adviceOutcome = (result) =>
     : 'The ' + result.posts + ' comparable posts since then typically got ') +
   times(result.typical) +
   ' your usual result. Other things may explain the difference.';
+/** The same offer twice, over the same number of days. The numbers speak, not a verdict. */
+export const followText = ({ first, label, ready, compared }, goal) =>
+  compared
+    ? goal[0].toUpperCase() +
+      goal.slice(1) +
+      ' in the first ' +
+      compared.days +
+      ' days of each link: ' +
+      amount(compared.first) +
+      ' through “' +
+      first.label +
+      '”, ' +
+      amount(compared.next) +
+      ' through “' +
+      label +
+      '”. Small numbers change easily, and other things may explain the difference.'
+    : ready >= new Date().toISOString().slice(0, 10)
+      ? 'From ' +
+        shortDate(ready) +
+        ' we compare “' +
+        label +
+        '” with “' +
+        first.label +
+        '”, when its link is a week old.'
+      : 'We can’t compare “' +
+        label +
+        '” with “' +
+        first.label +
+        '”, because the service was not read on all the days we need.';
 export function standouts(el, parent, report, limit = 3) {
   if (!report.best.length) {
     parent.append(el('p', report.suggestion.detail, 'hint'));
@@ -151,8 +180,10 @@ export function contentPanel(
     adviceAnswers(el, advice, report.suggestion, (value) =>
       run(() => act('content-advice', value, adviceNotes[value.answer])),
     );
-    if (report.adviceResult) advice.append(hint(adviceOutcome(report.adviceResult)));
+    if (report.followUp) advice.append(hint(followText(report.followUp, report.goal)));
+    else if (report.adviceResult) advice.append(hint(adviceOutcome(report.adviceResult)));
     area.append(advice);
+    if (report.next) nextLink(report);
     if (empty) {
       accounts(report, true);
       results(report);
@@ -239,7 +270,10 @@ export function contentPanel(
     const lines = el('div', '', 'link-rows');
     area.append(lines);
     const testable = counted.some((c) => c.names && c.active);
-    for (const link of found.links) lines.append(linkLine(link, goal, testable));
+    for (const link of found.links) {
+      const follow = report.followUps.find((f) => f.tag === link.tag);
+      lines.append(linkLine(link, goal, testable, follow));
+    }
     const named = counted.filter((c) => c.names && c.total);
     for (const { label, total, through, without, unknown } of named)
       area.append(
@@ -340,7 +374,7 @@ export function contentPanel(
       );
     });
   }
-  function linkLine(link, goal, testable) {
+  function linkLine(link, goal, testable, follow) {
     const row = el('article', '', 'post');
     const main = el('div', '', 'post-main');
     main.append(
@@ -366,6 +400,7 @@ export function contentPanel(
     const address = field(more, 'Use this in the post', 'link-' + link.tag, 'text', link.url);
     address.readOnly = true;
     address.onfocus = () => address.select();
+    if (follow) more.append(hint(followText(follow, goal)));
     button(more, 'Copy link', async () => {
       await navigator.clipboard.writeText(link.url);
       await refresh('Link copied.');
@@ -383,29 +418,49 @@ export function contentPanel(
       if (id !== 'other') chosen.set(id, label);
     return [...chosen];
   };
-  function makeLink(report) {
-    const section = box(area, 'Make a link for a post');
-    section.className = 'content-section';
-    const add = form(section, 'Make link', async (v) => {
-      const { url } = await api('content-link', {
-        label: v.label,
-        platform: v.platform,
-        url: v.url,
-      });
-      changed();
-      const copied = await navigator.clipboard.writeText(url).then(
-        () => true,
-        () => false,
-      );
-      await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
-    });
+  async function saveLink({ label, platform }, where) {
+    const { url } = await api('content-link', { label, platform, ...where });
+    changed();
+    const copied = await navigator.clipboard.writeText(url).then(
+      () => true,
+      () => false,
+    );
+    await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
+  }
+  function linkFields(f, report, chosen) {
     const fields = el('div', '', 'split');
-    add.f.append(fields);
+    f.append(fields);
     field(fields, 'Which post is it for?', 'label').maxLength = 80;
-    field(fields, 'Where will you share it?', 'platform', [
+    const where = field(fields, 'Where will you share it?', 'platform', [
       ...places(report),
       ['other', 'Somewhere else'],
     ]);
+    if (chosen && [...where.options].some((option) => option.value === chosen))
+      where.value = chosen;
+  }
+  /** Offered after "Done", so the new post can be compared with the one that worked. */
+  function nextLink(report) {
+    const { after, label, platform } = report.next;
+    const section = box(area, 'Make the link for your next post');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'It leads to the same address as the link of “' +
+          label +
+          '”. After a week we show the ' +
+          report.goal +
+          ' of both, over the same number of days.',
+      ),
+    );
+    const add = form(section, 'Make link', (v) => saveLink(v, { after }));
+    linkFields(add.f, report, platform);
+    add.end();
+  }
+  function makeLink(report) {
+    const section = box(area, 'Make a link for a post');
+    section.className = 'content-section';
+    const add = form(section, 'Make link', (v) => saveLink(v, { url: v.url }));
+    linkFields(add.f, report);
     // Most people send everybody to one booking page or form.
     const last = report.results.links[0]?.target ?? '';
     const target = field(add.f, 'Your booking page, form or shop', 'url', 'text', last);

@@ -751,6 +751,25 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(made).not.toContainText('not tested');
     await expect(panel).not.toContainText('add a hidden field'); // It is there already.
     await made.getByText('Link', { exact: true }).click();
+    // “Done” was about this post, so the next one gets a link to the same address.
+    const following = 'Make the link for your next post';
+    await button('Home').click();
+    await expect(page.locator('#adviceAnswers')).toContainText(following + ' under Content');
+    await button('Content').click();
+    await panel.getByText(following).click();
+    const next = panel.locator('details', { hasText: following });
+    await next.getByLabel('Which post is it for?').fill('Lesson 6');
+    await expect(next.getByLabel('Where will you share it?')).toHaveValue('youtube');
+    expect(await width()).toBe(320);
+    await next.getByRole('button', { name: 'Make link' }).click();
+    await expect(panel).toContainText(
+      'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-6',
+    );
+    await expect(panel.locator('.content-advice')).toContainText(
+      'we compare “Lesson 6” with “Lesson 2”, when its link is a week old.',
+    );
+    await expect(panel.getByText(following)).toHaveCount(0);
+    expect(await width()).toBe(320);
     await button('Settings').click();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
     await expect(page.getByLabel('Response wait in days')).toBeHidden();
