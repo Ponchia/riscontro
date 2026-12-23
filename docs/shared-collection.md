@@ -4,9 +4,7 @@ Lifecycle: current
 
 Use one short-lived Node process for a round of due work across
 [private installations](shared-dashboards.md). Each owner keeps a separate
-SQLite database. The command needs a source checkout with `collect-batch`.
-Run `npm ci` and `npm run build` first. The published beta.6 CLI can read
-the downloaded project configuration but lacks this batch command.
+SQLite database. The `collect-batch` command is in version beta.7 and later.
 
 ## Review and preview
 

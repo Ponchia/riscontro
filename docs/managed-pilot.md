@@ -49,7 +49,7 @@ from the same checkout as the template. The shared dashboard and batch
 collector detect an existing pair automatically. Do not mix the layouts.
 
 Use an image built from this checkout that includes `digest`. Record the
-image digest and source revision. The previously released beta.6 predates
+image digest and source revision. Version beta.6 predates
 these commands. Keep the installation tree outside Git and any build context.
 For the example above, provision these entries under `/srv/riscontro/studio-a`.
 

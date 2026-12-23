@@ -17,7 +17,7 @@ generates an ephemeral token and prints it once. It binds only to loopback and
 rejects Host headers outside loopback. Tunnel or reverse-proxy publication is
 an explicit operator step. Provider credentials remain server-side.
 
-The current source checkout accepts `RISCONTRO_API_TOKEN` on Node and
+Version beta.7 and later accept `RISCONTRO_API_TOKEN` on Node and
 Workers. Existing `PULSE_API_TOKEN` settings still work. Set only one
 name per installation. Conflicting values stop dashboard startup or
 return a configuration error on the Worker. Keep the old name on

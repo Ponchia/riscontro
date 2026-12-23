@@ -119,15 +119,11 @@ ${listed(true)
 <p>A short email brings your result and one thing to try. Answer <strong>Done</strong> or <strong>Not for me</strong> and it does not come back the next week. A topic is suggested only when its lead is too large to put down to luck.</p>
 <p>Links, the email and the weekly number need the browser workspace, which you host yourself or join by invitation. The command line compares your posts.</p>
 <h2>Try it</h2>
-<p>This feature is newer than the npm release v${published.version}. Use a source checkout with Node.js 24.15 or newer. The sample report needs no account.</p>
-${code(`git clone https://github.com/Ponchia/riscontro.git
-cd riscontro
-npm ci
-npm run build
-node dist/cli.js content --demo`)}
+<p>You need Node.js 24.15 or newer. The sample report needs no account.</p>
+${code(`npx -y ${release} content --demo`)}
 <p>Then follow a public account. Your library stays in <code>.riscontro/content.db</code> on your machine.</p>
-${code(`node dist/cli.js content add bluesky name.bsky.social
-node dist/cli.js content`)}
+${code(`npx -y ${release} content add bluesky name.bsky.social
+npx -y ${release} content`)}
 <p><a href="${repo}/blob/main/docs/content.md">Accounts, CSV columns and limits ${arrow}</a></p>`,
 );
 const cli = guide(
@@ -254,7 +250,7 @@ const sources = guide(
 <p>Review clicks and impressions separately for Google Search Console and Bing Webmaster Tools. Google’s AI slice overlaps overall search. Bing crawl counts can help explain missing pages. A crawl, an impression and a click describe different events.</p>
 <p>For website activity, connect Cloudflare, Matomo, Plausible or Umami. Match scope, timezone and quality before comparing providers. A separate Sense6 adapter reads project-specific events.</p>
 <h2>Who needs a reply?</h2>
-<p>Preview public discussions from Bluesky, mastodon.social, Hacker News, DEV Community and Stack Overflow in the source checkout. <a href="${base}discussions/">Explore a synthetic example</a>.</p>
+<p>Preview public discussions from Bluesky, mastodon.social, Hacker News, DEV Community and Stack Overflow. <a href="${base}discussions/">Explore a synthetic example</a>.</p>
 <p>Save <a href="${repo}/blob/main/docs/discussions.md#save-public-posts-and-videos">public links from Reddit, X, YouTube and LinkedIn</a> in a private draft. Filter promotions and compare changes in engagement when you check again.</p>
 <h2>Try a read-only review</h2>
 <p>Use Node.js 24.15 or newer. The first run downloads the CLI. The example runs in memory with synthetic data.</p>
@@ -272,12 +268,8 @@ ${await explorer(esc)}
 <p>A rise in downloads can include automated installs. Pageviews and replies measure different activity. These counts cannot tell you which readers installed the package.</p>
 <p><a href="${base}release-review/">Check the individual days around the release →</a></p>
 <h2>Try it on your machine</h2>
-<p>Discussions require a source checkout and Node.js 24.15 or newer. The published npm demo at v${published.version} does not include them. Install the dependencies, then run the local demo with synthetic data.</p>
-${code(`git clone https://github.com/Ponchia/riscontro.git
-cd riscontro
-npm ci
-npm run build
-node dist/cli.js demo --serve`)}
+<p>You need Node.js 24.15 or newer. In an empty directory, run the demo with synthetic data.</p>
+${code(`npx -y ${release} demo --serve`)}
 <p>Open <strong>Bronto UI → Public discussions → Compare activity</strong>. Try 28 days to see what happens when the history runs out. In <strong>Bronto Annotations</strong>, choose <strong>Show unanswered only</strong>.</p>
 <p>For LinkedIn, open <strong>Discussions → Prepare posts for import</strong> in your private dashboard. <a href="${repo}/blob/main/docs/discussions.md#update-comment-and-reaction-counts">Compare a later manual check ${arrow}</a> with the saved counts. Riscontro reads a reviewed file and never signs in to LinkedIn.</p>
 <p><a href="${repo}/blob/main/docs/discussions.md">Set up a private watchlist ${arrow}</a> for public tags, account mentions and links. Review the search terms first. Live searches send them to the provider.</p>`,
