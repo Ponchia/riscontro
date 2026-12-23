@@ -6,9 +6,11 @@ import { join } from 'node:path';
 import { accounts, Accounts } from '../src/hosted/accounts.js';
 import { readInvitations } from '../src/hosted/setup.js';
 import { HostedJobs } from '../src/hosted/jobs.js';
+import { adviceText } from '../src/hosted/briefing.js';
 import { HostedService } from '../src/hosted/service.js';
 import { availableSources, supplement } from '../src/hosted/sources.js';
 import { toolsFor } from '../src/hosted/vault.js';
+import { stopAll } from '../src/hosted/membership.js';
 import type { Fetcher } from '../src/http.js';
 import type { Services } from '../src/hosted/settings.js';
 import { now } from './helpers.js';
@@ -153,7 +155,7 @@ test('a creator workspace compares posts, records weekly results and stays separ
     200,
   );
   await new HostedJobs(root, users, origin, async () => new Response(feed())).tick(later(3));
-  assert.match(mails.at(-1)!, /enquiries · 4/);
+  assert.match(mails.at(-1)!, /Enquiries · 4/);
   assert.doesNotMatch(mails.at(-1)!, /Private title/);
   // The owner's language covers the page and the email, still without titles.
   await a.tool('options', {
@@ -167,7 +169,7 @@ test('a creator workspace compares posts, records weekly results and stays separ
   const { digest } = (await a.me()).review;
   assert.equal(digest.subject, 'La tua settimana con Riscontro');
   assert.match(digest.lines.join('\n'), /^Pubblicati · \d+ \(settimana precedente: \d+\)$/m);
-  assert.match(digest.lines.join('\n'), /^Richieste · 4 /m);
+  assert.match(digest.lines.join('\n'), /^Richieste · 4$/m);
   assert.doesNotMatch(digest.lines.join(' '), /Private title/);
 });
 
@@ -375,6 +377,129 @@ test('bookings from an owner’s key fill blank weeks and never replace typed on
   );
 });
 
+test('the weekly email carries one result, one suggestion and a link that can do little else', async (t) => {
+  const { root, users, login, mails } = await fixture(t, async () => new Response(feed()));
+  const app = new HostedService(root, users, origin);
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', creator([{ platform: 'youtube', handle: channel }]));
+  await new HostedJobs(root, users, origin, async () => new Response(feed())).tick(later(1));
+  const monday = (weeks: number) => new Date(+now + weeks * 7 * 86400000);
+  const id = String(users.db.prepare('SELECT id FROM owners WHERE email=?').get(first)!.id);
+  const mail = async (language: string, at: Date) => {
+    users.db
+      .prepare(
+        'INSERT INTO links(workspace,language) VALUES(?,?) ON CONFLICT(workspace) DO UPDATE SET language=excluded.language',
+      )
+      .run(id, language);
+    users.db.prepare('UPDATE owners SET weekly=1,due=0 WHERE id=?').run(id);
+    const before = mails.length;
+    await new HostedJobs(root, users, origin, async () => new Response(feed())).tick(at);
+    assert.equal(mails.length, before + 1);
+    return mails.at(-1)!;
+  };
+  const english = await mail('en', later(2));
+  assert.match(english, /Enquiries · not entered yet\n/);
+  assert.match(
+    english,
+    /One thing to try: Follow up on your post of \d+ \w+ \(YouTube\)\. It got 4× your usual result\./,
+  );
+  assert.doesNotMatch(english, /Private title/);
+  const path = english.match(/https:\/\/\S+(\/w\/[\w-]{22})\n/)![1]!;
+  assert.equal(
+    JSON.stringify(users.db.prepare('SELECT * FROM week_links').all()).includes(path.slice(3)),
+    false,
+  );
+  const open = (
+    where: string,
+    form?: string,
+    headers: Record<string, string> = {},
+    at = later(60),
+  ) =>
+    app.respond(
+      new Request(origin + where, {
+        method: form === undefined ? 'GET' : 'POST',
+        headers: {
+          origin: 'null',
+          'sec-fetch-site': 'same-origin',
+          ...(form === undefined ? {} : { 'content-type': 'application/x-www-form-urlencoded' }),
+          ...headers,
+        },
+        body: form,
+      }),
+      at,
+    );
+  const page = await (await open(path)).text();
+  assert.match(page, /How many did you get that week/);
+  assert.doesNotMatch(page, /Private title|first@|script/);
+  assert.equal((await a.me()).review.weeks[0].outcomes, null); // Opening it saves nothing.
+  // The page works only for itself, for whole numbers and for its own week.
+  assert.equal((await open(path, 'count=3', { 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await open(path, 'count=3', { origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await open(path, '{}', { 'content-type': 'application/json' })).status, 415);
+  for (const form of ['count=-1', 'count=1.5', 'count=99999999', 'week=2026-01-05', ''])
+    assert.equal((await open(path, form)).status, 400);
+  assert.equal((await open('/w/' + 'a'.repeat(22), 'count=3')).status, 404);
+  assert.equal((await open(path + '?count=3')).status, 403);
+  const saved = await open(path, 'count=3');
+  assert.deepEqual(
+    [saved.status, saved.headers.get('location'), saved.headers.has('set-cookie')],
+    [303, path, false],
+  );
+  const { weeks } = (await a.me()).review;
+  assert.deepEqual([weeks[0].outcomes, weeks[1].outcomes], [3, null]);
+  assert.equal((await b.me()).review.weeks[0].outcomes, null);
+  assert.match(await (await open(path)).text(), /Saved: <b>3<\/b>/);
+  // Its suggestion can be answered once. A second tap is not an error.
+  const key = page.match(/name="key" value="([^"]+)"/)![1]!;
+  const answer = new URLSearchParams({ key, answer: 'done' }).toString();
+  for (let i = 0; i < 2; i++) assert.equal((await open(path, answer)).status, 303);
+  assert.equal((await a.me()).review.content.suggestion.done, true);
+  assert.doesNotMatch(await (await open(path)).text(), /name="key"/);
+  // Each language names the result and the suggestion, and the next email retires the old link.
+  for (const [i, [language, text]] of [
+    ['it', /Richieste · non ancora inserito \(settimana precedente: 3\)[^]*Una cosa da provare: /],
+    ['de', /Anfragen · noch nicht eingetragen[^]*Eine Idee für diese Woche: /],
+    ['fr', /Demandes · pas encore saisi[^]*Une chose à essayer : /],
+  ].entries() as Iterable<[number, [string, RegExp]]>) {
+    const at = monday(i + 1);
+    const body = await mail(language, at);
+    assert.match(body, text);
+    assert.doesNotMatch(body, /undefined|NaN|Private title|Enquiries/);
+    const next = body.match(/(\/w\/[\w-]{22})\n/)![1]!;
+    const shown = await (await open(next, undefined, {}, at)).text();
+    assert.match(shown, new RegExp('<html lang="' + language + '">'));
+    assert.doesNotMatch(shown, /undefined/);
+    assert.equal((await open(path, undefined, {}, at)).status, 404);
+  }
+  const last = mails.at(-1)!.match(/(\/w\/[\w-]{22})\n/)![1]!;
+  assert.equal((await open(last, undefined, {}, monday(3))).status, 200);
+  assert.equal((await open(last, undefined, {}, monday(5.1))).status, 404); // Expired.
+  stopAll(users, id);
+  assert.equal((await open(last, undefined, {}, monday(3))).status, 404);
+});
+test('every suggestion has a text without titles in each language', () => {
+  for (const language of ['en', 'it', 'de', 'fr'])
+    for (const key of ['follow', 'pace', 'again', 'gap', 'topic', 'format', 'weekday', 'link', ''])
+      for (const empty of [true, false]) {
+        const text = adviceText(
+          language,
+          'orders',
+          {
+            key: key && key + ':secret',
+            facts: key
+              ? { place: 'LinkedIn', date: '2026-12-08', multiple: 3.4, count: 2 }
+              : undefined,
+          },
+          empty,
+        );
+        assert.ok(text.length > 20);
+        assert.doesNotMatch(text, /undefined|secret|Invalid|××/);
+        if (['de', 'fr', 'it'].includes(language) && key === 'follow')
+          assert.match(text, /3[.,]4×/);
+      }
+});
 test('a link made for a post is credited with its bookings, in its own workspace only', async (t) => {
   const booking = (days: number, tag?: string) => ({
     createdAt: new Date(+now - 86400000 * days).toISOString(),

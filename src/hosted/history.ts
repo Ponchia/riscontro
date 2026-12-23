@@ -157,6 +157,23 @@ export async function saveCheckin(dir: string, owner: Owner, input: unknown, now
   });
 }
 
+/** One number for one completed week. Everything else in that week stays. */
+export async function saveOutcome(
+  dir: string,
+  owner: Owner,
+  from: string,
+  outcomes: number,
+  now: Date,
+) {
+  const latest = lastWeek(now).from;
+  await transaction(dir, true, (db) => {
+    const row = stored(db, latest).get(from);
+    const next = { visits: null, action: null, ...row, from, outcomes };
+    validate(owner, next, latest);
+    storeRow(db!, next);
+  });
+}
+
 export async function saveTarget(dir: string, owner: Owner, input: unknown) {
   const parsed = targetInput.safeParse(input);
   invariant(hasWeeks(owner) && parsed.success, 'Choose a positive weekly target.');

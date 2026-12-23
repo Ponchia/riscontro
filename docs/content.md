@@ -30,9 +30,25 @@ work should lead to and add one account. The **Content** page opens with what
 it found. You can also open **Content** from a website or project workspace.
 
 Enter enquiries, bookings, signups, orders or calls once a week under **Home**.
-The weekly email carries counts and leaves out post titles.
-Choose English, Italian, German or French for that summary under **Settings**.
+You can do the same from the weekly email, with one tap.
+Choose English, Italian, German or French for that email under **Settings**.
 The menu follows it. Other pages stay in English.
+
+## The weekly email
+
+Turn on **Email my weekly review** under **Settings**. Each email has your result for
+the week, how much you published, one suggestion and one link. It names the date and
+platform of a post, never its title or topic.
+
+The link opens a page for that week without signing in. Tap the number of
+enquiries, or whichever result you chose, and answer the suggestion.
+
+- Anyone with the link can see and change that one number and answer that one
+  suggestion. They cannot reach anything else, so treat a forwarded email with
+  that in mind.
+- It works for 14 days, and the next email replaces it. Riscontro stores only a
+  digest of it.
+- Opening the link saves nothing, because mail programs open links on their own.
 
 ## Accounts you can follow
 

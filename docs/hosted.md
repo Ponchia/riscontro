@@ -211,7 +211,8 @@ The first weekly email covers the most recently completed week. Manual
 workspaces can also opt into daily checks in **Preferences**. Connected sources can also send
 up to three [growth alerts](growth.md) in one message, with at least six
 hours between alert messages. Email goes only to the sign-in address.
-Weekly emails can contain private totals. Alert emails include metric
+Weekly emails can contain private totals. In a creator workspace they also
+carry [a link that saves one number](content.md#the-weekly-email). Alert emails include metric
 summaries. Email does not contain customer records or provider keys.
 
 Pause stops future checks and review emails. An in-flight job can finish.

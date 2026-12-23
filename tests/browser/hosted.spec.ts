@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { accounts, Accounts, type Invitation } from '../../src/hosted/accounts.js';
 import { HostedService } from '../../src/hosted/service.js';
 import { HostedJobs } from '../../src/hosted/jobs.js';
+import { lastWeek } from '../../src/hosted/history.js';
+import { weekLink } from '../../src/hosted/note.js';
 import { listenForReports } from '../../src/server.js';
 import { sheet } from '../export-files.js';
 
@@ -637,6 +639,24 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await page.getByLabel('Enquiries', { exact: true }).fill('2');
     await button('Save week').click();
     await expect(page.locator('#outcomes')).toHaveText('2');
+    // The link in the weekly email opens without signing in and saves with one tap.
+    const { id } = db.prepare('SELECT id FROM owners').get() as { id: string };
+    const phone = await browser.newContext({ viewport: { width: 320, height: 700 } });
+    try {
+      const note = await phone.newPage();
+      await note.goto(origin + weekLink(users, id, lastWeek(new Date()).from, new Date()));
+      await expect(note.locator('main')).toContainText('Saved: 2');
+      await note.getByRole('button', { name: '4', exact: true }).click();
+      await expect(note.locator('main')).toContainText('Saved: 4');
+      await note.getByLabel('Another number').fill('12');
+      await note.getByRole('button', { name: 'Save' }).click();
+      await expect(note.locator('main')).toContainText('Saved: 12');
+      expect(await note.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    } finally {
+      await phone.close();
+    }
+    await page.reload();
+    await expect(page.locator('#outcomes')).toHaveText('12');
     await page.goBack();
     await expect(panel).toContainText('Your posts');
     await page.reload();

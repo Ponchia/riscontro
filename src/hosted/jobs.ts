@@ -15,6 +15,7 @@ import { collectDiscovery } from './discovery.js';
 import { searchGrant } from './oauth.js';
 import { supplement } from './sources.js';
 import { contentRound } from './content.js';
+import { weekLink } from './note.js';
 
 const minute = 60000;
 type State = 'current' | 'collecting' | 'waiting' | 'retry' | 'manual' | 'mail';
@@ -198,7 +199,8 @@ export class HostedJobs {
       kind: 'weekly' | 'alerts',
       key: string,
       subject: string,
-      lines: string[],
+      // Called only when the message is really sent. A new week link retires the last one.
+      lines: () => string[],
     ) => {
       const db = this.users.db;
       const prefs = db.prepare('SELECT weekly,alerts,paused FROM owners WHERE id=?').get(owner.id);
@@ -215,7 +217,7 @@ export class HostedJobs {
         this.users.address(owner.id),
         subject,
         [
-          ...lines,
+          ...lines(),
           '',
           (kind === 'weekly' && report.digest
             ? report.digest.account
@@ -234,18 +236,30 @@ export class HostedJobs {
     };
     try {
       if (owner.weekly)
-        await send('weekly', report.window.to, report.digest?.subject ?? 'Your Riscontro week', [
-          report.window.from + ' – ' + report.window.to,
-          '',
-          ...report.lines,
-        ]);
+        await send(
+          'weekly',
+          report.window.to,
+          report.digest?.subject ?? 'Your Riscontro week',
+          () => [
+            report.window.from + ' – ' + report.window.to,
+            '',
+            ...report.lines,
+            ...(report.digest?.invite
+              ? [
+                  '',
+                  report.digest.invite,
+                  this.origin + weekLink(this.users, owner.id, report.window.from, now),
+                ]
+              : []),
+          ],
+        );
       if (owner.alerts && report.alerts.length) {
         const signals = report.alerts.slice(0, 3);
         await send(
           'alerts',
           createHash('sha256').update(JSON.stringify(signals)).digest('hex'),
           'Changes worth checking in Riscontro',
-          signals.flatMap((a) => [a.date + ' · ' + a.summary, a.action, '']),
+          () => signals.flatMap((a) => [a.date + ' · ' + a.summary, a.action, '']),
         );
       }
       return true;

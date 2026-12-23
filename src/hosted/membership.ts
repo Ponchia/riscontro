@@ -117,7 +117,7 @@ export async function sharedReports(root: string, users: Accounts, owner: Owner,
     reports.push({
       name: o.host ?? projectInfo(users, o)?.name ?? 'Shared project',
       week: report.window.from,
-      lines: report.lines.slice(0, 3),
+      lines: report.lines.filter(Boolean).slice(0, 3),
     });
   }
   return reports;
@@ -139,7 +139,7 @@ export async function paired(root: string, users: Accounts, owner: Owner, id: st
     now,
     users,
   ).catch(() => null);
-  const lines = report?.lines.slice(0, 3) ?? ['No report available for this week.'];
+  const lines = report?.lines.filter(Boolean).slice(0, 3) ?? ['No report available for this week.'];
   const discovery = report?.weeks[0]?.discovery;
   if (discovery)
     lines.push(
@@ -209,12 +209,13 @@ export function stopAll(users: Accounts, id: string) {
   db.prepare(
     'INSERT INTO links(workspace,stop) VALUES(?,1) ON CONFLICT(workspace) DO UPDATE SET stop=1,notify=0',
   ).run(id);
-  // Followed accounts, personal keys and the public page go. Saved posts and their counts stay.
+  // Followed accounts, personal keys the public page and the email link go. Saved posts and their counts stay.
   for (const table of [
     'authorizations',
     'credentials',
     'content_accounts',
     'pages',
+    'week_links',
     'consent',
     'shares',
     'favorites',
