@@ -159,7 +159,9 @@ changing a URL. See [self-hosted analytics source connectors](self-hosted-provid
 for its configuration and [ADR 0004](adr/0004-self-hosted-connector-egress.md)
 for the threat model. A Worker refuses those sources.
 
-**Maturity:** the hosted and the self-hosted variants are synthetic-tested.
+**Maturity:** the hosted and the self-hosted variants of these two are
+synthetic-tested. [Which integrations are tested](integrations.md) lists every
+other source.
 No live account or installation was probed while authoring these adapters.
 Their validation stays synthetic until a consenting operator connects a
 matching account or instance.

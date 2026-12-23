@@ -2,9 +2,9 @@
 
 Lifecycle: current
 
-[Copy a working configuration](https://ponchia.github.io/riscontro/mcp/) ·
+[Copy a working configuration](https://docs.zeno.observer/riscontro/mcp/) ·
 [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=riscontro) ·
-[Try the release example](https://ponchia.github.io/riscontro/release-review/)
+[Try the release example](https://docs.zeno.observer/riscontro/release-review/)
 
 The Riscontro MCP server exposes the same private published evidence used by the
 dashboard and CLI. The bundled project-review skill helps a coding assistant

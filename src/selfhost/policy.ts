@@ -49,6 +49,9 @@ export type SelfHostedRead =
         | 'Actions.get'
         | 'Actions.getPageUrls'
         | 'Referrers.getWebsites'
+        | 'Referrers.getSearchEngines'
+        | 'Referrers.getSocials'
+        | 'Referrers.getAIAssistants'
         | 'Events.getAction';
       readonly limit: number;
     };
@@ -343,6 +346,9 @@ export function wireRequest(read: SelfHostedRead): WireRequest {
         'Actions.get',
         'Actions.getPageUrls',
         'Referrers.getWebsites',
+        'Referrers.getSearchEngines',
+        'Referrers.getSocials',
+        'Referrers.getAIAssistants',
         'Events.getAction',
       ].includes(read.method)
     )
@@ -362,13 +368,24 @@ export function wireRequest(read: SelfHostedRead): WireRequest {
       filter_limit: String(read.limit),
       filter_offset: '0',
       expanded: '0',
-      flat: '1',
+      // A flat search report joins each engine with its keywords. Ask only for
+      // the source rows, so no search term leaves Matomo.
+      flat: [
+        'Referrers.getSearchEngines',
+        'Referrers.getSocials',
+        'Referrers.getAIAssistants',
+      ].includes(read.method)
+        ? '0'
+        : '1',
       showColumns: (
         {
           'VisitsSummary.get': 'nb_visits,nb_uniq_visitors',
           'Actions.get': 'nb_pageviews',
           'Actions.getPageUrls': 'label,url,nb_hits',
           'Referrers.getWebsites': 'label,nb_visits',
+          'Referrers.getSearchEngines': 'label,url,nb_visits',
+          'Referrers.getSocials': 'label,url,nb_visits',
+          'Referrers.getAIAssistants': 'label,url,nb_visits',
           'Events.getAction': 'label,nb_events',
         } as const
       )[read.method],

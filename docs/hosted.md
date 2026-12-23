@@ -9,6 +9,23 @@ created by installing Riscontro. See [hosted connections and workspace
 controls](hosted-sources.md) for daily imports, multiple workspaces,
 guest reports, account removal and optional registration and billing.
 
+## Find your way around
+
+| Section  | What you do there                                                         |
+| -------- | ------------------------------------------------------------------------- |
+| Home     | Weekly results and check-in, plus Trends, Acquisition and Portfolio       |
+| Content  | Compare what you publish, follow accounts and add posts                   |
+| Sources  | Connect services, import CSV files and past weeks, and tag campaign links |
+| Settings | Email, language, more workspaces, sharing and account data                |
+
+## For an expert or creator
+
+Choose **Expert or creator**, enter a name and pick one result, such as
+enquiries. Add a public account or leave it for later. See
+[compare what you publish](content.md) for platforms, CSV columns and the
+comparison rules. A creator workspace has no website visits. Add your site as
+a second workspace if you want both.
+
 ## For a website owner
 
 1. Open the private address your operator gives you. Enter the invited
@@ -20,7 +37,8 @@ guest reports, account removal and optional registration and billing.
    earlier weeks stay comparable. Add another site or project in **Workspaces**.
 3. You can start with a weekly check-in. If the operator has connected
    Cloudflare for this exact site, you can choose automatic collection
-   during setup. You never need to paste an analytics key into a form.
+   during setup. Your own analytics account is optional and can be added
+   later under **Sources**.
 4. Pick a completed Monday–Sunday week. Enter weekly totals, including zero
    when you know nothing happened. Leave unknown fields blank. Updating a
    week replaces the entire entry. Keep the definition consistent, for
@@ -193,7 +211,8 @@ The first weekly email covers the most recently completed week. Manual
 workspaces can also opt into daily checks in **Preferences**. Connected sources can also send
 up to three [growth alerts](growth.md) in one message, with at least six
 hours between alert messages. Email goes only to the sign-in address.
-Weekly emails can contain private totals. Alert emails include metric
+Weekly emails can contain private totals. In a creator workspace they also
+carry [a link that saves one number](content.md#the-weekly-email). Alert emails include metric
 summaries. Email does not contain customer records or provider keys.
 
 Pause stops future checks and review emails. An in-flight job can finish.
@@ -206,7 +225,7 @@ produce a duplicate. Keep the queue and workspaces private.
 
 Use a dedicated unprivileged user, one Node 24.15+ process, a new empty
 private directory outside the web root and repository, an HTTPS reverse
-proxy and a configured local `/usr/sbin/sendmail` supporting `-i -t`.
+proxy and a way to send mail (see below).
 Set up an approved sender address and check mail delivery before inviting
 anyone. Use a dedicated origin. Preserve the exact Host header, proxy only
 to loopback, enforce TLS, limit request rates and never log cookies,
@@ -219,6 +238,28 @@ mode 0700 owned by the service user. In that directory put
 ```json
 [{ "email": "owner@example.org" }]
 ```
+
+For mail, either configure a local `/usr/sbin/sendmail` that supports
+`-i -t`, or add a submission account to the private `services.json`:
+
+```json
+{
+  "mail": {
+    "host": "mail.example.org",
+    "username": "reports@example.org",
+    "password": "from your secret store"
+  }
+}
+```
+
+To learn whether people come back during a [pilot](creator-pilot.md), add
+`"pilot": true` to the same file. Riscontro then notes the days on which an
+account opened its workspace or answered the weekly email, keeps them for 180
+days and says so under **Settings**. It records nothing by default.
+
+Riscontro connects over TLS on port 465 and checks the certificate. Set
+`port` if yours differs. STARTTLS is not supported. The sender address must
+be one this account may use.
 
 Use lowercase addresses, one per owner. The list admits up to 1,000
 addresses. This is an input bound, not a tested hosting capacity.
@@ -253,6 +294,9 @@ restrict third-party access and storage of aggregated data.
 ```sh
 node dist/hosted.js /srv/riscontro-private https://analytics.example.org reports@example.org 4180
 ```
+
+In a container, add `0.0.0.0` after the port, and let only the reverse
+proxy reach it. Requests for any other hostname are refused either way.
 
 A successful start binds IPv4 loopback, starts a background pass and
 checks for due work each minute. It does not install a daemon. The
@@ -292,9 +336,25 @@ access and future work. It retains the account and history.
 
 ## Recovery and limits
 
-Stop the service before copying the entire private directory, including
-hidden files, sidecars and the invitation list. Protect backups like live
-data. Restore into an empty owner-only directory with the matching build.
+Once a day the service copies every database into `.backups/YYYY-MM-DD` inside
+the private directory. SQLite makes each copy, so it is complete even while
+people are working. The day's folder appears only after every copy passed a
+check, and the latest seven days are kept. After a failure the older copies
+stay, the log shows a warning, and the service tries again an hour later.
+
+These copies are on the same disk, so also send the private directory to
+another machine. A file-level copy of a running service is safe to take when
+it includes `.backups`: use the databases from there, and the settings,
+invitations and `.removed` ledger from the copied directory itself.
+
+To restore:
+
+1. Copy the private directory into an empty owner-only directory without
+   `.accounts.db`, any other `*.db` file, or files ending in `-wal` or `-shm`.
+2. Copy the content of the chosen `.backups` day over it.
+3. Keep the newest `.removed` directory you have, then start the matching build.
+
+Protect backups like live data.
 Before reconnecting ingress or outbound traffic, verify permissions,
 invitations, site identities and session expiry. A stale backup may contain
 previously revoked grants or older delivery receipts. Restore with outbound
@@ -306,4 +366,5 @@ Keep incomplete setup directories for operator inspection. Reusing an
 existing directory during provisioning is refused. Preserve the current
 [deletion ledger](hosted-sources.md#account-removal-and-restore)
 independently of every backup and reapply it during recovery.
-Plan retention, owner removal and backup expiry before admitting real users.
+A removed account stays in the daily copies until they expire after seven days.
+Plan the expiry of copies on other machines before admitting real users.

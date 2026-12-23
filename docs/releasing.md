@@ -31,6 +31,9 @@ Repository rulesets enforce these rules, and release tags (`v*`) can be neither
 moved nor deleted. Dependabot's version updates target `dev`. Its automatic
 security pull requests are off, because they can only target `main`; its alerts
 remain on, and the next weekly update or a manual change on `dev` carries the fix.
+Weekly updates cannot change what a dependency brings in itself. An alert for
+`tooling/publisher/package-lock.json` therefore always needs a manual change,
+followed by `npm run publisher:readiness`.
 
 Changes are developed through [Entire](https://entire.com) Trails based on
 `dev`. Each Trail's pull request runs the normal CI, and the agent sessions
@@ -45,8 +48,32 @@ to its sessions. The public repository must hold no `refs/entire/*`:
 git ls-remote origin 'refs/entire/*'   # prints nothing
 ```
 
-Pages, the container image and the MCP registry entry follow `main`, so they
-change only with a release.
+Pages, the release container image and the MCP registry entry follow `main`, so
+they change only with a release. A [preview image](#container-deployment-artifacts)
+can also be built from `dev`.
+
+### Land a change through a Trail
+
+Start the agent session inside a worktree of `dev`, so Entire links the session
+to the commits it makes. Then publish the branch and let the Trail drive review
+and merge:
+
+```sh
+git push -u origin HEAD:<branch>
+entire trail create --base dev --title "<change>" --branch <branch>
+entire trail ci-pr                # opens the pull request into dev; CI runs there
+gh pr edit <number> --title "<change>"
+entire trail merge --dry-run      # lists any gate that still blocks
+entire trail merge
+```
+
+`ci-pr` names the draft pull request after the branch. Give it the change's
+title, because the squash commit on `dev` takes the pull request title; keep
+the hidden marker in its body. The Trail's Checks gate waits for every pull
+request check, its Findings gate blocks on unresolved high-severity agent
+findings, and nobody can bypass them. Entire merges with the method the
+repository allows, and only squash is allowed, so each Trail lands on `dev` as
+one commit.
 
 ### Release a version
 
@@ -66,11 +93,15 @@ change only with a release.
 3. Tag the release commit on `main` as described under
    [npm beta releases](#npm-beta-releases).
 4. Merge `main` back into `dev` with a merge commit. It changes no files and
-   keeps the next release's diff to the work since this one:
+   keeps the next release's diff to the work since this one. Merge commits are
+   allowed only for this pull request, so turn them on before it merges and off
+   again after:
 
    ```sh
    gh pr create --base dev --head main --title "Sync dev with Riscontro $v" --body ""
+   gh api -X PATCH repos/Ponchia/riscontro -F allow_merge_commit=true
    gh pr merge <number> --merge
+   gh api -X PATCH repos/Ponchia/riscontro -F allow_merge_commit=false
    ```
 
 ## Review gates
@@ -130,7 +161,7 @@ of either a source defect or a passing check. Do not bypass a required check.
 
 ## Container deployment artifacts
 
-`container.yml` is an explicit manual workflow on reviewed `main`. It first
+`container.yml` is an explicit manual workflow on reviewed `main` or `dev`. It first
 runs the complete reusable CI, then builds the pinned Dockerfile once on a
 standard GitHub-hosted runner. The existing synthetic OCI acceptance checks
 that exact local image, including authentication, Host/Origin rejection,
@@ -144,6 +175,11 @@ credentials enter the build or smoke test. There is no automatic deployment,
 version bump, npm publication or moving `latest` image tag. GitOps deployments
 must pin the reported `ghcr.io/ponchia/bronto-pulse@sha256:...` digest; a source
 commit tag is a convenience, not an immutable identity.
+
+An image built from `dev` is a preview for the maintainer's private
+installation. It passes the same CI and acceptance checks and gets the tag
+`preview-sha-<commit>`. Use `--ref dev` to build one. Public installations and
+release notes refer to images from `main` only.
 
 Start it with `gh workflow run container.yml --ref main` after the reviewed
 source has merged. Read its completed run and digest summary before updating
@@ -193,6 +229,13 @@ replacement records the original source range, exact version and GHSA. All
 installed packages and the original npm source node remain in the full audit;
 no advisory, bundled dependency or failing gate is omitted. The tar replacement
 addresses [GHSA-mhqm-9wj8-w7r4](https://github.com/advisories/GHSA-mhqm-9wj8-w7r4).
+
+`init-package-json` and its dependency `promzard` are not installed, because
+[GHSA-fc4x-77cm-c82f](https://github.com/advisories/GHSA-fc4x-77cm-c82f) has no
+fixed version. Only `npm init` loads them, and the publisher never runs it.
+`reviewedRemovals` in `source.json` records the source range, the only file that
+uses it and the GHSA. Any other missing dependency still fails the check. Add
+the package back when a fixed version exists.
 
 Tar 8 uses different stream APIs. A separately hash-pinned `publisher-cli.cjs`
 entry point beside the upstream source adapts only the pinned npm/pacote archive
@@ -274,7 +317,7 @@ tag to bootstrap a different package.
 
 ### Registry listing for the local server
 
-The [public website](https://ponchia.github.io/riscontro/) pins the last
+The [public website](https://docs.zeno.observer/riscontro/) pins the last
 verified public release in `site/published.json`. Update that pin and the npm
 install examples in the README, quickstart and agent guide **after**
 checking both registries. A source version bump alone must never advertise

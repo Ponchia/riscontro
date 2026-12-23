@@ -1,12 +1,15 @@
 import { test, expect } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { accounts, Accounts, type Invitation } from '../../src/hosted/accounts.js';
 import { HostedService } from '../../src/hosted/service.js';
 import { HostedJobs } from '../../src/hosted/jobs.js';
+import { lastWeek } from '../../src/hosted/history.js';
+import { weekLink } from '../../src/hosted/note.js';
 import { listenForReports } from '../../src/server.js';
+import { sheet } from '../export-files.js';
 
 test('invited business and project owners onboard from a phone without a CLI or a provider key', async ({
   page,
@@ -57,6 +60,23 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.setViewportSize({ width: 320, height: 820 });
     await page.goto(origin + '/login');
     const button = (name: string) => page.getByRole('button', { name, exact: true });
+    // Page names are unique. Each one opens from its section.
+    const sections: Record<string, string> = {
+      Overview: 'Home',
+      'Weekly review': 'Home',
+      Trends: 'Home',
+      Acquisition: 'Home',
+      Portfolio: 'Home',
+      Connections: 'Sources',
+      'Import data': 'Sources',
+      Campaigns: 'Sources',
+      Preferences: 'Settings',
+      Workspaces: 'Settings',
+    };
+    async function go(name: string) {
+      await button(sections[name]!).click();
+      await button(name).click();
+    }
     async function login(email: string) {
       await page.getByLabel('Email address').fill(email);
       await button('Email me a code').click();
@@ -66,6 +86,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
       await expect(button('Business website')).toBeVisible();
     }
     await login(site);
+    await button('Business website').click();
     await page.getByLabel('Website address').fill('https://practice.example/');
     await button('Create website workspace').click();
     await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
@@ -83,6 +104,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Disconnect search').click();
     await expect(button('Connect search')).toBeFocused();
     await expect(page.locator('#sourceRows')).toContainText('Off.');
+    await go('Overview');
     await page.getByLabel('Website visits').fill('67');
     await page.getByLabel('Bookings', { exact: true }).fill('0');
     await button('Save week').click();
@@ -99,6 +121,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
       'week_start,visits,bookings,change',
       ...dates.slice(0, 8).map((d) => d + ',80,5,'),
     ].join('\n');
+    await go('Import data');
     await page.getByText('Import past weeks', { exact: true }).click();
     await page
       .getByLabel('Choose a CSV')
@@ -106,10 +129,10 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Preview import').click();
     await expect(page.getByText('7 weeks ready')).toBeVisible();
     await expect(page.getByText(/Conflict · skipped/)).toBeVisible();
-    await expect(page.locator('#outcomes')).toHaveText('0');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Import ready weeks').click();
     await expect(page.getByText('7 weeks imported.')).toBeVisible();
+    await go('Overview');
     await expect(page.locator('#targetSummary')).toContainText('3 of the last 4');
     await expect(page.locator('#outcomes')).toHaveText('0');
     await page.getByLabel('History shown').selectOption('52');
@@ -134,12 +157,13 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Stop tracking').click();
     await expect(page.locator('#steps summary').first()).toBeVisible();
     await expect(page.locator('#discoveryStats')).toContainText('Listing clicks');
+    await go('Preferences');
     await page.getByLabel('Email my weekly review').check();
     await button('Save preferences').click();
     await expect(page.getByText('Preferences saved.')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
-    await button('Import data').click();
+    await go('Import data');
     await page.getByLabel('Daily or GA4 CSV').setInputFiles({
       name: 'ga.csv',
       mimeType: 'text/csv',
@@ -184,11 +208,11 @@ test('invited business and project owners onboard from a phone without a CLI or 
         { day: dates[0], source: 'netlify', metric: 'enquiries', tag: 'Europe-Zurich', count: 1 },
       ]);
     expect(bodies.join('')).not.toMatch(/hidden-id|private|first,|second|12:00/);
-    await button('Weekly review').click();
+    await go('Weekly review');
     await expect(page.locator('#activePanel')).toContainText('Netlify Forms');
     await expect(page.locator('#activePanel')).toContainText('Google Analytics 4');
     await expect(page.locator('#activePanel')).toContainText('1/7');
-    await button('Trends').click();
+    await go('Trends');
     const tools = page.locator('#activePanel');
     await tools
       .getByRole('combobox', { name: 'Measure', exact: true })
@@ -219,7 +243,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     for await (const part of weeklyStream) weeklyChunks.push(part);
     expect(Buffer.concat(weeklyChunks).toString().trim().split('\n')).toHaveLength(53);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await button('Campaigns').click();
+    await go('Campaigns');
     await page.getByLabel('Campaign ID', { exact: true }).fill('workshop');
     await page.getByLabel('Source', { exact: true }).fill('linkedin');
     await page.getByLabel('Medium', { exact: true }).fill('social');
@@ -231,7 +255,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
       { length: 14 },
       (_, i) => new Date(Date.parse(dates[1]!) + 86400000 * i),
     );
-    await button('Import data').click();
+    await go('Import data');
     await page.getByLabel('Daily or GA4 CSV').setInputFiles({
       name: 'placement.csv',
       mimeType: 'text/csv',
@@ -288,7 +312,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Save reviewed totals').click();
     await expect(page.getByText(/Totals saved/)).toBeVisible();
     expect(bodies.join('')).not.toMatch(/unused-private-field|datedValues|one\.json/);
-    await button('Acquisition').click();
+    await go('Acquisition');
     await expect(tools).toContainText('linkedin · social · /');
     const gapDay = dated[10]!.toISOString().slice(0, 10);
     await expect(tools).toContainText('Previous · 42');
@@ -321,11 +345,12 @@ test('invited business and project owners onboard from a phone without a CLI or 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Pin call button clicks · office').click();
     await expect(button('Unpin call button clicks · office')).toBeFocused();
-    await button('Portfolio').click();
+    await go('Portfolio');
     await expect(tools).toContainText('Google Business Profile · call clicks · office');
-    await button('Preferences').click();
-    await page.getByLabel('Weekly website summary language').selectOption('it');
+    await go('Preferences');
+    await page.getByLabel('Weekly summary language').selectOption('it');
     await button('Save report options').click();
+    await button('Home').click();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
     await expect(page.locator('.acquisition-notice')).toContainText(
       'Campagna · workshop · Sessioni',
@@ -333,17 +358,19 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await button('Confronta i risultati').click();
     await expect(tools.locator('.highlight-placement')).toBeFocused();
     await expect(tools.locator('.highlight-placement')).toContainText('42 → 56');
+    await button('Impostazioni').click();
     await button('Spazi di lavoro').click();
-    await page.getByText('Add a website or project', { exact: true }).click();
+    await page.getByText('Add a workspace', { exact: true }).click();
     await page.getByLabel('New hostname').fill('second.example');
     await button('Add workspace').click();
     await expect(page.getByRole('heading', { name: 'second.example' })).toBeVisible();
-    await button('Portfolio').click();
+    await go('Portfolio');
     await expect(tools.locator('.portfolio-card')).toHaveCount(2);
     await expect(tools).toContainText('Weekly check-in · bookings');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Open practice.example').click();
     await expect(page.getByRole('heading', { name: 'practice.example' })).toBeVisible();
+    await button('Home').click();
     await expect(page.locator('.work-brief')).toContainText('Prenotazioni');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Sign out').click();
@@ -365,7 +392,7 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await page.getByLabel('Project name').fill('Sample library');
     await page.getByLabel('npm package').fill('sample-library');
     await button('Create project workspace').click();
-    await button('Import data').click();
+    await go('Import data');
     await tools.getByText('Recover package downloads', { exact: true }).click();
     await tools.getByRole('combobox', { name: 'Archive format' }).selectOption('json');
     const day = dates[1]!;
@@ -385,24 +412,268 @@ test('invited business and project owners onboard from a phone without a CLI or 
     await expect(tools).toContainText('1 new day');
     await button('Save package history').click();
     await expect(page.getByText(/History saved/)).toBeVisible();
-    await button('Trends').click();
+    await go('Trends');
     await tools
       .getByRole('combobox', { name: 'Measure', exact: true })
       .selectOption('npm/downloads/archive');
     await expect(tools.locator('.week-plot')).toContainText('1/7 days · Partial');
     await expect(tools).toContainText('Incomplete comparison');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await button('Connections').click();
+    await go('Connections');
     await page.getByLabel('Exact package version').fill('1.2.3');
     await button('Track package version').click();
     await expect(page.locator('#activePanel')).toContainText('Due now.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await expect(page.locator('#connections')).toBeHidden();
+    await go('Overview');
     await page.getByRole('link', { name: /Open dashboard/ }).click();
     await expect(page.getByRole('button', { name: 'Sample library', exact: true })).toBeVisible();
     await expect(page.getByText('practice.example')).toHaveCount(0);
     await page.getByRole('link', { name: 'My workspace' }).click();
-    await expect(page.getByRole('heading', { name: 'Your project workspace' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Sample library' })).toBeVisible();
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    db.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a creator sees what worked, adds a post by hand and keeps Home up to date on a phone', async ({
+  page,
+  browser,
+}) => {
+  const root = await mkdtemp(join(tmpdir(), 'hosted-creator-'));
+  const db = await accounts(root);
+  let code = '';
+  const users = new Accounts(
+    db,
+    new Map([['creator@example.org', undefined]]),
+    async (_to, _s, body) => {
+      code = body.split('\n')[2]!;
+    },
+    { vaultKey: 'v'.repeat(40) },
+  );
+  const letters = 'b'.repeat(32);
+  const answer = async (input: unknown, init?: RequestInit) => {
+    const url = new URL(String(input));
+    if (url.host !== 'api.beehiiv.com') return new Response(feed);
+    if (new Headers(init?.headers).get('authorization') !== 'Bearer ' + letters)
+      return new Response(null, { status: 401 });
+    return Response.json({
+      data: url.pathname.endsWith('/posts')
+        ? [
+            {
+              id: 'post_1',
+              title: 'Letter about pricing',
+              publish_date: Math.floor(Date.now() / 1000) - 86400 * 9,
+              stats: { email: { unique_opens: 45, unique_clicks: 8 } },
+            },
+          ]
+        : [{ id: 'pub_1', name: 'Ada Letters' }],
+    });
+  };
+  const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
+  const feed =
+    '<feed>' +
+    Array.from(
+      { length: 6 },
+      (_, i) =>
+        `<entry><yt:videoId>abcdefghij${i}</yt:videoId><title>Lesson ${i}</title><link rel="alternate" href="https://www.youtube.com/watch?v=x"/><published>${ago(8 + i * 5)}</published><media:statistics views="${i === 2 ? 900 : 300}"/></entry>`,
+    ).join('') +
+    '</feed>';
+  const server = await listenForReports('127.0.0.1', 0, (host) => {
+    if (host !== new URL(origin).host) return;
+    return {
+      base: origin,
+      respond: (req) => new HostedService(root, users, origin, answer).respond(req),
+    };
+  });
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const width = () => page.evaluate(() => document.documentElement.scrollWidth);
+  try {
+    await page.setViewportSize({ width: 320, height: 820 });
+    await page.goto(origin + '/login');
+    await page.getByLabel('Email address').fill('creator@example.org');
+    await button('Email me a code').click();
+    await page.getByLabel('Sign-in code').fill(code);
+    await button('Open workspace').click();
+    await page.getByLabel('Your name or brand').fill('Ada Studio');
+    await page.getByLabel('Email me one result and one suggestion every week').check();
+    await page.getByLabel('Your profile link').fill('not a link');
+    await button('Create my workspace').click();
+    await expect(page.locator('#problem')).toContainText('do not recognize this link');
+    await page.getByLabel('Where do you publish?').selectOption('youtube');
+    await button('Create my workspace').click();
+    await expect(page.locator('#problem')).toContainText('Copy channel ID');
+    await page.getByLabel('Where do you publish?').selectOption('');
+    await page
+      .getByLabel('Your profile link')
+      .fill('https://www.youtube.com/channel/UC' + 'a'.repeat(22));
+    await button('Create my workspace').click();
+    const panel = page.locator('#activePanel');
+    await expect(panel).toContainText('Follow up on “Lesson 2”');
+    await expect(panel.locator('.post').first()).toContainText('3×');
+    const [homeTab, settingsTab] = await Promise.all(
+      ['Home', 'Settings'].map((name) => button(name).boundingBox()),
+    );
+    expect(settingsTab!.y).toBe(homeTab!.y); // One row on a small phone.
+    expect(await width()).toBe(320);
+    // A refused key leaves nothing behind and the form open to try again.
+    await panel.getByText('Where you publish (1)').click();
+    await panel.getByText('Connect a newsletter or podcast tool').click();
+    await expect(panel).toContainText('In beehiiv open Settings, then API.');
+    await panel.getByLabel('API key').fill('c'.repeat(32));
+    await button('Test and connect').click();
+    await expect(page.locator('body')).toContainText('beehiiv refused this key');
+    await panel.getByLabel('API key').fill(letters);
+    await button('Test and connect').click();
+    await expect(panel).toContainText('Ada Letters');
+    await expect(panel).toContainText('Letter about pricing');
+    expect(await page.content()).not.toContain(letters);
+    expect(await width()).toBe(320);
+    // One suggestion a week, answered once and the same on Home.
+    await button('Done').click();
+    await expect(panel).toContainText('Marked as done.');
+    await expect(panel).toContainText('Done this week: Follow up on “Lesson 2”');
+    await expect(button('Not for me')).toHaveCount(0);
+    expect(await width()).toBe(320);
+    // A link for one post, and what people said when asked.
+    await panel.getByText('Make a link for a post').click();
+    await panel.getByLabel('Which post is it for?').fill('Lesson 2');
+    await panel.getByLabel('Where will you share it?').selectOption('youtube');
+    await panel.getByLabel('Your booking page, form or shop').fill('calendly.com/ada/first-call');
+    await button('Make link').click();
+    await expect(panel).toContainText(
+      'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-2',
+    );
+    expect(await width()).toBe(320);
+    await panel.getByText('Somebody told you how they found you').click();
+    await button('Save answer').click();
+    await expect(panel).toContainText('People told you they came from: A recommendation (1).');
+    expect(await width()).toBe(320);
+    const places = 'LinkedIn, Instagram, newsletters and other places';
+    const upload = (name: string, data: Uint8Array | string) =>
+      panel
+        .getByLabel('Choose your export')
+        .setInputFiles({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(data) });
+    await panel.getByText(places).click();
+    await upload(
+      'Content.xlsx',
+      sheet({
+        'TOP POSTS': [
+          ['Post URL', 'Post Publish Date', 'Impressions'],
+          [
+            'https://www.linkedin.com/feed/update/urn:li:activity:7000000000000000001',
+            ago(9).slice(0, 10),
+            640,
+          ],
+        ],
+      }),
+    );
+    await expect(panel).toContainText('LinkedIn analytics: 1 post');
+    await expect(panel).toContainText('1 post without text in this file');
+    expect(await width()).toBe(320);
+    await button('Import 1 post').click();
+    await expect(panel).toContainText('1 new post, 0 updated.');
+    await expect(panel).toContainText('640 views');
+    // Private numbers wait for the owner's tick, and a page can be withdrawn.
+    await panel.getByText('Share your results').click();
+    await expect(panel.getByLabel('YouTube', { exact: true })).toBeChecked();
+    await expect(panel.getByLabel('LinkedIn (your private numbers)')).not.toBeChecked();
+    await panel.getByLabel('Name on the page').fill('Ada Studio');
+    await button('Preview first').click();
+    await expect(page.locator('body')).toContainText('Only you can see this');
+    expect(await width()).toBe(320);
+    await page.getByRole('link', { name: 'Back to your workspace' }).click();
+    await panel.getByText('Share your results').click();
+    await button('Publish page').click();
+    await expect(panel).toContainText('Page published.');
+    expect(await width()).toBe(320);
+    const address = (await panel.locator('a[href^="/p/"]').getAttribute('href'))!;
+    const visitor = await browser.newContext();
+    try {
+      const seen = await visitor.newPage();
+      await seen.goto(origin + address);
+      await expect(seen.locator('h1')).toHaveText('Ada Studio');
+      await expect(seen.locator('body')).toContainText('YouTube');
+      await expect(seen.locator('body')).not.toContainText('LinkedIn');
+      await button('Turn page off').click();
+      await expect(panel).toContainText('The old link no longer works.');
+      expect((await seen.goto(origin + address))!.status()).toBe(404);
+    } finally {
+      await visitor.close();
+    }
+    await panel.getByText(places).click();
+    await upload(
+      'letters.csv',
+      'Betreff;Gesendet;Offen\nOktober;' + ago(12).slice(0, 10) + ';410\n',
+    );
+    await expect(panel).toContainText('We don’t know this file yet');
+    const match = (name: string, value: string) =>
+      panel.locator('.import-next select[name="' + name + '"]').selectOption(value);
+    await match('platform', 'newsletter');
+    await match('date', '1');
+    await match('views', '2');
+    expect(await width()).toBe(320);
+    await button('Continue').click();
+    await button('Import 1 post').click();
+    await expect(panel).toContainText('410 views');
+    await panel.getByText(places).click();
+    await panel.getByText('Type in one post').click();
+    await panel.getByLabel('Title or first line').fill('A post I typed in');
+    await panel.getByLabel('Views or opens').fill('55');
+    await button('Save post').click();
+    await expect(panel).toContainText('Post saved.');
+    await expect(panel).toContainText('A post I typed in');
+    expect(await width()).toBe(320);
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      button('Download all posts (CSV)').click(),
+    ]);
+    expect(await readFile(await file.path(), 'utf8')).toContain('Letter about pricing');
+    await button('Home').click();
+    await expect(page.locator('#sharedRows')).toContainText('Lesson 2');
+    await expect(page.locator('#visitLabel')).toBeHidden();
+    await expect(page.locator('#growth')).toBeHidden();
+    // Only pages with something for a creator, and no empty chart or table.
+    for (const name of ['Weekly review', 'Trends', 'Acquisition', 'Portfolio'])
+      await expect(button(name)).toHaveCount(0);
+    await expect(page.locator('#recentWeeks')).toBeHidden();
+    await expect(page.locator('#trend')).toBeHidden();
+    expect(await width()).toBe(320);
+    await page.getByRole('button', { name: '2 enquiries last week' }).click();
+    await expect(page.locator('#outcomes')).toHaveText('2');
+    await expect(page.locator('#recentWeeks')).toBeVisible();
+    await expect(page.locator('#quickWeek')).toBeEmpty();
+    // The link in the weekly email opens without signing in and saves with one tap.
+    const { id } = db.prepare('SELECT id FROM owners').get() as { id: string };
+    const phone = await browser.newContext({ viewport: { width: 320, height: 700 } });
+    try {
+      const note = await phone.newPage();
+      await note.goto(origin + weekLink(users, id, lastWeek(new Date()).from, new Date()));
+      await expect(note.locator('main')).toContainText('Saved: 2');
+      await note.getByRole('button', { name: '4', exact: true }).click();
+      await expect(note.locator('main')).toContainText('Saved: 4');
+      await note.getByLabel('Another number').fill('12');
+      await note.getByRole('button', { name: 'Save' }).click();
+      await expect(note.locator('main')).toContainText('Saved: 12');
+      expect(await note.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    } finally {
+      await phone.close();
+    }
+    await page.reload();
+    await expect(page.locator('#outcomes')).toHaveText('12');
+    await page.goBack();
+    await expect(panel).toContainText('Your posts');
+    await page.reload();
+    await expect(panel).toContainText('Your posts');
+    expect(await width()).toBe(320);
+    await button('Settings').click();
+    await expect(page.getByLabel('Email my weekly review')).toBeChecked();
+    await expect(page.getByLabel('Response wait in days')).toBeHidden();
+    expect(await width()).toBe(320);
   } finally {
     server.closeAllConnections();
     server.close();

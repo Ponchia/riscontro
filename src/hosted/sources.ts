@@ -1,3 +1,4 @@
+import { isOutcomeSource, outcomes, outcomeSources, type OutcomeSource } from './outcomes.js';
 import * as z from 'zod/mini';
 import { join } from 'node:path';
 import { parseConfig } from '../config.js';
@@ -6,6 +7,7 @@ import { addDays, dateInZone } from '../time.js';
 import { openInstallation } from '../installation.js';
 import { retryNotBefore } from '../retry-after.js';
 import type { Fetcher } from '../http.js';
+import { linkTags, saveLinkResults } from '../content/links.js';
 import type { Accounts, Owner } from './accounts.js';
 import { dailyStart, firstReviewDay, lastWeek, fillDiscovery, type Checkin } from './history.js';
 import { searchGrant } from './oauth.js';
@@ -22,6 +24,7 @@ import {
   type PageHistory,
 } from './providers.js';
 import { checkGrant } from './setup.js';
+import { toolsFor } from './vault.js';
 import { post, remote } from './remote.js';
 
 import {
@@ -60,7 +63,7 @@ export async function registerProject(dir: string, users: Accounts, owner: Owner
   }
 }
 export function offerings(users: Accounts, owner: Owner) {
-  const tools = users.invites.get(owner.email)?.tools ?? {};
+  const tools = toolsFor(users, owner);
   const names: string[] = [];
   if (owner.kind === 'website') {
     if (
@@ -85,6 +88,7 @@ export function offerings(users: Accounts, owner: Owner) {
   if (project?.npm || project?.pypi) names.push('dependents');
   for (const key of ['linkedin', 'youtube', 'mailchimp', 'stripe'] as const)
     if (tools[key]) names.push(key);
+  for (const key of Object.keys(outcomeSources) as OutcomeSource[]) if (tools[key]) names.push(key);
   return names;
 }
 export function availableSources(users: Accounts, owner: Owner, now: Date) {
@@ -132,9 +136,7 @@ export function availableSources(users: Accounts, owner: Owner, now: Date) {
       nextCheck: row?.enabled && due < Number.MAX_SAFE_INTEGER ? Math.max(due, hold) : undefined,
       waiting: !!hold && hold > due,
       available: available.includes(source),
-      push:
-        source === 'linkedin' &&
-        'clientSecret' in (users.invites.get(owner.email)?.tools?.linkedin ?? {}),
+      push: source === 'linkedin' && 'clientSecret' in (toolsFor(users, owner).linkedin ?? {}),
       enabled: !!row?.enabled,
       checked: row?.last,
       issue: row?.issue,
@@ -178,7 +180,7 @@ export function chooseSource(users: Accounts, owner: Owner, data: unknown, now: 
     'Source unavailable.',
   );
   if (source === 'linkedin') {
-    const grant = users.invites.get(owner.email)?.tools?.linkedin;
+    const grant = toolsFor(users, owner).linkedin;
     invariant(grant && users.spend(owner.id, 'linkedinSetup', +now, 4), 'LinkedIn setup limit.');
     db.prepare(
       "INSERT INTO jobs(workspace,source,enabled,due) VALUES(?,'linkedin',1,?) ON CONFLICT(workspace,source) DO UPDATE SET enabled=1,due=excluded.due,issue=NULL",
@@ -292,8 +294,14 @@ async function obtain(
   source: string,
   now: Date,
   fetcher?: Fetcher,
-): Promise<Result & { pages?: PageHistory; from?: string }> {
-  const tools = users.invites.get(owner.email)?.tools ?? {};
+): Promise<
+  Result & {
+    pages?: PageHistory;
+    from?: string;
+    links?: Parameters<typeof saveLinkResults>[3];
+  }
+> {
+  const tools = toolsFor(users, owner);
   const date = dateInZone(now),
     to = addDays(date, -1),
     window = { from: addDays(to, -20), to };
@@ -390,6 +398,8 @@ async function obtain(
       },
     };
   }
+  if (isOutcomeSource(source))
+    return outcomes(source, tools, now, fetcher, linkTags(users.db, owner.id));
   return channels(source, tools, now, fetcher);
 }
 export function acceptAudit(users: Accounts, owner: Owner, input: unknown, now: Date) {
@@ -499,6 +509,7 @@ export async function supplement(
     const cutoff = dailyStart(now);
     db.prepare('DELETE FROM daily WHERE day<?').run(cutoff);
     db.prepare('DELETE FROM edits WHERE day<?').run(cutoff);
+    db.prepare('DELETE FROM content_results WHERE day<?').run(cutoff);
     db.prepare('DELETE FROM deliveries WHERE received<?').run(at - 366 * oneDay);
     db.prepare('DELETE FROM quotas WHERE day<?').run(addDays(dateInZone(now), -365));
   }
@@ -611,7 +622,13 @@ export async function supplement(
         if (target(users, owner, source) !== shared) continue;
         publishPublic(users, shared, source, result.snapshot, at);
       }
-      if (result.rows?.length) batch(users, owner, { rows: result.rows }, now, 'sync');
+      if (result.rows?.length) {
+        batch(users, owner, { rows: result.rows }, now, 'sync');
+        // Fill blank weeks right after new readings arrive, not a day later.
+        if (mappings(users, owner.id).some((mapping) => mapping.source === source))
+          db.prepare("UPDATE jobs SET due=? WHERE workspace=? AND source='fill'").run(at, owner.id);
+      }
+      if (result.links) saveLinkResults(db, owner.id, source, result.links);
       if (result.pages && result.from) {
         const keep = result.pages.filter((p) => p.loss >= 5).slice(0, 3);
         const tracked = readSnapshot<string>(users, owner.id, 'tracked-path');
@@ -697,7 +714,7 @@ export async function sendAlert(
         ' site errors · ' +
         declines +
         ' outcome declines.';
-  const slack = users.invites.get(owner.email)?.tools?.slack;
+  const slack = toolsFor(users, owner).slack;
   if (slack) await remote(fetcher, slack, post({ text: msg + ' ' + origin + '/account' }), true);
   else
     await users.send(

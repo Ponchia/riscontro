@@ -6,6 +6,63 @@ Use the [hosted pilot](hosted.md#operator-setup) from a source build.
 All optional integrations start off. This guide describes a single Node
 installation with SQLite. The public website runs none of these jobs.
 
+## Connect your own accounts
+
+Open **Sources**, then **Add your own account**. This appears when the
+operator has set an encryption key. Riscontro tests the key once and stores
+nothing if the service refuses it.
+
+| Service          | What to create                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Google Analytics | Choose **Connect Google Analytics**, allow read access and pick the property for this website |
+| Plausible        | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
+| Umami Cloud      | API key and website ID. Website workspaces only.                                              |
+| Stripe           | Restricted key with read access to balance transactions. Full secret keys are refused.        |
+| Cal.com          | API key. New bookings by the day they were made.                                              |
+| Calendly         | Personal access token with `users:read` and `scheduled_events:read`                           |
+| Typeform         | Personal token with Responses: Read, and the form link                                        |
+| Tally            | API key and the form link                                                                     |
+| Gumroad          | Access token of your own application. Sales without refunds.                                  |
+| Polar            | Organization access token with `orders:read`. New orders without renewals.                    |
+| Acuity           | User ID and API key. New bookings by the day they were made.                                  |
+| Jotform          | API key with Read Access, the form link and where the account is kept                         |
+| Fillout          | API key, the form link and where the account is kept                                          |
+| HubSpot          | Private app token with `crm.objects.contacts.read`. New contacts a day count as enquiries.    |
+| Eventbrite       | Private token. New registrations count as signups.                                            |
+| Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
+
+Newsletter and podcast tools are connected under
+[Content](content.md#connect-a-newsletter-or-podcast-tool-with-your-own-key).
+
+Bookings, form answers and sales are kept as daily counts for the last 28 days
+and onwards. Names, answers and amounts are read past and never stored. When a
+source counts the result you chose at setup, it fills weeks you left blank.
+Weeks you typed in stay as they are, and **Sources** lists what is filled
+automatically. A list too long to read completely is refused instead of
+counted in part. All of them are tested with synthetic answers. With real
+accounts, Tally was checked with one form answer. Calendly and Gumroad accepted
+the key but had nothing to count yet. The others have not been tried.
+
+HubSpot is asked for creation dates only. Acuity and Jotform give dates without a
+time zone, so those days follow the calendar of the service. The others use UTC.
+
+Keys are encrypted for one workspace and never shown again. **Forget key**
+deletes the stored copy and stops the checks. Saved readings stay. Revoke the
+key at the service as well. Google Analytics and Search Console use separate
+consent, but removing access in your Google account ends both.
+
+**Stop all connections and sharing** deletes the keys and followed accounts
+too. Workspace exports never contain keys.
+
+Operators set `vaultKey` in the private services file, a random value of at
+least 32 characters kept outside the database backup. `google.vaultKey` is
+used when it is missing. Changing the value makes saved keys unreadable, and
+owners must add them again. An optional `youtubeKey`, a free YouTube Data API
+key limited to that API, lets owners enter a channel @name instead of its ID.
+Google Analytics also needs the Analytics Data
+API, the Analytics Admin API and the `analytics.readonly` scope enabled for
+the same OAuth client.
+
 ## Start with one question
 
 A practice wants to know whether a new booking button helped. In
@@ -407,6 +464,7 @@ to purge the selected account. Keep the current `.removed` directory
 independent of older backups. Before starting a restore, place the
 current ledger into the restored directory and keep outbound traffic
 disabled. Startup blocks restored accounts in the ledger. Repeat the
-offline purge before reconnecting. Set and enforce a backup expiry policy
-separately. External mail, provider accounts and backups are outside this
+offline purge before reconnecting. The service's own
+[daily copies](hosted.md#recovery-and-limits) expire after seven days. Set and
+enforce an expiry for copies elsewhere. External mail, provider accounts and backups are outside this
 command's reach.

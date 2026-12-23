@@ -1,7 +1,7 @@
 import { acquisition, insights, portfolio, changeMilestone } from './insights.js';
 import { packageHistory } from './packages.js';
 import { join } from 'node:path';
-import type { Accounts, Owner } from './accounts.js';
+import { hasWeeks, type Accounts, type Owner } from './accounts.js';
 import { invariant } from '../errors.js';
 import { object, text } from '../validation.js';
 import { addDays, day, dateInZone } from '../time.js';
@@ -49,6 +49,11 @@ import { parseConfig } from '../config.js';
 import { setDiscovery } from './discovery.js';
 import { paymentLink } from './hooks.js';
 import { gaReport } from './providers.js';
+import { contentAction, contentCommand, withChannels } from './content.js';
+import { isOutcomeSource, outcomeSources } from './outcomes.js';
+import { canStore, ownKeys, removeKey, savedKeys, saveKey, toolsFor } from './vault.js';
+import { keyState, testText } from '../integrations.js';
+import { beginAnalytics, chooseProperty, finishAnalytics, pendingProperties } from './ga-oauth.js';
 import { dailyStart, firstReviewDay, importWeeks } from './history.js';
 
 export async function portal(root: string, users: Accounts, owner: Owner, now: Date) {
@@ -71,9 +76,27 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
     max: limit(users, owner),
     paid: users.paid(id),
     billing: !!users.services.billing,
-    google: !!users.services.google && !!owner.host,
+    google: !!users.services.google && owner.kind === 'website',
     personalGoogle: !!db.prepare('SELECT 1 FROM authorizations WHERE workspace=?').get(id),
-    slack: !!users.invites.get(owner.email)?.tools?.slack,
+    keys: canStore(users)
+      ? {
+          available: ownKeys.filter(
+            (k) => k !== 'mailchimp' && (owner.host || !['plausible', 'umami'].includes(k)),
+          ),
+          states: Object.fromEntries(
+            ownKeys.flatMap((k) => {
+              const state = keyState(k);
+              return state ? [[k, testText(state)]] : [];
+            }),
+          ),
+          saved: savedKeys(users, id),
+        }
+      : undefined,
+    googleAnalytics:
+      users.services.google && owner.kind === 'website'
+        ? { pending: pendingProperties(users, owner) }
+        : undefined,
+    slack: !!toolsFor(users, owner).slack,
     reports: availableSources(users, owner, now).filter((r) => r.source !== 'digest'),
     campaigns: campaigns(users, owner),
     signals: signals(users, owner, now),
@@ -85,6 +108,23 @@ export async function portal(root: string, users: Accounts, owner: Owner, now: D
   };
 }
 
+/** A booking, form or shop account that counts the owner's own goal fills blank
+ * weeks from now on. Typed weeks and an earlier choice of source stay. */
+function fillFrom(users: Accounts, owner: Owner, source: string, now: Date) {
+  if (!isOutcomeSource(source) || !hasWeeks(owner)) return false;
+  const { metric } = outcomeSources[source];
+  const field = eligibleField(owner, source, metric);
+  if (!field || mappings(users, owner.id).some((mapping) => mapping.field === field)) return false;
+  users.db
+    .prepare('INSERT INTO mappings VALUES(?,?,?,?,?,?)')
+    .run(owner.id, field, source, metric, '', firstReviewDay(now));
+  users.db
+    .prepare(
+      "INSERT INTO jobs(workspace,source,enabled,due) VALUES(?,'fill',1,?) ON CONFLICT(workspace,source) DO UPDATE SET enabled=1",
+    )
+    .run(owner.id, +now + 86400000);
+  return true;
+}
 export async function command(
   root: string,
   users: Accounts,
@@ -103,6 +143,7 @@ export async function command(
   if (action === 'shared') return { reports: await sharedReports(root, users, owner, now) };
   if (action === 'identity') return identity(users, owner, value, now);
   invariant(owner.kind, 'Set up a workspace.');
+  if (contentAction(action)) return contentCommand(users, owner, action, value, now, fetcher);
   switch (action) {
     case 'portfolio':
       return portfolio(root, users, owner, now);
@@ -145,7 +186,7 @@ export async function command(
         tag = text(v.tag);
       const field = eligibleField(owner, source, metric);
       invariant(
-        owner.kind === 'website' &&
+        hasWeeks(owner) &&
           field &&
           new Date(starts + 'T00:00Z').getUTCDay() === 1 &&
           starts >= firstReviewDay(now) &&
@@ -169,7 +210,13 @@ export async function command(
       break;
     }
     case 'create':
-      await createSpace(root, users, owner, value);
+      await createSpace(
+        root,
+        users,
+        owner,
+        await withChannels(users, id, value, now, fetcher),
+        now,
+      );
       break;
     case 'switch':
       selectSpace(users, owner, text(value));
@@ -224,6 +271,23 @@ export async function command(
             previous: review.changes.map((c) => c.previous),
           };
     }
+    case 'key': {
+      invariant(!prefs(users, id).stop, 'Resume connections first.');
+      const { source, ...fields } = object(value);
+      await saveKey(users, owner, text(source), fields, now, fetcher);
+      if (source !== 'slack') chooseSource(users, owner, { source, enabled: true }, now);
+      return { saved: true, fills: fillFrom(users, owner, text(source), now) };
+    }
+    case 'forget-key':
+      removeKey(users, owner, text(value));
+      break;
+    case 'ga-connect':
+      invariant(!prefs(users, id).stop, 'Resume connections first.');
+      return { url: beginAnalytics(users, owner, origin, session, now) };
+    case 'ga-property':
+      chooseProperty(users, owner, text(value));
+      chooseSource(users, owner, { source: 'ga4', enabled: true }, now);
+      break;
     case 'google':
       invariant(!prefs(users, id).stop, 'Resume connections first.');
       return { url: beginGoogle(users, owner, origin, session, now) };
@@ -241,9 +305,9 @@ export async function command(
         to = day(text(request.to)),
         today = dateInZone(now);
       const source = text(request.source);
-      const grant = users.invites
-        .get(owner.email)
-        ?.tools?.analytics?.find((g) => parseConfig(g.config).resources[0]?.provider === source);
+      const grant = toolsFor(users, owner).analytics?.find(
+        (g) => parseConfig(g.config).resources[0]?.provider === source,
+      );
       invariant(
         grant &&
           owner.host &&
@@ -261,6 +325,19 @@ export async function command(
     }
     case 'consent': {
       const v = object(value);
+      if (text(v.state).startsWith('ga4.')) {
+        await finishAnalytics(
+          users,
+          owner,
+          origin,
+          session,
+          now,
+          text(v.code),
+          text(v.state),
+          fetcher,
+        );
+        return { analytics: true };
+      }
       await finishGoogle(users, owner, origin, session, now, text(v.code), text(v.state), fetcher);
       setDiscovery(users, owner, { source: 'search', enabled: false });
       break;
@@ -275,7 +352,7 @@ export async function command(
         from = day(text(request.from)),
         to = day(text(request.to)),
         today = dateInZone(now);
-      const ga = users.invites.get(owner.email)?.tools?.ga4;
+      const ga = toolsFor(users, owner).ga4;
       invariant(
         ga &&
           owner.host &&

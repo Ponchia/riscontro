@@ -10,6 +10,20 @@ import type { SelfHostedRead } from '../selfhost/policy.js';
 type Matomo = Extract<Resource, { provider: 'matomo' }>;
 type MatomoMethod = Extract<SelfHostedRead, { variant: 'matomo-selfhosted' }>['method'];
 
+const channels = {
+  'Referrers.getSearchEngines': 'search',
+  'Referrers.getSocials': 'social',
+  'Referrers.getAIAssistants': 'ai',
+  'Referrers.getWebsites': 'website',
+} as const;
+
+function referrerHost(value: unknown): string {
+  const raw = text(value, 'Matomo referrer', 2048);
+  const host = new URL(safeUrl(raw.includes('://') ? raw : 'https://' + raw)).hostname;
+  invariant(host.includes('.') && !host.includes(':'), 'Matomo returned an invalid referrer host.');
+  return host;
+}
+
 /** Aggregate archives only. No live visits, segments, user identifiers or arbitrary API methods. */
 export async function collectMatomo(
   r: Matomo,
@@ -19,7 +33,14 @@ export async function collectMatomo(
   const methods: Record<string, MatomoMethod[]> = {
     traffic: ['VisitsSummary.get', 'Actions.get'],
     pages: ['Actions.getPageUrls'],
-    referrers: ['Referrers.getWebsites'],
+    // Websites last: Matomo can repeat an older website row as a social network
+    // or an AI assistant, and the more specific row wins.
+    referrers: [
+      'Referrers.getSearchEngines',
+      'Referrers.getSocials',
+      'Referrers.getAIAssistants',
+      'Referrers.getWebsites',
+    ],
     events: ['Events.getAction'],
   };
   if (!r.groups.includes(group as Matomo['groups'][number]) || !methods[group])
@@ -28,6 +49,7 @@ export async function collectMatomo(
   const limit = Math.min(ctx.config.settings.maxRows + 1, 10000);
   const observations: Observation[] = [];
   let rowCount = 0;
+  let assistantsUnavailable = false;
   const add = (metric: string, date: string, value: unknown, dimensions: Record<string, string>) =>
     observations.push({
       ...entry(
@@ -41,6 +63,7 @@ export async function collectMatomo(
       timezone: r.timezone,
     });
   for (const date of days(ctx.window)) {
+    const classified = new Set<string>();
     for (const method of methods[group]!) {
       const response = await selfHostedJson(ctx, connection, {
         variant: 'matomo-selfhosted',
@@ -54,11 +77,18 @@ export async function collectMatomo(
         typeof response === 'object' &&
         !Array.isArray(response) &&
         (response as Record<string, unknown>).result === 'error'
-      )
+      ) {
+        // Older Matomo versions have no AI assistant report. The other reads in
+        // this group still prove that the token and the site are valid.
+        if (method === 'Referrers.getAIAssistants') {
+          assistantsUnavailable = true;
+          continue;
+        }
         throw new RiscontroError(
           'SCHEMA',
           'Matomo refused the fixed aggregate query. No upstream error retained.',
         );
+      }
       if (group === 'traffic') {
         // Matomo's fixed flat=1 wire format wraps scalar summaries in one row.
         // Accept the native object form too, but never merge multiple summary rows.
@@ -96,14 +126,22 @@ export async function collectMatomo(
           }
           if (r.pagePaths.includes(path)) add('matomo.pageviews', date, row.nb_hits, { path });
         } else if (group === 'referrers') {
-          const label = text(row.label, 'Matomo referrer', 2048);
-          const host = new URL(safeUrl(label.includes('://') ? label : 'https://' + label))
-            .hostname;
-          invariant(
-            host.includes('.') && !host.includes(':'),
-            'Matomo returned an invalid referrer host.',
-          );
-          add('matomo.referrer_visits', date, row.nb_visits, { referrer: host });
+          const channel = channels[method as keyof typeof channels];
+          if (channel === 'website') {
+            const host = referrerHost(row.label);
+            if ([...classified].some((known) => host === known || host.endsWith('.' + known)))
+              continue;
+            add('matomo.referrer_visits', date, row.nb_visits, { channel, referrer: host });
+            continue;
+          }
+          // Matomo names these sources and gives their main address separately.
+          // A source it cannot place keeps its channel without a referrer.
+          const host = row.url ? referrerHost(row.url) : null;
+          if (host && channel !== 'search') classified.add(host);
+          add('matomo.referrer_visits', date, row.nb_visits, {
+            channel,
+            ...(host ? { referrer: host } : {}),
+          });
         } else {
           const action = text(row.label, 'Matomo event action', 160);
           // Ignore all unapproved actions before persisting any label or value.
@@ -128,6 +166,16 @@ export async function collectMatomo(
       'Aggregate Matomo reports only; no visitor records, user IDs, custom dimensions or person-level segments.',
       'Daily unique visitors are provider estimates, can be suppressed by restricted mode, and cannot be summed across dates, pages or sources.',
       'Page paths and event actions are explicitly allowlisted; query strings and fragments are discarded; referrers retain hostnames only.',
+      ...(group === 'referrers'
+        ? [
+            'Referrer rows cover search engines, social networks, AI assistants and other websites. Search keywords are never requested. Direct visits and stripped referrers are absent.',
+          ]
+        : []),
+      ...(assistantsUnavailable
+        ? [
+            'This Matomo version has no AI assistant report, so those visits are unavailable, not zero.',
+          ]
+        : []),
       'Detail reports may be rounded or limited by Matomo archive/privacy settings. Their rows are not complete site totals.',
       'Native daily periods use the explicitly configured Matomo site timezone: ' +
         r.timezone +

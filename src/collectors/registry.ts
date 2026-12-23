@@ -28,14 +28,14 @@ export interface ConnectorManifest {
    * Optional self-hosted variant (ADR 0004). It never widens `endpoints`:
    * the destination is an operator-declared hostname with a pinned address,
    * reachable only through the Node/OCI transport. `maturity` states what
-   * has been proven; no real installation has been exercised yet.
+   * has been proven with a real installation.
    */
   readonly selfHosted?: {
     readonly variant: 'plausible-ce' | 'umami-selfhosted' | 'matomo-selfhosted';
     readonly read: string;
     readonly supportedRuntimes: readonly 'node'[];
     readonly destination: 'operator-hostname-with-pinned-address';
-    readonly maturity: 'synthetic-tested-account-unverified';
+    readonly maturity: 'synthetic-tested-account-unverified' | 'verified-on-one-installation';
   };
 }
 
@@ -185,10 +185,10 @@ export const CONNECTOR_CATALOG: Readonly<Record<Provider, ConnectorManifest>> = 
     providerOrigin: 'binding',
     selfHosted: {
       variant: 'matomo-selfhosted',
-      read: 'POST /index.php (five fixed aggregate report methods)',
+      read: 'POST /index.php (eight fixed aggregate report methods)',
       supportedRuntimes: ['node'],
       destination: 'operator-hostname-with-pinned-address',
-      maturity: 'synthetic-tested-account-unverified',
+      maturity: 'verified-on-one-installation',
     },
   },
   sense6: {

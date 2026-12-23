@@ -2,6 +2,23 @@
 
 Lifecycle: proposal
 
+## Who it serves
+
+The direction now covers three owners with the same weekly habit: an expert
+or creator, a small business and an open-source project. Since 23 December
+2026 the first one leads: independent consultants and educators who publish
+regularly and sell services. The others keep working, and the source stays free
+to host yourself.
+
+Their question is which posts bring in clients. Scheduling suites show views,
+and analytics tools show visits. Riscontro joins a post to the bookings and
+enquiries that came through its link, without following visitors, and suggests one
+thing to try each week. No external pilot has confirmed that this is worth
+paying for. The [creator pilot](creator-pilot.md) tests it. Until it has a result,
+new platforms, discussion tracking and capacity work are paused.
+
+The sections below describe the open-source case in detail.
+
 ## The useful job
 
 Help the owner of a software project understand what changed across its
@@ -84,6 +101,27 @@ count does not establish usefulness.
 | Umami, Plausible and PostHog                   | Website or product analytics with provider-native behavior  | Read relevant existing aggregates while preserving their measurement boundaries    |
 | Scarf and Reo                                  | Commercial usage intelligence and company/contact workflows | Serve owners who want private project evidence without identity enrichment         |
 | DevLake and community-health platforms         | Delivery, contribution and community metrics                | Start with discovery, distribution and owner investigations                        |
+
+For experts and creators the alternatives are scheduling suites. Their
+published prices on 2026-12-21:
+
+| Alternative                                 | Entry price                                 | History                           |
+| ------------------------------------------- | ------------------------------------------- | --------------------------------- |
+| [Buffer](https://buffer.com/pricing)        | Free, then $5 per channel a month, yearly   | 30 days free, two years when paid |
+| [Metricool](https://metricool.com/pricing/) | Free for one brand, then €16 to €20 a month | 30 days free                      |
+| [Plausible](https://plausible.io/)          | From $9 a month for one site                | No limit, website visits only     |
+
+They publish and schedule, which Riscontro does not. The hypothesis is that an
+expert also wants to know which work led to enquiries, across places these
+suites do not join: newsletters, podcasts, bookings, forms and sales, with a
+full history from the platforms' own export files.
+
+Low running cost is what makes a low price possible. With 1,000 synthetic
+workspaces and 200,000 posts, one process used 166 MiB of memory and 212 MiB of
+disk. Median answers took 8 ms for Home and 3 ms for Content. This was measured
+on a shared development machine with `scripts/bench-hosted.mjs`, so it shows the
+order of magnitude and not a capacity promise. No source in this list charges
+the operator.
 
 MCP access is an interface and a potential installation channel. It is not a
 competitive advantage by itself. Current examples include

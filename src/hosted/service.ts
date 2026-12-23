@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import * as z from 'zod/mini';
-import { asset, isHostedAsset } from '../server.js';
+import { asset, isHostedAsset, packedAsset } from '../server.js';
 import { handle, secure } from '../api/handler.js';
 import { openInstallation } from '../installation.js';
 import { RiscontroError } from '../errors.js';
@@ -12,6 +12,10 @@ import { saveCheckin, importWeeks, saveTarget, transaction, saveLanding } from '
 import { changeChoice, finishReview } from './actions.js';
 import { discoveryStatus, setDiscovery } from './discovery.js';
 import { command, portal } from './portal.js';
+import { contentAction, platformChoices, withChannels } from './content.js';
+import { pagePreview, publicPage } from './page.js';
+import { weekAnswer, weekPage } from './note.js';
+import { recordVisit } from './pilot.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
 import { eventHook, billingHook, linkedinHook } from './hooks.js';
 import type { Fetcher } from '../http.js';
@@ -37,6 +41,11 @@ const redirect = (where: string, session?: string) =>
       ...(session === undefined ? {} : { 'Set-Cookie': header(session) }),
     },
   });
+const webPage = (html: string | undefined) =>
+  new Response(html ?? 'This page is not available.', {
+    status: html ? 200 : 404,
+    headers: { 'Content-Type': (html ? 'text/html' : 'text/plain') + '; charset=utf-8' },
+  });
 async function dashboardAsset(path: string) {
   const response = await asset(path);
   if (path !== '/index.html') return response;
@@ -55,7 +64,12 @@ export class HostedService {
   ) {}
   async respond(request: Request, now = new Date()): Promise<Response> {
     try {
-      return secure(await this.route(request, now));
+      const response = secure(await this.route(request, now));
+      // Scripts and styles are public and the same for everyone. Browsers may
+      // keep them, but must ask whether they changed. Everything else is private.
+      if (response.headers.has('ETag') && isHostedAsset(new URL(request.url).pathname))
+        response.headers.set('Cache-Control', 'no-cache');
+      return response;
     } catch (e) {
       if (
         e instanceof RiscontroError &&
@@ -65,6 +79,12 @@ export class HostedService {
         return secure(
           error(409, 'This week has changed. Reload the page before editing it again.'),
         );
+      if (
+        e instanceof RiscontroError &&
+        e.code === 'CONFIG' &&
+        new URL(request.url).pathname === '/account/setup'
+      )
+        return secure(error(400, e.message));
       if (e instanceof RiscontroError && ['CONFIG', 'SCHEMA'].includes(e.code))
         return secure(
           error(400, 'Check the source, address and weekly totals. No changes were accepted.'),
@@ -92,6 +112,8 @@ export class HostedService {
       if (hook) return eventHook(req, this.users, hook[1] as 'cal' | 'sponsors', hook[2]!, now);
       return error(404, 'Unknown hook.');
     }
+    const week = path.match(/^\/w\/([A-Za-z0-9_-]{22})$/)?.[1];
+    if (week) return this.week(req, url, week, now);
     const raw = (req.headers.get('cookie') ?? '')
       .split(';')
       .map((c) => c.trim())
@@ -142,7 +164,7 @@ export class HostedService {
       if (
         path === '/account/tools' ||
         (path === '/account/totals' &&
-          ['audit', 'import', 'package-history', 'repair'].includes(
+          ['audit', 'import', 'package-history', 'repair', 'content-import'].includes(
             String((input as { action?: unknown })?.action),
           ))
       ) {
@@ -160,6 +182,16 @@ export class HostedService {
             ),
           );
         } catch (e) {
+          const requested = (input as { action?: unknown })?.action;
+          // These messages are ours and tell the owner what to correct.
+          if (
+            e instanceof RiscontroError &&
+            (contentAction(requested) ||
+              requested === 'key' ||
+              requested === 'ga-property' ||
+              (requested === 'create' && e.code === 'CONFIG'))
+          )
+            return error(400, e.message);
           if (
             e instanceof RiscontroError &&
             e.code === 'SCHEMA' &&
@@ -192,7 +224,14 @@ export class HostedService {
           return error(503, 'Could not complete this action. Check the connection and try again.');
         }
       }
-      if (path === '/account/setup') await provision(this.root, this.users, owner, input);
+      if (path === '/account/setup')
+        await provision(
+          this.root,
+          this.users,
+          owner,
+          await withChannels(this.users, owner.id, input, now, this.fetcher),
+          now,
+        );
       else if (path === '/account/discovery' && owner.kind === 'website') {
         if (reportingPrefs(this.users, owner.id).stop)
           return error(409, 'Allow connections in Settings first.');
@@ -299,17 +338,22 @@ export class HostedService {
     }
     if (req.method !== 'GET') return error(405, 'Unsupported method.');
     if (path === '/health') return Response.json({ ok: true });
-    if (isHostedAsset(path)) return asset(path);
+    const token = path.match(/^\/p\/([A-Za-z0-9_-]{22})$/)?.[1];
+    if (token) return webPage(publicPage(this.users, token, now));
+    if (isHostedAsset(path)) return packedAsset(path, req);
     if (path === '/login' || path === '/account' || path === '/account/google-return')
-      return asset('/hosted.html');
+      return packedAsset('/hosted.html', req);
     if (path === '/account/me') {
       if (!owner)
         return Response.json({
           signedIn: false,
           ...(this.users.services.signupLimit ? { signup: true } : {}),
         });
+      recordVisit(this.users, owner.id, 'workspace', now);
       return this.profile(owner, now, session);
     }
+    if (path === '/account/page' && owner?.kind)
+      return webPage(pagePreview(this.users, owner.id, now));
     if (!owner) return path.startsWith('/api/') ? error(401, 'Sign in again.') : redirect('/login');
     if (!owner.kind || owner.source === 'manual')
       return path.startsWith('/api/') ? error(404, 'No connected source.') : redirect('/account');
@@ -332,6 +376,35 @@ export class HostedService {
       installation?.store.driver.close?.();
     }
   }
+  /** Opened from the weekly email without a session. Reading never changes anything,
+   * because mail programs open links on their own. */
+  private async week(req: Request, url: URL, token: string, now: Date) {
+    if (url.search) return error(403, 'Unknown page.');
+    if (req.method === 'POST') {
+      const site = req.headers.get('sec-fetch-site');
+      if ((site && site !== 'same-origin') || !this.sameOrigin(req, site))
+        return error(403, 'Use the page itself to submit changes.');
+      if (req.headers.get('content-type') !== 'application/x-www-form-urlencoded')
+        return error(415, 'Expected a form.');
+      const form = new URLSearchParams(await req.text());
+      const saved = await weekAnswer(this.root, this.users, token, form, now);
+      if (saved) return redirect(url.pathname);
+      if (saved === false) return error(400, 'Enter a whole number.');
+    } else if (req.method !== 'GET') return error(405, 'Unsupported method.');
+    const html = await weekPage(this.root, this.users, token, now);
+    return html
+      ? webPage(html)
+      : new Response('This link has expired. Open your workspace at ' + this.origin + '/account', {
+          status: 404,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+  }
+  /** Our pages send no referrer, so browsers name the origin "null". The address itself is
+   * the secret, and an older browser that sends no Sec-Fetch-Site may still use it. */
+  private sameOrigin(req: Request, site: string | null) {
+    const origin = req.headers.get('origin');
+    return origin === this.origin || (origin === 'null' && (!site || site === 'same-origin'));
+  }
   private async profile(owner: Owner, now: Date, session: string) {
     const { email, kind, goal, host, source, state, checked, weekly, paused, alerts } = owner;
     const grant = this.users.invites.get(email)?.cloudflare;
@@ -344,6 +417,8 @@ export class HostedService {
       csrf: csrf(session + owner.id),
       email: this.users.address(owner.id),
       portal: kind ? await portal(this.root, this.users, owner, now) : undefined,
+      platforms: platformChoices,
+      youtubeHandles: !!this.users.services.youtubeKey,
       kind,
       goal,
       host,
@@ -353,6 +428,7 @@ export class HostedService {
       weekly: !!weekly,
       paused: !!paused,
       alerts: !!alerts,
+      pilot: !!this.users.services.pilot,
       availableSite: grant?.host,
       discovery: kind === 'website' ? discoveryStatus(this.users, owner) : undefined,
       review,

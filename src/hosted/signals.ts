@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Accounts, Owner } from './accounts.js';
 import { invariant } from '../errors.js';
+import { isOutcomeSource, outcomeSources } from './outcomes.js';
 import { day, addDays, dateInZone, days } from '../time.js';
 import { dailyStart, firstReviewDay, lastWeek, type Checkin } from './history.js';
 
@@ -14,6 +15,17 @@ export const feeds: Record<string, string[]> = {
   bing: ['clicks', 'impressions'],
   ga4: ['sessions', 'key_events'],
   cal: ['bookings', 'cancelled', 'rescheduled'],
+  calcom: ['bookings'],
+  calendly: ['bookings'],
+  typeform: ['enquiries'],
+  tally: ['enquiries'],
+  gumroad: ['orders'],
+  acuity: ['bookings'],
+  jotform: ['enquiries'],
+  fillout: ['enquiries'],
+  hubspot: ['enquiries'],
+  eventbrite: ['signups'],
+  polar: ['orders'],
   sponsors: ['started', 'cancelled'],
   mailchimp: ['sent', 'clicks', 'unsubscribed'],
   stripe: ['payments', 'refunds', 'fees'],
@@ -324,6 +336,7 @@ export function eligibleField(owner: Owner, source: string, metric: string) {
   if (
     ((source === 'forms' || source === 'netlify') && metric === owner.goal) ||
     (source === 'cal' && owner.goal === 'bookings' && metric === 'bookings') ||
+    (isOutcomeSource(source) && outcomeSources[source].goal === owner.goal) ||
     (source === 'plausible' && metric === 'goals')
   )
     return 'outcomes';

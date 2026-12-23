@@ -1,12 +1,14 @@
-import { actions, history, lastWeek, progress, type Checkin } from './history.js';
+import { actions, creatorActions, history, lastWeek, progress, type Checkin } from './history.js';
 import { evaluateChange, followupText, suggestions } from './actions.js';
 import { openInstallation } from '../installation.js';
 import { projectReport, type ProjectReport } from '../report.js';
 import { growthAlerts } from '../growth-alerts.js';
 import { addDays, previous, reportRange, days } from '../time.js';
-import type { Owner, Grant, Accounts } from './accounts.js';
+import { hasWeeks, type Owner, type Grant, type Accounts } from './accounts.js';
+import { rhythm } from '../content/report.js';
+import { ownerAdvice } from './advice.js';
 import { readSnapshot, prefs, perspective, signals } from './signals.js';
-import { briefing } from './briefing.js';
+import { briefing, creatorBriefing } from './briefing.js';
 import type { PageHistory, Snapshot } from './providers.js';
 import { checkGrant } from './setup.js';
 
@@ -88,10 +90,9 @@ export async function summary(
   users?: Accounts,
 ) {
   const window = lastWeek(now);
-  const { weeks, target, active, results, landingPages } =
-    owner.kind === 'website'
-      ? await history(dir, window.from)
-      : { weeks: [], target: null, active: undefined, results: undefined, landingPages: [] };
+  const { weeks, target, active, results, landingPages } = hasWeeks(owner)
+    ? await history(dir, window.from)
+    : { weeks: [], target: null, active: undefined, results: undefined, landingPages: [] };
   const current = weeks[0],
     prior = weeks[1];
   let pages: ReturnType<typeof leaders> = [],
@@ -170,8 +171,17 @@ export async function summary(
       store.driver.close?.();
     }
   }
+  const creator = owner.kind === 'creator';
+  const guided = users ? ownerAdvice(users, owner, now) : undefined;
+  const content = guided?.report;
+  const publishedIn = (range: { from: string; to: string }) =>
+    content?.posts.filter((p) => p.published >= range.from && p.published <= range.to).length ?? 0;
   const suggestion =
-    current && prior ? advice(owner.goal!, current, prior, pages[0]?.name) : undefined;
+    creator && content
+      ? guided!.advice.title + '. ' + guided!.advice.detail
+      : current && prior
+        ? advice(owner.goal!, current, prior, pages[0]?.name)
+        : undefined;
   let followup: string | undefined;
   if (prior?.action && current) {
     let comparison = 'Add both weeks of ' + owner.goal + ' to compare results.';
@@ -199,6 +209,7 @@ export async function summary(
   const settings = users ? prefs(users, owner.id) : undefined;
   const choices =
     current &&
+    !creator &&
     !settings?.closed.includes(window.from) &&
     !settings?.closed.includes(addDays(window.from, -7))
       ? suggestions(
@@ -213,7 +224,7 @@ export async function summary(
       : [];
   const tracking = active ? evaluateChange(active, weeks, trackedPage) : undefined;
   const check = tracking ? { ...tracking, report: followupText(tracking) } : undefined;
-  if (current && trend)
+  if (!creator && current && trend)
     lines = [
       'Visits · ' + (current.visits ?? 'unknown'),
       owner.goal + ' · ' + (current.outcomes ?? 'unknown'),
@@ -231,7 +242,7 @@ export async function summary(
   const audit =
     users && current ? readSnapshot<Snapshot>(users, owner.id, 'report:health') : undefined;
   const digest =
-    trendWindow && settings && current
+    trendWindow && settings && current && !creator
       ? briefing(
           settings.language,
           owner.goal!,
@@ -246,10 +257,23 @@ export async function summary(
               }
             : undefined,
         )
-      : undefined;
-  if (digest && settings?.language !== 'en') lines = [...digest.lines];
+      : creator && settings && current && content
+        ? creatorBriefing(
+            settings.language,
+            owner.goal!,
+            {
+              published: publishedIn(window),
+              before: publishedIn(previous(window)),
+              empty: !content.total,
+            },
+            guided!.advice,
+            current,
+            prior,
+          )
+        : undefined;
+  if (digest && (creator || settings?.language !== 'en')) lines = [...digest.lines];
   else if (digest) lines.push(digest.lines[1]!, digest.lines[2]!, ...digest.lines.slice(4));
-  if (users && (!digest || settings?.language === 'en')) {
+  if (users && !creator && (!digest || settings?.language === 'en')) {
     const readings = signals(users, owner, now);
     for (const entry of readings.slice(0, 5))
       lines.push(
@@ -280,7 +304,23 @@ export async function summary(
     suggestion,
     lines,
     followup,
-    actions,
+    content:
+      content && (creator || content.posts.length)
+        ? {
+            published: publishedIn(window),
+            before: publishedIn(previous(window)),
+            best: content.best,
+            platforms: content.platforms,
+            suggestion: guided!.advice,
+            adviceResult: guided!.result,
+            rhythm: rhythm(
+              users!.db,
+              owner.id,
+              weeks.filter((w) => !settings?.closed.includes(w.from)),
+            ),
+          }
+        : undefined,
+    actions: creator ? creatorActions : actions,
   };
 }
 function namedGoal(goal: string) {

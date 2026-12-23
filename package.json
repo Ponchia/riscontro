@@ -1,14 +1,15 @@
 {
   "name": "@ponchia/riscontro",
-  "version": "0.2.0-beta.6",
-  "description": "Compare GitHub, npm and website activity around releases with a local analytics CLI, SQLite dashboard and read-only MCP server.",
+  "version": "0.2.0-beta.7",
+  "description": "See which posts bring in clients, and what changed around a release. A local analytics CLI, SQLite dashboard and read-only MCP server.",
   "mcpName": "io.github.Ponchia/riscontro",
-  "homepage": "https://ponchia.github.io/riscontro/",
+  "homepage": "https://docs.zeno.observer/riscontro/",
   "author": "Zeno Trevisan (https://zeno.observer/)",
   "keywords": [
     "mcp",
     "mcp-server",
     "analytics",
+    "content-analytics",
     "release-analytics",
     "cli",
     "model-context-protocol",
@@ -96,19 +97,19 @@
     "sites:audit": "node scripts/site-audit.mjs"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "jose": "6.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261210.1",
-    "@modelcontextprotocol/client": "2.5.0",
-    "@playwright/test": "1.66.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.19.5",
-    "prettier": "3.10.2",
+    "prettier": "3.10.3",
     "tsx": "4.23.16",
-    "typescript": "7.0.2",
-    "wrangler": "4.173.1"
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
   },
   "types": "./dist/index.d.ts",
   "overrides": {

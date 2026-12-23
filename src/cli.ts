@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
-import { validateCliInput } from './cli-options.js';
+import { commandOptions, unknownCommand, validateCliInput } from './cli-options.js';
+import { contentCli } from './content/cli.js';
 import { localConfig, localDatabase } from './local-paths.js';
 import { dashboardToken } from './auth.js';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -63,6 +64,18 @@ riscontro init --project ID             Add any combination of the following sou
   --package NAME [--npm-versions]               npm daily counts and optional weekly version data
   --artifacthub PACKAGE_UUID --dockerhub OWNER/REPO --pypi NORMALIZED_NAME
   --gsc PROPERTY [--google-ai] --bing URL --bing-timezone ZONE [--bing-crawl]
+riscontro content [--days 90] [--demo] [--json]  See which of your posts did better than usual
+riscontro content add LINK               Follow a public account by its profile link
+riscontro content add PLATFORM ACCOUNT   Or name it: youtube, bluesky, mastodon, substack, medium,
+                                         devto, podcast, hackernews, stackoverflow, vimeo,
+                                         speakerdeck, wordpress, ghost, tumblr, dailymotion,
+                                         peertube, mixcloud, huggingface, lobsters or qiita
+riscontro content sync                   Read your followed accounts again
+riscontro content import --input FILE    Add an export from LinkedIn, X, YouTube Studio or Meta,
+                                         or your own CSV
+riscontro content template               Print the CSV columns
+riscontro content export > FILE          Save every post with its latest counts as CSV
+riscontro content remove PLATFORM ACCOUNT  Stop following an account and keep its history
 riscontro channels PROJECT [--days 28] [--to YYYY-MM-DD] [--compare] [--json]
                                          Review sources and compare completed periods
 riscontro impact PROJECT [--peer ID] [--days N] [--demo]  Timeline, alerts and campaign results
@@ -88,6 +101,7 @@ riscontro validate                       Validate project mappings and credentia
 riscontro coverage --input FILE         Offline GitHub/npm and website-source coverage; no DB or API access
 riscontro coverage-report --input FILE  Read intended coverage, publications and source lag from existing storage
 riscontro connectors                     Offline built-in source capabilities; no credentials needed
+riscontro integrations                   Which services were tested with a real account
 riscontro graph PROJECT                  Explicit resource relationships; no DB, credentials or network
 riscontro plan [--from DATE --to DATE]   Offline, bounded collection plan; no DB or API access
 riscontro sync [--provider github]       Collect bounded source windows; --due-only for due jobs
@@ -148,6 +162,46 @@ Options: --config FILE (riscontro.config.json), --db FILE (.riscontro/riscontro.
 Credentials are read from environment variables named by connections.
 No command creates a visitor tracker or publishes your collected data.
 `;
+const OVERVIEW = `Riscontro ${VERSION} — see what worked, privately
+
+Start
+  riscontro demo --serve                 Open a dashboard with sample data
+  riscontro init --project ID --package NAME --repository OWNER/REPO
+  riscontro sync                         Collect your sources
+  riscontro brief                        The numbers, what changed and what to check
+
+Content you share
+  riscontro content --demo               Sample report
+  riscontro content add PLATFORM ACCOUNT YouTube, Bluesky, Mastodon, Substack, podcasts and more
+  riscontro content import --input FILE  A LinkedIn, X, YouTube or Meta export, or your CSV
+  riscontro content                      Which posts did better than usual
+
+Projects and websites
+  riscontro report PROJECT               Every metric, with CSV and JSON output
+  riscontro review                       What needs attention across projects
+  riscontro serve                        Private local dashboard
+  riscontro doctor                       Check coverage and credentials
+
+riscontro help COMMAND shows one command. riscontro help all lists every command.
+No command creates a visitor tracker or publishes your data.
+`;
+/** One command's entries from the full reference, so the two cannot disagree. */
+function commandHelp(command: string) {
+  const options = commandOptions(command);
+  if (!options) throw unknownCommand(command);
+  const kept: string[] = [];
+  let inside = false;
+  for (const line of HELP.split('\n\n').slice(1, -1).join('\n').split('\n')) {
+    if (line.startsWith('riscontro '))
+      inside = line === 'riscontro ' + command || line.startsWith('riscontro ' + command + ' ');
+    if (inside) kept.push(line);
+  }
+  return [
+    ...(kept.length ? kept : ['riscontro ' + command]),
+    '',
+    'Options: ' + options.map((name) => '--' + name).join(' '),
+  ].join('\n');
+}
 const numeric = (v: string | undefined, fallback: number) => {
   const n = v === undefined ? fallback : Number(v);
   if (!Number.isSafeInteger(n) || n < 1)
@@ -231,6 +285,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       format: { type: 'string' },
       out: { type: 'string' },
       input: { type: 'string' },
+      platform: { type: 'string' },
+      columns: { type: 'string' },
       'input-format': { type: 'string' },
       'fail-on-conflict': { type: 'boolean' },
       suite: { type: 'string' },
@@ -253,7 +309,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     return 0;
   }
   if (v.help || command === 'help') {
-    console.log(HELP);
+    const topic = command === 'help' ? positionals[1] : command;
+    console.log(topic === 'all' ? HELP : topic ? commandHelp(topic) : OVERVIEW);
     return 0;
   }
   if (v.format && !['json', 'markdown', 'csv'].includes(v.format))
@@ -364,6 +421,22 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         : undefined,
   });
   if (command === 'visibility') return visibilityCli(positionals[1], v);
+  if (command === 'integrations') {
+    const { integrations, testLabel } = await import('./integrations.js');
+    const rows = integrations();
+    if (v.json) {
+      console.log(JSON.stringify({ schemaVersion: 1, integrations: rows }, null, 2));
+      return 0;
+    }
+    let group = '';
+    for (const row of rows) {
+      if (row.group !== group) console.log((group ? '\n' : '') + (group = row.group));
+      console.log(
+        ('  ' + row.name.padEnd(32) + testLabel[row.level].padEnd(16) + (row.note ?? '')).trimEnd(),
+      );
+    }
+    return 0;
+  }
   if (command === 'connectors') {
     if (
       positionals.length !== 1 ||
@@ -564,7 +637,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
                 provider: 'github',
                 repository: v.repository,
                 helmChart: v['helm-chart'],
-                connection: 'github',
                 groups: ['repository', 'releases'],
               },
             ]
@@ -616,7 +688,6 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const config = {
         version: 1,
         connections: [
-          ...(v.repository ? [{ id: 'github', provider: 'github', tokenEnv: 'GITHUB_TOKEN' }] : []),
           ...(v.gsc
             ? [{ id: 'gsc', provider: 'gsc', serviceAccountJsonEnv: 'GSC_SERVICE_ACCOUNT_JSON' }]
             : []),
@@ -632,6 +703,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
             resources: resources.map(({ id }) => ({ resource: id })),
           },
         ],
+        // Match the default report period, so the first report is not half empty.
+        settings: { lookbackDays: 30 },
       };
       parseConfig(config);
       example = JSON.stringify(config, null, 2) + '\n';
@@ -651,10 +724,21 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       throw error;
     }
     console.log(
-      `Created ${configPath}. Review projects, sources and credential references before sync.`,
+      [
+        `Created ${configPath}. Review projects, sources and credential references before sync.`,
+        ...(v.project
+          ? [
+              'Next: riscontro sync, then riscontro brief ' + v.project,
+              ...(v.repository
+                ? ['Public GitHub counts need no token. Traffic and private repositories do.']
+                : []),
+            ]
+          : []),
+      ].join('\n'),
     );
     return 0;
   }
+  if (command === 'content') return contentCli(positionals.slice(1), v, now);
   const isDemo = command === 'demo';
   const scenario: DemoScenario = v.scenario === 'evidence' ? 'evidence' : 'portfolio';
   const dbPath =
@@ -1183,7 +1267,13 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       const briefs = [];
       for (const id of ids) {
         const report = await projectReport(config, store, id, period, now);
-        briefs.push(projectBrief(report, 20, report.resources));
+        const today = dateInZone(now);
+        // Explicit dates are respected as given.
+        const latest =
+          v.to === undefined && period.to < today
+            ? await projectReport(config, store, id, { from: period.from, to: today }, now)
+            : undefined;
+        briefs.push(projectBrief(report, 20, report.resources, latest));
       }
       await emit(
         positionals[1]

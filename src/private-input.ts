@@ -17,6 +17,18 @@ export async function privateJson(
 }
 
 export async function privateText(path: string | undefined, maximumBytes: number): Promise<string> {
+  try {
+    return new TextDecoder('utf8', { fatal: true }).decode(await privateBytes(path, maximumBytes));
+  } catch (error) {
+    if (error instanceof RiscontroError) throw error;
+    throw new RiscontroError('CONFIG', 'Cannot read private input. Contents were not echoed.');
+  }
+}
+
+export async function privateBytes(
+  path: string | undefined,
+  maximumBytes: number,
+): Promise<Buffer> {
   if (!path) throw new RiscontroError('CONFIG', 'Pass the required input file.');
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1)
     throw new RiscontroError('CONFIG', 'Private input needs a positive byte budget.');
@@ -45,7 +57,7 @@ export async function privateText(path: string | undefined, maximumBytes: number
           throw new RiscontroError('ROW_LIMIT', 'Private input exceeds its byte budget.');
         chunks.push(buffer.subarray(0, read.bytesRead));
       }
-      return new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks, size));
+      return Buffer.concat(chunks, size);
     } finally {
       await file.close();
     }

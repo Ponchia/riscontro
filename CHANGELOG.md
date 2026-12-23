@@ -2,6 +2,64 @@
 
 ## Unreleased
 
+## 0.2.0-beta.7 — Which posts bring in clients
+
+- Get a shorter weekly email as an expert or creator: one result, one suggestion
+  and one link. The link opens a page where you enter the week's number with
+  one tap, without signing in. In English, Italian, German and French.
+- Get one suggestion a week, and answer it with Done or Not for me. It does not
+  come back the next week, and a week after Done you see how later posts did.
+- Suggest a topic, format or weekday only when its lead is too large to put down
+  to chance. Weaker ones are listed as such.
+- See which posts led to bookings, orders or enquiries. Make a link for each
+  post and count what arrives through it from Calendly, Cal.com, Typeform,
+  Fillout or Polar, without a script on your site. Add what people say when you
+  ask how they found you.
+- Show Matomo visits from search engines, social networks and AI assistants, not
+  only from other websites. Search keywords are never collected.
+- Compare each post, video, article, episode or newsletter with your usual
+  result on the same platform. Follow public YouTube, Bluesky, Mastodon, DEV,
+  Hacker News, Substack, Medium and podcast accounts. Add LinkedIn,
+  Instagram, newsletters and others by form or CSV. See
+  [compare what you publish](docs/content.md).
+- Publish an optional results page for clients and sponsors. Choose the
+  platforms and numbers it shows, preview it, and turn it off at any time.
+- Follow an account after importing its posts without storing them twice.
+- Compare new posts by their first seven days, so older posts have no head
+  start. From day two, show how a new post does against others at the same age.
+- Read Buttondown opens and clicks for keys made with its current API version.
+- Import a file correctly when a caption names a date or a version number. Such
+  text could swap the day and month of every post, or refuse a clear file.
+- Say which services create an API key only on a paid plan, before you connect them.
+- Say for every integration whether it was tested with a real account, in the
+  docs, in `riscontro integrations` and beside each service you connect.
+- Name a strong weekday only when its posts span three different dates.
+- Read the newest post of an RSS 1.0 feed. It was left out before.
+- Read new YouTube channels before their own feed fills, and show a channel by
+  its name.
+- Read the posts file that TikTok Studio downloads, as a spreadsheet or CSV.
+- Follow any website, blog or podcast that has a public feed. Enter its address
+  and Riscontro finds the feed.
+- Add an Expert or creator workspace that shows weekly enquiries, bookings
+  or signups beside what you published.
+- Start with less as an expert or creator. **Home** asks for last week's number,
+  hides empty charts and tables, and leaves out pages about websites and packages.
+  Choose the weekly email during setup.
+- Let owners connect Google Analytics, Plausible, Umami Cloud, Stripe,
+  Mailchimp and Slack themselves. Keys are tested once and stored encrypted.
+- Run the hosted workspace in a container: choose its listening address and
+  send mail through an authenticated TLS account.
+- Run a pilot with experts and creators. An operator can turn on a record of the
+  days people come back, which the workspace discloses, and read it with
+  `node dist/hosted/pilot.js`. See [run a creator pilot](docs/creator-pilot.md).
+- Group the hosted workspace into Home, Content, Sources and Settings, with
+  page addresses that work with the browser's back button.
+- Start `brief` and project pages with the numbers. Include a first snapshot
+  taken after the reporting period, with its own date.
+- Create GitHub configurations without a token and collect 30 days, so the
+  first report has data. Add `riscontro help COMMAND` and spelling suggestions.
+- Use one logo across the site, the dashboard and the hosted workspace.
+
 - Keep all 52 completed reporting weeks available throughout the week.
   Show missing dates in Trends and Acquisition. Preview manual or CSV
   additions without replacing any saved reading.
@@ -213,6 +271,8 @@
   cutoff with `--to YYYY-MM-DD`. The report explains withheld changes.
 - Keep the last observed counters for other npm versions and GitHub release
   assets when only some counters refresh today.
+- Read the documentation at <https://docs.zeno.observer/riscontro/>. Paths stay
+  the same, and the old `ponchia.github.io` addresses redirect.
 
 ## 0.2.0-beta.6 — Matomo event reporting
 

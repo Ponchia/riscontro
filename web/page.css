@@ -1,0 +1,180 @@
+:root {
+  color-scheme: light;
+  color: #18362e;
+  background: #f6f7f2;
+  font:
+    17px/1.55 system-ui,
+    sans-serif;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 680px;
+  margin: auto;
+  padding: 48px 20px 40px;
+}
+h1 {
+  font:
+    500 clamp(34px, 8vw, 52px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 18px;
+  margin: 40px 0 8px;
+}
+a {
+  color: #174e3d;
+  text-underline-offset: 3px;
+}
+a:focus-visible {
+  outline: 3px solid #c2622d;
+  outline-offset: 3px;
+}
+.intro {
+  font-size: 19px;
+  color: #3f564c;
+  margin: 0 0 20px;
+}
+.contact {
+  display: inline-block;
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: #174e3d;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+small {
+  color: #51645b;
+  font-size: 14px;
+}
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.tiles li {
+  background: #fff;
+  border: 1px solid #d5dfd6;
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.tiles b {
+  display: block;
+  font:
+    500 32px/1.2 Georgia,
+    serif;
+}
+.tiles span,
+.tiles small {
+  display: block;
+}
+.rows li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 18px;
+  padding: 12px 0;
+  border-top: 1px solid #d5dfd6;
+}
+.rows span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rows span small {
+  display: block;
+}
+.rows b {
+  font:
+    500 24px/1.2 Georgia,
+    serif;
+  text-align: right;
+  white-space: nowrap;
+}
+.rows b small {
+  font:
+    14px system-ui,
+    sans-serif;
+}
+.note,
+footer {
+  color: #51645b;
+  font-size: 14px;
+}
+footer {
+  margin-top: 48px;
+  border-top: 1px solid #d5dfd6;
+  padding-top: 16px;
+}
+.preview {
+  margin: 0;
+  padding: 10px 20px;
+  text-align: center;
+  background: #f3dfc4;
+}
+.week button,
+.week input[type='number'] {
+  font: inherit;
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1px solid #174e3d;
+  background: #fff;
+  color: #174e3d;
+}
+.week button {
+  padding: 8px 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.week button:focus-visible,
+.week input:focus-visible {
+  outline: 3px solid #c2622d;
+  outline-offset: 3px;
+}
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.numbers button {
+  padding: 8px 0;
+  font-size: 20px;
+}
+.week button[aria-pressed='true'],
+.other button {
+  background: #174e3d;
+  color: #fff;
+}
+.other,
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 14px;
+}
+.other label {
+  color: #51645b;
+  font-size: 14px;
+}
+.other input {
+  display: block;
+  box-sizing: border-box;
+  width: 130px;
+  margin-top: 4px;
+  padding: 0 12px;
+}
+.saved {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #e3eee0;
+}

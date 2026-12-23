@@ -9,6 +9,8 @@ import { history, lastWeek } from './history.js';
 import { openInstallation } from '../installation.js';
 import { projectInfo } from './sources.js';
 import { snapshot, prefs, signals, readSnapshot } from './signals.js';
+import { exportContent } from '../content/library.js';
+import { savedPage } from './page.js';
 
 export function spaces(users: Accounts, owner: Owner) {
   const root = users.primary(owner.id);
@@ -40,7 +42,13 @@ export function selectSpace(users: Accounts, owner: Owner, id: string) {
 export function limit(users: Accounts, owner: Owner) {
   return users.paid(owner.id) ? 10 : users.services.billing ? 2 : 3;
 }
-export async function createSpace(root: string, users: Accounts, owner: Owner, input: unknown) {
+export async function createSpace(
+  root: string,
+  users: Accounts,
+  owner: Owner,
+  input: unknown,
+  now = new Date(),
+) {
   const db = users.db,
     parent = users.primary(owner.id),
     setup = plan(input);
@@ -53,12 +61,12 @@ export async function createSpace(root: string, users: Accounts, owner: Owner, i
   );
   const id = randomUUID(),
     email = '!' + id;
-  const label = setup.host ?? setup.config!.projects[0]!.label;
+  const label = setup.host ?? setup.name ?? setup.config!.projects[0]!.label;
   db.prepare('INSERT INTO owners(email,id,paused) VALUES(?,?,1)').run(email, id);
   db.prepare('INSERT INTO members VALUES(?,?,?)').run(id, parent, label);
   try {
     const child = db.prepare('SELECT * FROM owners WHERE id=?').get(id) as unknown as Owner;
-    await provision(root, users, child, input);
+    await provision(root, users, child, input, now);
     invariant(users.active(parent), 'Inactive account.');
     db.prepare('UPDATE owners SET paused=0 WHERE id=?').run(id);
     selectSpace(users, owner, id);
@@ -109,7 +117,7 @@ export async function sharedReports(root: string, users: Accounts, owner: Owner,
     reports.push({
       name: o.host ?? projectInfo(users, o)?.name ?? 'Shared project',
       week: report.window.from,
-      lines: report.lines.slice(0, 3),
+      lines: report.lines.filter(Boolean).slice(0, 3),
     });
   }
   return reports;
@@ -131,7 +139,7 @@ export async function paired(root: string, users: Accounts, owner: Owner, id: st
     now,
     users,
   ).catch(() => null);
-  const lines = report?.lines.slice(0, 3) ?? ['No report available for this week.'];
+  const lines = report?.lines.filter(Boolean).slice(0, 3) ?? ['No report available for this week.'];
   const discovery = report?.weeks[0]?.discovery;
   if (discovery)
     lines.push(
@@ -175,6 +183,8 @@ export async function archive(root: string, users: Accounts, owner: Owner, now: 
     milestones: readSnapshot(users, id, 'milestones') ?? [],
     weekly: await history(join(root, id), lastWeek(now).from),
     entries,
+    content: exportContent(users.db, id),
+    page: savedPage(users, id),
     project,
     reviewedLinks: users.db
       .prepare('SELECT source,url,until FROM favorites WHERE workspace=? AND until>?')
@@ -192,14 +202,25 @@ export function stopAll(users: Accounts, id: string) {
   db.prepare('UPDATE owners SET paused=1,weekly=0,alerts=0 WHERE id=?').run(id);
   db.prepare('UPDATE search_sync SET enabled=0 WHERE owner=?').run(id);
   db.prepare(
-    "DELETE FROM snapshots WHERE workspace=? AND source IN ('report:youtube','report:linkedin')",
+    "DELETE FROM snapshots WHERE workspace=? AND source IN ('report:youtube','report:linkedin','ga4-consent')",
   ).run(id);
   db.prepare('UPDATE jobs SET enabled=0 WHERE workspace=?').run(id);
   db.prepare('DELETE FROM mappings WHERE workspace=?').run(id);
   db.prepare(
     'INSERT INTO links(workspace,stop) VALUES(?,1) ON CONFLICT(workspace) DO UPDATE SET stop=1,notify=0',
   ).run(id);
-  for (const table of ['authorizations', 'consent', 'shares', 'favorites', 'dismissed'])
+  // Followed accounts, personal keys the public page and the email link go. Saved posts and their counts stay.
+  for (const table of [
+    'authorizations',
+    'credentials',
+    'content_accounts',
+    'pages',
+    'week_links',
+    'consent',
+    'shares',
+    'favorites',
+    'dismissed',
+  ])
     db.prepare('DELETE FROM ' + table + ' WHERE workspace=?').run(id);
 }
 const hash = (v: string) => createHash('sha256').update(v).digest('hex');

@@ -685,6 +685,124 @@ dd {
   margin: 0;
   color: var(--muted);
 }
+.worked {
+  margin: 0;
+  background: #fffefa;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 22px 24px 18px;
+}
+.worked figcaption {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--muted);
+  padding: 0 0 14px;
+}
+.worked figcaption span:first-child {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 16px;
+}
+.worked .next {
+  margin: 0 0 6px;
+  background: #124b42;
+  color: #e4efe8;
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.worked .next strong {
+  display: block;
+  color: white;
+  font-size: 17px;
+}
+.worked ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.worked li {
+  display: grid;
+  grid-template-columns: 3.6rem 1fr;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.worked li b {
+  font: 26px var(--serif);
+  color: var(--green);
+}
+.worked li span {
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.35;
+}
+.worked li small {
+  display: block;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+.guide .worked p:not(.eyebrow, .lede) {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.worked .basis {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.guide .worked {
+  max-width: 620px;
+  margin: 28px 0;
+}
+.audiences {
+  border-top: 1px solid var(--rule);
+  padding: 64px 0;
+}
+.audiences h2,
+.release h2 {
+  font: 400 clamp(30px, 4vw, 46px)/1.12 var(--serif);
+  letter-spacing: -0.03em;
+  margin: 10px 0 28px;
+}
+.audiences > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  gap: 28px clamp(28px, 4vw, 56px);
+}
+.audiences h3 {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+.audiences p:not(.eyebrow) {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+.release {
+  display: grid;
+  grid-template-columns: 1fr 1.03fr;
+  gap: clamp(36px, 5vw, 85px);
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  padding: 64px 0;
+}
+.release > * {
+  min-width: 0;
+}
+@media (max-width: 860px) {
+  .release {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (max-width: 980px) {
   .wrap {
     width: 92%;
@@ -1054,4 +1172,9 @@ dd {
   .event .reason td {
     font-size: 13px;
   }
+}
+.worked small em {
+  color: #006654;
+  font-style: normal;
+  font-weight: 600;
 }

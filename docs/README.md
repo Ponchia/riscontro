@@ -7,6 +7,7 @@ Lifecycle: current
 | [Public preview](public-preview.md)                                 | Source publication, privacy boundaries and maturity                       |
 | [Quickstart](quickstart.md)                                         | Demo, private setup, offline planning and first reports                   |
 | [Project reviews](project-reviews.md)                               | Repository/package/site first review and optional conclusions             |
+| [Compare what you publish](content.md)                              | Posts, videos and newsletters against your usual result                   |
 | [Public discussions](discussions.md)                                | Track social mentions, developer articles and unanswered questions        |
 | [Impact and monitoring](growth.md)                                  | Campaigns, peers, engagement history, alerts and weekly reports           |
 | [Hosted workspace pilot](hosted.md)                                 | Website growth, public projects, email and browser onboarding             |
@@ -14,6 +15,7 @@ Lifecycle: current
 | [Agent review](agent-review.md)                                     | Codex/Claude plugin, local and private hosted MCP setup                   |
 | [MCP protocol](mcp-protocol.md)                                     | Read tool schemas, bounded evidence and private transports                |
 | [Independent pilot evaluation](pilot-evaluation.md)                 | Proposed customer-value checks, baseline and paid experiments             |
+| [Run a creator pilot](creator-pilot.md)                             | Five people, four weeks, and how to read the result                       |
 | [Evidence demo](evidence-demo.md)                                   | Credential-free cross-source website reconciliation scenario              |
 | [Configuration](configuration.md)                                   | Connections, resources, scopes and historical changes                     |
 | [Coverage](coverage.md)                                             | Offline inventory gaps, permissions and collection boundaries             |
@@ -28,8 +30,10 @@ Lifecycle: current
 | [Connectors](connectors.md)                                         | Curated source catalog and Plausible/Umami reference adapters             |
 | [Self-hosted analytics sources](self-hosted-provider-adapters.md)   | Plausible CE and Umami instances: setup, limits, maturity                 |
 | [ADR 0004](adr/0004-self-hosted-connector-egress.md)                | SSRF, DNS/TLS pinning, private-network trust boundaries                   |
+| [ADR 0005](adr/0005-public-site-feeds.md)                           | Reading a public feed from an address the owner names                     |
 | [Product direction](product-strategy.md)                            | Competitive niche and staged roadmap (proposal)                           |
 | [ADR 0002](adr/0002-curated-connectors-and-provider-semantics.md)   | Fixed egress and source-native metrics                                    |
+| [Which integrations are tested](integrations.md)                    | What has read a real account, and what has not yet                        |
 | [Providers](providers.md)                                           | API permissions, configuration and limitations                            |
 | [AI visibility](visibility.md)                                      | Offline prompts and private evidence                                      |
 | [Portable self-hosting](self-hosted-compose.md)                     | Docker Compose, SQLite, TLS proxy, recovery and limitations               |

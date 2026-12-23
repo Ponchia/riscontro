@@ -1,43 +1,44 @@
 # Riscontro
 
-[Website](https://ponchia.github.io/riscontro/) ·
-[Discussion demo](https://ponchia.github.io/riscontro/discussions/) ·
-[CLI guide](https://ponchia.github.io/riscontro/cli/) ·
+[Website](https://docs.zeno.observer/riscontro/) ·
+[Discussion demo](https://docs.zeno.observer/riscontro/discussions/) ·
+[CLI guide](https://docs.zeno.observer/riscontro/cli/) ·
 [npm](https://www.npmjs.com/package/@ponchia/riscontro) ·
 [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=riscontro) ·
 [Documentation](docs/README.md)
 
-**What changed after you shipped?**
+**See which of your posts bring in clients.**
 
-Running a small business website? The [hosted pilot](docs/hosted.md)
-compares weekly visits with bookings, calls, orders, enquiries or signups.
-Bring in up to 52 weeks of CSV history, set a target and see how results
-changed over the last four weeks. [Growth actions](docs/hosted.md#choose-one-change-to-try)
-highlight pages losing traffic, drops in search visibility and fewer
-clicks from a local listing. Try one change and compare the next full
-week. Invited owners can [connect Search Console](docs/hosted.md#connect-search-console)
-and [track pages shared on LinkedIn or in a business listing](docs/hosted.md#follow-pages-you-share)
-in a browser with the current source build.
+Riscontro is for consultants, teachers and others who publish to win work. It
+compares each post with your own usual result, counts the bookings and enquiries
+that came through its link and suggests one thing to try each week. It never
+tracks visitors. Small businesses and open-source projects can use it too.
 
-[Hosted connections and workspace controls](docs/hosted-sources.md)
-let you import daily totals, compare campaigns, review mentions, pair a
-project with its site and share a weekly summary. Additional sources and
-billing require private configuration. The public demo uses sample data.
+| You are                | You can                                                                                                                                                   |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An expert or creator   | [See what a post led to](docs/content.md#see-what-a-post-led-to) and compare it with your usual result across YouTube, LinkedIn, newsletters and podcasts |
+| A small business       | [Compare weekly visits](docs/hosted.md#for-a-website-owner) with bookings, calls or orders, then test one change                                          |
+| An open-source project | [Review a release](docs/project-reviews.md) across GitHub, npm and your website, with missing days left visible                                           |
 
-[Review your portfolio](docs/hosted-sources.md#review-your-portfolio)
-to find missed targets and overdue replies. Compare two measures around
-a release or site change, download a year of weekly readings, or
-[recover package downloads](docs/hosted-sources.md#recover-package-downloads)
-from npm and PyPI files.
+The browser workspace is an [invited pilot](docs/hosted.md) you can host
+yourself. Counting what a post led to and the weekly suggestion need it. The
+command line compares posts on your machine. Content comparison is in the source
+build and not yet in the npm release:
 
-If a total is missing, [fill the gaps](docs/hosted-sources.md#fill-missing-dates)
-directly in Trends or Acquisition. Enter verified counts on a phone or
-download a template containing only the missing dates.
+```sh
+git clone https://github.com/Ponchia/riscontro.git && cd riscontro
+npm ci && npm run build
+node dist/cli.js content --demo
+```
 
-[Compare how people find you](docs/hosted-sources.md#compare-how-people-find-you)
-through campaigns, GA4 channels and local business profiles. A weekly
-suggestion points to one change worth investigating. Import Google
-Business Profile history from a saved daily response or a location CSV.
+Website owners can [connect Search Console](docs/hosted.md#connect-search-console),
+[add their own analytics account](docs/hosted-sources.md#connect-your-own-accounts),
+[compare how people find them](docs/hosted-sources.md#compare-how-people-find-you) and
+[fill missing dates](docs/hosted-sources.md#fill-missing-dates). Maintainers can
+[review a portfolio](docs/hosted-sources.md#review-your-portfolio) and
+[recover package downloads](docs/hosted-sources.md#recover-package-downloads).
+
+## For open-source projects
 
 Review a release across GitHub, npm and your website from a local CLI,
 dashboard or coding assistant. Keep the history in SQLite. Trace a finding
@@ -54,7 +55,7 @@ MIT licensed · Local or self-hosted · Node.js 24.15+ · Public beta
 Project breakdowns now include Matomo event actions you explicitly allow.
 Riscontro also reads archived event counts stored as decimal strings.
 
-[Check package registries, Helm charts and search visibility](https://ponchia.github.io/riscontro/sources/)
+[Check package registries, Helm charts and search visibility](https://docs.zeno.observer/riscontro/sources/)
 with a read-only demo. It runs in memory with Node.js 24.15 or newer.
 
 ```sh
@@ -69,7 +70,7 @@ The dashboard uses synthetic data and creates local files in `.pulse/`.
 npx -y @ponchia/riscontro@0.2.0-beta.6 demo --scenario evidence --serve
 ```
 
-Or [inspect the two seven-day windows online](https://ponchia.github.io/riscontro/release-review/).
+Or [inspect the two seven-day windows online](https://docs.zeno.observer/riscontro/release-review/).
 The worked example shows how missing days affect a comparison.
 
 **Upgrading from Bronto Pulse?** The new package is `@ponchia/riscontro`.
@@ -145,7 +146,7 @@ Stack Overflow questions with no answers. Compare activity around a post
 and check whether a release happened around the same time.
 Save [reviewed links from Reddit, X, YouTube and LinkedIn](docs/discussions.md#save-public-posts-and-videos)
 in one private draft. Filter promotions and compare comments, replies and views on a later check.
-[Try the LinkedIn walkthrough](https://ponchia.github.io/riscontro/discussions/#linkedin)
+[Try the LinkedIn walkthrough](https://docs.zeno.observer/riscontro/discussions/#linkedin)
 to follow a referral and compare two manual checks without an account.
 In Discussions, [build a search watchlist](docs/discussions.md#check-several-projects-together)
 and see how many requests a check needs across projects before fetching. Weekly and monthly
@@ -261,7 +262,7 @@ persistence without using real provider credentials or changing production.
 
 ## Connector discovery and external analytics
 
-The [source guide](https://ponchia.github.io/riscontro/sources/) explains
+The [source guide](https://docs.zeno.observer/riscontro/sources/) explains
 what a listing view, archive download or registry pull can tell you. With the
 [installed CLI](#run-the-complete-demo), start with
 `npx riscontro init --project my-lib --package @example/my-lib --npm-versions`

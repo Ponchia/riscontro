@@ -2,6 +2,8 @@ import { readFile, mkdir, writeFile, copyFile, rm } from 'node:fs/promises';
 import { examples } from './example.mjs';
 import { chart } from './figure.mjs';
 import { explorer } from './discussions.mjs';
+import { contentCard, contentExample } from './content.mjs';
+import { platformIds, platforms } from '../dist/content/platforms.js';
 
 const read = (file) => readFile(new URL(file, import.meta.url), 'utf8');
 const pkg = JSON.parse(await read('../package.json'));
@@ -36,6 +38,7 @@ const code = (s) =>
   `<div class="snippet"><button type="button" class="copy" aria-live="polite" hidden>Copy</button><pre><code>${esc(s)}</code></pre></div>`;
 const nav = [
   ['', 'Overview'],
+  ['content/', 'Content'],
   ['cli/', 'CLI'],
   ['mcp/', 'MCP server'],
   ['release-review/', 'Release review'],
@@ -43,34 +46,90 @@ const nav = [
 const logo = `<a class="brand" href="${base}"><img width="34" height="34" src="${base}mark.svg" alt="">Riscontro</a>`;
 const guide = (topic, title, intro, body) =>
   `<article class="guide"><a class="back" href="${base}">← Overview</a><p class="eyebrow">${topic}</p><h1>${title}</h1><p class="lede">${intro}</p>${body}</article>`;
+const posts = contentExample();
 const home = `<section class="hero">
   <div class="intro">
-  <a class="eyebrow version" href="${npm}"><b></b> Open source <span> / </span> v${published.version}</a>
-  <h1>What changed <br><em>after you shipped?</em></h1>
-  <p class="lede">Riscontro is a local analytics tool for maintainers. Compare GitHub views, npm downloads and website traffic around a release. Trace each change back to the days behind it.</p>
-  <div class="actions"><a class="button" href="${base}cli/">Run the demo <span aria-hidden="true">→</span></a><a href="${base}mcp/">Set up MCP <span aria-hidden="true">↗</span></a></div>
-  <p class="meta">Node.js 24.15+ <span>·</span> SQLite <span>·</span> MIT license</p>
+  <p class="eyebrow">For consultants, teachers and others who publish to win work</p>
+  <h1>See which posts <br><em>bring in clients.</em></h1>
+  <p class="lede">You publish to win work. Riscontro compares each post with your own usual result, counts the bookings and enquiries that came through its link and suggests one thing to try each week.</p>
+  <div class="actions"><a class="button" href="${base}content/">See how it works <span aria-hidden="true">→</span></a><a href="#open-source">I maintain a project <span aria-hidden="true">↓</span></a></div>
+  <p class="meta">Private by default <span>·</span> No visitor tracking <span>·</span> Open source</p>
   </div>
-  ${chart(reports)}
+  ${contentCard(posts, esc)}
 </section>
-<section class="reading">
-  <div><p class="eyebrow">Reading the example</p><h2>One release.<br>Two different counts.</h2></div>
-  <div><p>In this synthetic project, GitHub views rose from <strong>167 to 266</strong> in the week after a release. npm downloads climbed from <strong>1,483 to 2,155</strong>. Neither tells you how many people adopted the project.</p>
-  <p>Switch to <strong>Missing days</strong> for a second project. Three dates have no observations. Riscontro leaves the change blank until the comparison is complete.</p>
-  <a href="${base}release-review/">How the comparison works →</a></div>
-</section>
+<section class="audiences"><p class="eyebrow">Who it is for</p><h2>Made for experts. Useful to others.</h2>
+<div>
+<article><h3>Experts and creators</h3><p>Consultants, teachers, writers and podcasters. Find the posts that beat your usual result, and the ones that led to bookings or enquiries.</p><a href="${base}content/">Compare your posts →</a></article>
+<article><h3>Small businesses</h3><p>Practices, studios and shops. Compare weekly visits with bookings, calls or orders. Make one change to the site and check the next full week.</p><a href="${repo}/blob/main/docs/hosted.md">Read the website guide ${arrow}</a></article>
+<article><h3>Open-source projects</h3><p>Maintainers and small teams. See GitHub, npm and website activity around a release, with missing days left visible.</p><a href="#open-source">See a release example ↓</a></article>
+</div></section>
+<section class="release" id="open-source"><div class="intro"><p class="eyebrow">For maintainers</p><h2>What changed after you shipped?</h2>
+<p>In this synthetic project, GitHub views rose from <strong>167 to 266</strong> in the week after a release. npm downloads climbed from <strong>1,483 to 2,155</strong>. Neither tells you how many people adopted the project.</p>
+<p>Switch to <strong>Missing days</strong>. Three dates have no observations, so the change stays blank.</p>
+<div class="actions"><a class="button" href="${base}cli/">Run the demo <span aria-hidden="true">→</span></a><a href="${base}mcp/">Set up MCP <span aria-hidden="true">↗</span></a></div></div>
+${chart(reports)}</section>
 <section class="routes"><p class="eyebrow">Use Riscontro</p><h2>Start with a question.</h2>
-<a href="${base}cli/#setup"><small>01 / Setup</small><span><strong>How do I connect a project?</strong>Build local commands for GitHub, npm, PyPI or Docker Hub.</span><span>↗</span></a>
-<a href="${base}mcp/"><small>02 / MCP</small><span><strong>Can my assistant check a finding?</strong>Connect a read-only server and follow the evidence.</span><span>↗</span></a>
-<a href="${base}release-review/"><small>03 / Method</small><span><strong>Are these weeks comparable?</strong>Check dates, missing days and source calendars.</span><span>↗</span></a>
-<a href="${base}sources/"><small>04 / Sources</small><span><strong>Where did people find the project?</strong>Compare search results, listing views, package downloads and registry pulls.</span><span>↗</span></a>
-<a href="${base}discussions/"><small>05 / Preview</small><span><strong>What happened after a social post?</strong>Compare a Bluesky post with a release, then investigate a LinkedIn referral.</span><span>↗</span></a>
+<a href="${base}content/"><small>01 / Content</small><span><strong>Which posts did better than usual?</strong>See what is compared, where the counts come from and what stays unknown.</span><span>↗</span></a>
+<a href="${base}cli/#setup"><small>02 / Setup</small><span><strong>How do I connect a project?</strong>Build local commands for GitHub, npm, PyPI or Docker Hub.</span><span>↗</span></a>
+<a href="${base}mcp/"><small>03 / MCP</small><span><strong>Can my assistant check a finding?</strong>Connect a read-only server and follow the evidence.</span><span>↗</span></a>
+<a href="${base}release-review/"><small>04 / Method</small><span><strong>Are these weeks comparable?</strong>Check dates, missing days and source calendars.</span><span>↗</span></a>
+<a href="${base}sources/"><small>05 / Sources</small><span><strong>Where did people find the project?</strong>Compare search results, listing views, package downloads and registry pulls.</span><span>↗</span></a>
+<a href="${base}discussions/"><small>06 / Preview</small><span><strong>What happened after a social post?</strong>Compare a Bluesky post with a release, then investigate a LinkedIn referral.</span><span>↗</span></a>
 </section>
 <section class="faq"><p class="eyebrow">Questions</p>
-<details open><summary>Where does the data live?</summary><p>The local CLI stores your history in SQLite. You choose which providers to connect and when to collect. The demo uses synthetic data. This public site runs without a visitor tracker.</p></details>
+<details open><summary>Can I sign up?</summary><p>Not openly yet. The browser workspace is an invited pilot that an operator runs. You can host it yourself or use the command line today. Both are free and open source.</p></details>
+<details><summary>Where does the data live?</summary><p>The command line stores your history in SQLite on your machine. A hosted workspace keeps it on its operator’s server. You choose which accounts to read. Keys you add are encrypted. This public site runs without a visitor tracker.</p></details>
 <details><summary>Can I use it for search and AI visibility?</summary><p>Riscontro can read configured Google Search Console and Bing Webmaster reports. Its <a href="${repo}/blob/main/docs/visibility.md">offline benchmark</a> scores answers you supply for mentions, links and citations. Search traffic, citations and visits measure different things.</p></details>
 <details><summary>Is this the project formerly called Bronto Pulse?</summary><p>Yes. Zeno Trevisan maintains Riscontro under the MIT license. Switch to <code>@ponchia/riscontro</code> and keep your existing database and configuration. See the <a href="${base}cli/#upgrade">migration steps</a>.</p></details>
 </section>`;
+const listed = (withCounts) =>
+  platformIds
+    .filter((id) => platforms[id].counts.length > 0 === withCounts)
+    .map((id) => platforms[id]);
+const content = guide(
+  'For experts and creators',
+  'Find out what worked',
+  'A post with 600 views can be your best newsletter or your weakest video. Riscontro compares each one with what is usual for you on that platform.',
+  `
+${contentCard(posts, esc)}
+<h2>How a post is compared</h2>
+<p>Take the sample above. A typical LinkedIn post by this consultant gets ${Math.round(posts.platforms.find((p) => p.platform === 'linkedin').usual).toLocaleString('en-US')} views. That is the median, so one viral post does not move it much. A post with twice that shows as 2×.</p>
+<p>Counts keep growing after you publish. Posts younger than seven days are marked <strong>Too early</strong> and left out. A platform needs four older posts before anything is compared.</p>
+<p>Topics and formats need at least three posts each. Here, pricing typically got ${posts.patterns.find((p) => p.name === 'pricing').multiple}× the usual result. That is a reason to write another one. It cannot tell you why people liked it.</p>
+<h2>Where the counts come from</h2>
+<dl>
+${listed(true)
+  .map(
+    (p) =>
+      `<div><dt>${p.label}</dt><dd>${p.counts.join(', ').replace(/^./, (c) => c.toUpperCase())}. Read once a day.</dd></div>`,
+  )
+  .join('\n')}
+<div><dt>${listed(false)
+    .map((p) => p.label)
+    .join(
+      ', ',
+    )}</dt><dd>Titles and dates arrive automatically. These platforms do not publish counts, so add them by CSV.</dd></div>
+<div><dt>LinkedIn, X, Instagram, newsletters and talks</dt><dd>Type a post in or import a CSV. Import it again later to update the counts.</dd></div>
+</dl>
+<p>No password is needed for public accounts. Riscontro never posts for you.</p>
+<h2>Did it bring in work?</h2>
+<p>Make a link for each post that points to your booking page, form or shop. Riscontro counts what arrives through it from Calendly, Cal.com, Typeform, Fillout or Polar. There is no script or cookie on your site, and nobody is followed. You see a number beside the name of the post, never who booked.</p>
+<p>Many people never use the link. Ask how they found you, and add those answers as well. You can also enter one weekly total by hand. A busy week and a good post can coincide by chance, so the report never claims that one caused the other.</p>
+<h2>One suggestion a week</h2>
+<p>A short email brings your result and one thing to try. Answer <strong>Done</strong> or <strong>Not for me</strong> and it does not come back the next week. A topic is suggested only when its lead is too large to put down to luck.</p>
+<p>Links, the email and the weekly number need the browser workspace, which you host yourself or join by invitation. The command line compares your posts.</p>
+<h2>Try it</h2>
+<p>This feature is newer than the npm release v${published.version}. Use a source checkout with Node.js 24.15 or newer. The sample report needs no account.</p>
+${code(`git clone https://github.com/Ponchia/riscontro.git
+cd riscontro
+npm ci
+npm run build
+node dist/cli.js content --demo`)}
+<p>Then follow a public account. Your library stays in <code>.riscontro/content.db</code> on your machine.</p>
+${code(`node dist/cli.js content add bluesky name.bsky.social
+node dist/cli.js content`)}
+<p><a href="${repo}/blob/main/docs/content.md">Accounts, CSV columns and limits ${arrow}</a></p>`,
+);
 const cli = guide(
   'Command line',
   'Run Riscontro locally',
@@ -226,9 +285,15 @@ node dist/cli.js demo --serve`)}
 const pages = [
   [
     '',
-    'Riscontro — Local analytics for open-source projects',
-    'Compare GitHub, npm and website activity around a release with a local CLI, SQLite dashboard and read-only MCP server. Explore a synthetic example.',
+    'Riscontro — See which posts bring in clients',
+    'Compare each post with your usual result and count the bookings and enquiries that came through its link. No visitor tracking, open source and free to host yourself.',
     home,
+  ],
+  [
+    'content/',
+    'Which posts worked? Compare YouTube, LinkedIn and newsletters — Riscontro',
+    'Compare every video, post, article and newsletter with your own usual result on the same platform. See which counts are public and which you add by CSV.',
+    content,
   ],
   [
     'sources/',
@@ -271,7 +336,7 @@ const software = {
   softwareVersion: published.version,
   operatingSystem: 'Cross-platform',
   runtimePlatform: 'Node.js >=24.15.0',
-  applicationCategory: 'DeveloperApplication',
+  applicationCategory: 'BusinessApplication',
   license: repo + '/blob/main/LICENSE',
   author: { '@id': 'https://zeno.observer/#person' },
   sameAs: [repo, npm, record],
@@ -308,7 +373,7 @@ function render([slug, title, description, content]) {
  ${slug === '' ? '<meta name="google-site-verification" content="K-8YGp9NUB6sXf1b_h5diuvu-4erVujloeH4wL1kGfg" /><meta name="msvalidate.01" content="EBC08C0B8715398795FFEDE55C8375CA">' : ''}
  <title>${esc(title)}</title><meta name="description" content="${esc(description)}"><link rel="canonical" href="${url}">
  <meta property="og:url" content="${url}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(description)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Riscontro">
- <meta property="og:image" content="${root}social.png"><meta property="og:image:alt" content="Riscontro — compare GitHub views, npm downloads and site traffic around a release."><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+ <meta property="og:image" content="${root}social.png"><meta property="og:image:alt" content="Riscontro — see which of your posts, pages and releases worked."><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
  <link rel="icon" href="${base}mark.svg"><link rel="stylesheet" href="${base}style.css"><link rel="sitemap" href="${base}sitemap.xml" type="application/xml">
  <script type="application/ld+json">${JSON.stringify(schema).replaceAll('<', '\\u003c')}</script>
  <script defer src="${base}controls.js"></script>${slug === 'cli/' ? `<script type="module" src="${base}setup.js"></script>` : ''}</head><body>

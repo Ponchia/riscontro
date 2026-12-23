@@ -1,3 +1,5 @@
+<!-- Open this pull request against `dev`. `main` changes only through a release. -->
+
 ## Change and motivation
 
 What project question or failure does this address?
