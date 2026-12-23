@@ -49,17 +49,17 @@ const guide = (topic, title, intro, body) =>
 const posts = contentExample();
 const home = `<section class="hero">
   <div class="intro">
-  <p class="eyebrow">For experts, small businesses and open-source teams</p>
-  <h1>See which of your <br><em>posts worked.</em></h1>
-  <p class="lede">You share what you know in five places. Riscontro puts the results side by side, compares each post with your own usual result and suggests one thing to do next.</p>
+  <p class="eyebrow">For consultants, teachers and others who publish to win work</p>
+  <h1>See which posts <br><em>bring in clients.</em></h1>
+  <p class="lede">You publish to win work. Riscontro compares each post with your own usual result, counts the bookings and enquiries that came through its link and suggests one thing to try each week.</p>
   <div class="actions"><a class="button" href="${base}content/">See how it works <span aria-hidden="true">→</span></a><a href="#open-source">I maintain a project <span aria-hidden="true">↓</span></a></div>
   <p class="meta">Private by default <span>·</span> No visitor tracking <span>·</span> Open source</p>
   </div>
   ${contentCard(posts, esc)}
 </section>
-<section class="audiences"><p class="eyebrow">Who it is for</p><h2>Three kinds of work. One weekly habit.</h2>
+<section class="audiences"><p class="eyebrow">Who it is for</p><h2>Made for experts. Useful to others.</h2>
 <div>
-<article><h3>Experts and creators</h3><p>Consultants, teachers, writers and podcasters. Find the topics and formats that beat your usual result, next to the bookings or enquiries you got that week.</p><a href="${base}content/">Compare your posts →</a></article>
+<article><h3>Experts and creators</h3><p>Consultants, teachers, writers and podcasters. Find the posts that beat your usual result, and the ones that led to bookings or enquiries.</p><a href="${base}content/">Compare your posts →</a></article>
 <article><h3>Small businesses</h3><p>Practices, studios and shops. Compare weekly visits with bookings, calls or orders. Make one change to the site and check the next full week.</p><a href="${repo}/blob/main/docs/hosted.md">Read the website guide ${arrow}</a></article>
 <article><h3>Open-source projects</h3><p>Maintainers and small teams. See GitHub, npm and website activity around a release, with missing days left visible.</p><a href="#open-source">See a release example ↓</a></article>
 </div></section>
@@ -113,7 +113,11 @@ ${listed(true)
 </dl>
 <p>No password is needed for public accounts. Riscontro never posts for you.</p>
 <h2>Did it bring in work?</h2>
-<p>Choose one result, such as enquiries or bookings, and enter a weekly total. You see it beside what you published. A busy week and a good post can coincide by chance, so the report never claims that one caused the other.</p>
+<p>Make a link for each post that points to your booking page, form or shop. Riscontro counts what arrives through it from Calendly, Cal.com, Typeform, Fillout or Polar. There is no script or cookie on your site, and nobody is followed. You see a number beside the name of the post, never who booked.</p>
+<p>Many people never use the link. Ask how they found you, and add those answers as well. You can also enter one weekly total by hand. A busy week and a good post can coincide by chance, so the report never claims that one caused the other.</p>
+<h2>One suggestion a week</h2>
+<p>A short email brings your result and one thing to try. Answer <strong>Done</strong> or <strong>Not for me</strong> and it does not come back the next week. A topic is suggested only when its lead is too large to put down to luck.</p>
+<p>Links, the email and the weekly number need the browser workspace, which you host yourself or join by invitation. The command line compares your posts.</p>
 <h2>Try it</h2>
 <p>This feature is newer than the npm release v${published.version}. Use a source checkout with Node.js 24.15 or newer. The sample report needs no account.</p>
 ${code(`git clone https://github.com/Ponchia/riscontro.git
@@ -281,8 +285,8 @@ node dist/cli.js demo --serve`)}
 const pages = [
   [
     '',
-    'Riscontro — See which of your posts, pages and releases worked',
-    'Compare each post with your usual result, weekly visits with bookings, and project activity around a release. Private, open source and free to host yourself.',
+    'Riscontro — See which posts bring in clients',
+    'Compare each post with your usual result and count the bookings and enquiries that came through its link. No visitor tracking, open source and free to host yourself.',
     home,
   ],
   [
