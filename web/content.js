@@ -548,7 +548,8 @@ export function contentPanel(
               ? ' · not tested'
               : ''),
       ),
-      ...(link.posts.length
+      // A post with the same name says nothing new.
+      ...(link.posts.some((post) => post.title !== link.label)
         ? [
             el(
               'small',
