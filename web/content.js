@@ -270,7 +270,8 @@ export function contentPanel(
         area.append(
           hint(label + ' doesn’t tell us which link somebody used. Ask them, and add it below.'),
         );
-      else if (setup && found.links.length && !found.through) area.append(hint(setup));
+      else if (setup && found.links.length && !found.through && !found.links.some((l) => l.tested))
+        area.append(hint(setup));
     if (!counted.length && found.links.length)
       area.append(
         hint(
@@ -312,7 +313,7 @@ export function contentPanel(
               ' It has its own name and is never counted. Don’t share it.',
       ),
     );
-    const open = el('a', 'Open test link', 'link');
+    const open = el('a', 'Open test link', 'button link');
     open.href = link.test;
     open.target = '_blank';
     open.rel = 'noopener noreferrer';
@@ -358,7 +359,7 @@ export function contentPanel(
     );
     const result = el('div', '', 'post-result');
     result.append(el('b', amount(link.count), link.count ? 'up' : ''));
-    if (link.count === null) result.append(el('small', 'Not checked yet'));
+    if (link.count === null) result.append(el('small', 'Not counted yet'));
     row.append(main, result);
     const more = box(row, 'Link');
     more.className = 'post-edit';

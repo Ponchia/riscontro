@@ -749,6 +749,7 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Typeform returned the name of your test.');
     await expect(made).toContainText('tested');
     await expect(made).not.toContainText('not tested');
+    await expect(panel).not.toContainText('add a hidden field'); // It is there already.
     await made.getByText('Link', { exact: true }).click();
     await button('Settings').click();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
