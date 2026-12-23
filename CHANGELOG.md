@@ -22,6 +22,8 @@
 - Count sales or bookings per week from a file you download from Ko-fi, Patreon,
   Etsy, Shopify, PayPal or a booking tool. Your browser reads the file and sends
   weekly totals only.
+- Credit posts from that file too, when it holds the names of your links. Only
+  those names and their daily counts are sent.
 - Return keyboard focus to the email address when you choose **Change email or
   resend** during sign-in.
 

@@ -770,6 +770,34 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     );
     await expect(panel.getByText(following)).toHaveCount(0);
     expect(await width()).toBe(320);
+    // A downloaded file can credit the post too. Other names in it stay on this device.
+    const sunday = new Date().getUTCDay() || 7;
+    const sent: string[] = [];
+    page.on('request', (request) => sent.push(request.postData() ?? ''));
+    await button('Home').click();
+    await page.getByText('Import past weeks', { exact: true }).click();
+    await page.getByLabel('Choose a sales or booking file').setInputFiles({
+      name: 'bookings.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Booking ID,Created at,UTM Campaign',
+          'B1,' + ago(sunday + 6).slice(0, 10) + ',lesson-2',
+          'B2,' + ago(sunday).slice(0, 10) + ',private-name',
+        ].join('\n'),
+      ),
+    });
+    await expect(page.getByLabel('Name of the link they used')).toHaveValue('2');
+    expect(await width()).toBe(320);
+    await button('Count weeks').click();
+    await expect(page.getByText(/1 of them came through a link made here/)).toBeVisible();
+    await button('Import ready weeks').click();
+    await expect(page.getByText('1 week imported.')).toBeVisible();
+    expect(sent.join()).toContain('lesson-2');
+    expect(sent.join()).not.toMatch(/private-name|B1/);
+    await button('Content').click();
+    await expect(panel).toContainText('Imported files · 2 ');
+    expect(await width()).toBe(320);
     await button('Settings').click();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();
     await expect(page.getByLabel('Response wait in days')).toBeHidden();

@@ -219,7 +219,15 @@ visitor is followed.
 | Paddle   | `utm_campaign` in the custom data that your page passes to the checkout        |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
-The other services give totals only.
+The other services give totals only. If their downloaded file has a column with the
+link name, often called `utm_campaign`, choose that column under **Name of the link
+they used** when you [count the file](hosted.md#count-from-a-sales-or-booking-file).
+
+- Only names of links you made here leave the browser.
+- A week that keeps an earlier number of yours gets no link names from the file.
+- On days when a connected service tells us which link was used, the file is left out,
+  so the same sale never counts twice. A sale that is only in the file is then not
+  credited to a post.
 
 ### Compare two posts
 

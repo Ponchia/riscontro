@@ -167,9 +167,14 @@ export class HostedService {
       if (
         path === '/account/tools' ||
         (path === '/account/totals' &&
-          ['audit', 'import', 'package-history', 'repair', 'content-import'].includes(
-            String((input as { action?: unknown })?.action),
-          ))
+          [
+            'audit',
+            'import',
+            'package-history',
+            'repair',
+            'content-import',
+            'content-names-save',
+          ].includes(String((input as { action?: unknown })?.action)))
       ) {
         try {
           return Response.json(

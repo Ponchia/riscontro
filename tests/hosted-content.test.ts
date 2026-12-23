@@ -73,7 +73,9 @@ async function fixture(t: TestContext, fetcher: Fetcher, services: Services = {}
     const send = (path: string, data: unknown, at = now) => call(path, data, cookie, csrf, at);
     const tool = (action: string, value: unknown, at = now) =>
       send(
-        action === 'content-import' ? '/account/totals' : '/account/tools',
+        ['content-import', 'content-names-save'].includes(action)
+          ? '/account/totals'
+          : '/account/tools',
         { action, value },
         at,
       );
@@ -861,6 +863,64 @@ test('a test shows whether an address keeps the name, and is never counted', asy
   assert.match((await (await make(name)).json()).url, new RegExp(name + '-2$'));
   for (const tag of ['one', 'two', name + '-2']) await a.tool('content-unlink', tag);
   assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_tests').get()!.n, 0);
+});
+test('a file credits links on days that no service covers, and only in its own workspace', async (t) => {
+  const ago = (days: number) => date(days).slice(0, 10);
+  const monday = ((now.getUTCDay() + 6) % 7) + 7 * 6; // Six full weeks ago.
+  const fetcher: Fetcher = async () =>
+    Response.json({
+      data: [
+        { createdAt: date(3), status: 'accepted', bookingFieldsResponses: { utm_campaign: 'one' } },
+      ],
+      pagination: { nextCursor: null },
+    });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  await a.tool('content-link', { label: 'One', platform: 'linkedin', url: 'cal.com/ada/call' });
+  users.db.prepare('UPDATE content_links SET created=?').run(ago(60));
+  assert.deepEqual(await (await a.tool('content-names', undefined)).json(), {
+    names: ['one'],
+    services: [],
+  });
+  const read = async (owner = a) => {
+    const { results, counted } = await (await owner.tool('content', { days: 90 })).json();
+    return {
+      link: results.links[0]?.count,
+      files: counted
+        .filter((entry: { label: string }) => entry.label === 'Imported files')
+        .map((entry: Record<string, number>) => [entry.total, entry.through, entry.without]),
+    };
+  };
+  assert.deepEqual(await read(), { link: null, files: [] });
+  const week = (back: number, through: object, total = 3) => ({
+    from: ago(back),
+    days: [{ day: ago(back - 1), total, through }],
+  });
+  const file = {
+    weeks: [week(monday - 35, { one: 1 }), week(monday, { one: 2, 'someone-else': 1 })],
+    tests: {},
+  };
+  assert.equal((await a.tool('content-names-save', file)).status, 200);
+  assert.equal((await a.tool('content-names-save', file)).status, 200); // Again changes nothing.
+  assert.deepEqual(await read(), { link: 3, files: [[6, 3, 3]] });
+  assert.deepEqual(await read(b), { link: undefined, files: [] });
+  for (const weeks of [
+    [week(monday - 1, {})], // Not a Monday.
+    [week(monday - 42, {})], // This week is not over.
+    [week(monday, { one: 4 })], // More links than sales.
+    [week(monday, {}), week(monday, {})],
+  ])
+    assert.equal((await a.tool('content-names-save', { weeks, tests: {} })).status, 400);
+  // The service reads the last 28 days. The file keeps the week before them.
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1));
+  assert.deepEqual(await read(), { link: 3, files: [[3, 2, 1]] });
+  assert.deepEqual((await (await a.tool('content-names', undefined)).json()).services, ['Cal.com']);
+  await a.tool('content-unlink', 'one');
+  assert.deepEqual(await read(), { link: undefined, files: [[3, 0, 3]] });
 });
 test('after Done, the next link is compared over the same number of days', async (t) => {
   const booking = (days: number, tag: string) => ({

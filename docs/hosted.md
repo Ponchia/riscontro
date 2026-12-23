@@ -196,8 +196,10 @@ or Excel file. Your browser reads it and shows what it found before counting.
 - Say from when until when the file is complete. A full week without rows
   inside those dates counts as zero. A week cut off at either end is skipped.
 
-Only weekly totals leave your browser. Names, addresses, messages and amounts
-do not. A number you saved before is kept. The reader works from the columns
+Weekly totals leave your browser. Names of people, addresses, messages and amounts
+do not. If you made [links for your posts](content.md#see-what-a-post-led-to) and the
+file repeats their names, it also sends how often each link was used on each day.
+Any other campaign name stays in your browser. A number you saved before is kept. The reader works from the columns
 and was tried with made-up files, so compare the first totals with the service.
 
 ## Check progress against a target

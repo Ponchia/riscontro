@@ -1,6 +1,7 @@
 // Counts sales, bookings or signups per week from a file that a shop, booking
 // or support page lets its owner download. The file is read in the browser.
-// Only weekly totals leave it. Names, addresses and amounts never do.
+// Only weekly totals leave it, and daily counts for the names of the owner's own
+// links. Names of people, addresses and amounts never do.
 import { dayFirst, openTables, toDay } from './content-import.js';
 
 const label = (value) =>
@@ -53,6 +54,29 @@ function rank(name) {
   return /date|time/.test(name) ? 1 : 0;
 }
 
+/** The name of a link, alone or inside an address that the file kept whole. */
+function linkName(cell) {
+  const value = String(cell ?? '').trim();
+  const inside = /[?&#]utm_campaign=([^&#\s]+)/i.exec(value)?.[1];
+  try {
+    return inside ? decodeURIComponent(inside) : value;
+  } catch {
+    return '';
+  }
+}
+const isTest = (name) => /^riscontro-test-[a-f0-9]{8}$/.test(name);
+/** The column that holds the owner's link names, or one that is meant for them. */
+export function nameColumn({ headers, body }, tags) {
+  const used = headers.findIndex((_, i) =>
+    body.some((row) => {
+      const name = linkName(row[i]);
+      return tags.has(name) || isTest(name);
+    }),
+  );
+  return used >= 0
+    ? used
+    : headers.findIndex((name) => /utm.?campaign|client.?reference.?id/.test(label(name)));
+}
 /** The headers, and what the file seems to hold. The owner confirms or changes all of it. */
 export async function openFile(bytes) {
   const { rows } = (await openTables(bytes)).reduce((a, b) =>
@@ -118,12 +142,18 @@ export function period({ body }, date) {
   return { from: days[0], to: days.at(-1) };
 }
 /** Weekly totals. A week counts only when the file covers all seven of its days. */
-export function countFile(table, { date, id, left = [], from, to }, open) {
+export function countFile(
+  table,
+  { date, id, left = [], from, to, name = -1, tags = new Set() },
+  open,
+) {
   const { body, amount } = table;
   const order = dayFirst(body.map((row) => row[date]));
   const seen = new Set();
   const days = new Map();
-  const skipped = { repeated: 0, left: 0, negative: 0, undated: 0, outside: 0 };
+  const named = new Map();
+  const tests = new Map();
+  const skipped = { repeated: 0, left: 0, negative: 0, undated: 0, outside: 0, tests: 0 };
   for (const row of body) {
     const key = id >= 0 ? String(row[id] ?? '').trim() : '';
     if (key && seen.has(key)) {
@@ -145,8 +175,20 @@ export function countFile(table, { date, id, left = [], from, to }, open) {
     }
     // Only a counted row claims its number. A refund line must not hide the sale.
     if (key) seen.add(key);
+    const tag = name >= 0 ? linkName(row[name]) : '';
+    if (isTest(tag)) {
+      skipped.tests++;
+      if (day > (tests.get(tag) ?? '')) tests.set(tag, day);
+      continue;
+    }
     if (day < from || day > to) skipped.outside++;
-    else days.set(day, (days.get(day) ?? 0) + 1);
+    else {
+      days.set(day, (days.get(day) ?? 0) + 1);
+      if (tags.has(tag)) {
+        const through = named.get(day) ?? new Map();
+        named.set(day, through.set(tag, (through.get(tag) ?? 0) + 1));
+      }
+    }
   }
   const weeks = [];
   let partial = 0;
@@ -162,6 +204,7 @@ export function countFile(table, { date, id, left = [], from, to }, open) {
   const notes = [
     [skipped.left, 'left out by status or type'],
     [skipped.negative, 'with a negative amount left out'],
+    [skipped.tests, 'of your own link test left out'],
     [skipped.repeated, 'repeat a number that was already counted'],
     [skipped.undated, 'without a date left out'],
     [partial, 'in a week the file does not cover in full'],
@@ -170,5 +213,27 @@ export function countFile(table, { date, id, left = [], from, to }, open) {
     .filter(([n]) => n)
     .map(([n, what]) => n + (n === 1 ? ' row ' : ' rows ') + what + '.');
   if (!weeks.length) throw Error(['No complete week to import.', ...notes].join(' '));
-  return { weeks: weeks.reverse(), notes, total: weeks.reduce((sum, w) => sum + w.outcomes, 0) };
+  const total = weeks.reduce((sum, w) => sum + w.outcomes, 0);
+  if (name < 0) return { weeks: weeks.reverse(), notes, total };
+  // Every day of a counted week, so that a quiet day is known to be one.
+  const read = weeks.map((week) => ({
+    from: week.from,
+    days: Array.from({ length: 7 }, (_, i) => later(week.from, i))
+      .filter((day) => days.has(day))
+      .map((day) => ({
+        day,
+        total: days.get(day),
+        through: Object.fromEntries(named.get(day) ?? []),
+      })),
+  }));
+  const through = read
+    .flatMap((week) => week.days)
+    .reduce((sum, day) => sum + Object.values(day.through).reduce((a, b) => a + b, 0), 0);
+  notes.unshift(through + ' of them came through a link made here.');
+  return {
+    weeks: weeks.reverse(),
+    notes,
+    total,
+    links: { weeks: read, tests: Object.fromEntries(tests) },
+  };
 }
