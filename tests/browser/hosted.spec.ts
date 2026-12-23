@@ -99,6 +99,21 @@ test('invited business and project owners onboard from a phone without a CLI or 
       origin,
       async () => new Response(null, { status: 403 }),
     ).tick();
+    for (const [path, action, advice] of [
+      ['me', 'Refresh status', 'Nothing was changed.'],
+      ['discovery', 'Disconnect search', 'Check your workspace before trying again.'],
+    ] as const) {
+      await page.route(
+        origin + '/account/' + path,
+        (route) =>
+          route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }),
+        { times: 1 },
+      );
+      await button(action).click();
+      await expect(page.getByRole('alert')).toHaveText(
+        'The server returned an unreadable answer (502). ' + advice,
+      );
+    }
     await button('Refresh status').click();
     await expect(page.locator('#sourceRows')).toContainText('Saved weeks are unchanged');
     await button('Disconnect search').click();
