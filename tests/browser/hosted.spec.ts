@@ -132,6 +132,30 @@ test('invited business and project owners onboard from a phone without a CLI or 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Import ready weeks').click();
     await expect(page.getByText('7 weeks imported.')).toBeVisible();
+    const older = (weeks: number, day: number) =>
+      new Date(Date.parse(dates[weeks]!) + day * 86400000).toISOString().slice(0, 10);
+    const sent: string[] = [];
+    page.on('request', (request) => sent.push(request.postData() ?? ''));
+    await page.getByLabel('Choose a sales or booking file').setInputFiles({
+      name: 'orders.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Order ID,Buyer,Status,Created at',
+          'A1,Private Person,paid,' + older(11, 0),
+          'A2,Private Person,cancelled,' + older(11, 2),
+          'A3,Private Person,paid,' + older(10, 6),
+        ].join('\n'),
+      ),
+    });
+    await expect(page.getByLabel('cancelled · 1')).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Count weeks').click();
+    await expect(page.getByText('2 weeks ready')).toBeVisible();
+    await expect(page.getByText(/2 bookings in 2 complete weeks/)).toBeVisible();
+    await button('Import ready weeks').click();
+    await expect(page.getByText('2 weeks imported.')).toBeVisible();
+    expect(sent.join()).not.toMatch(/Private Person|A1/);
     await go('Overview');
     await expect(page.locator('#targetSummary')).toContainText('3 of the last 4');
     await expect(page.locator('#outcomes')).toHaveText('0');

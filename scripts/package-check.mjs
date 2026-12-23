@@ -52,6 +52,7 @@ try {
     'web/content-import.js',
     'web/unzip.js',
     'web/weekly-csv.js',
+    'web/sales-file.js',
     'web/hosted.css',
     'dist/index.js',
     'dist/index.d.ts',

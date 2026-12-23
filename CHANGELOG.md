@@ -6,6 +6,9 @@
   sales from Teachable and contributions from Open Collective. Open Collective
   needs only the address of the public page.
 - See which posts led to SavvyCal bookings, Luma registrations and Tally answers.
+- Count sales or bookings per week from a file you download from Ko-fi, Patreon,
+  Etsy, Shopify, PayPal or a booking tool. Your browser reads the file and sends
+  weekly totals only.
 
 ## 0.2.0-beta.7 — Which posts bring in clients
 

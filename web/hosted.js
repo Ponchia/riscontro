@@ -1,4 +1,5 @@
 import { readWeeks } from './weekly-csv.js';
+import { countFile, openFile, period } from './sales-file.js';
 import { workspace, openPage } from './workspace.js';
 import { accountFields, adviceAnswers, adviceNotes, adviceOutcome, standouts } from './content.js';
 
@@ -824,6 +825,7 @@ function resetPreview() {
 $('csv').onchange = resetPreview;
 $('cancelWeeks').onclick = () => {
   $('upload').reset();
+  resetSales();
   resetPreview();
 };
 listen('upload', async () => {
@@ -831,8 +833,11 @@ listen('upload', async () => {
   const file = $('csv').files[0];
   if (file.size > 65536) throw Error('Choose a CSV of at most 64 KiB.');
   const { weeks, notes } = readWeeks(await file.text(), model);
+  await previewWeeks(weeks, notes, () => file === $('csv').files[0]);
+});
+async function previewWeeks(weeks, notes, current) {
   const preview = await request('weeks', { weeks });
-  if (file !== $('csv').files[0]) return;
+  if (!current()) return;
   pending = { weeks, confirm: preview.fingerprint };
   const conflicts = preview.changes.filter((c) => c.status === 'conflict').length;
   text('previewTitle', preview.count + (preview.count === 1 ? ' week ready' : ' weeks ready'));
@@ -876,6 +881,110 @@ listen('upload', async () => {
   show('applyWeeks', preview.count > 0);
   show('preview', true);
   $('previewTitle').focus();
+}
+let sales;
+function resetSales() {
+  sales = undefined;
+  $('sales').value = '';
+  $('salesChoices').replaceChildren();
+  show('salesChoices', false);
+}
+$('sales').onchange = () =>
+  run(async () => {
+    const file = $('sales').files[0];
+    resetPreview();
+    $('salesChoices').replaceChildren();
+    show('salesChoices', false);
+    if (!file) return;
+    if (file.size > 8388608) throw Error('Choose a file of at most 8 MiB.');
+    const table = await openFile(new Uint8Array(await file.arrayBuffer()));
+    if (file !== $('sales').files[0]) return;
+    sales = table;
+    salesForm(table);
+  });
+/** Shows what we understood. Nothing is counted until the owner agrees. */
+function salesForm({ headers, dates, id, groups, body }) {
+  const form = $('salesChoices');
+  const pick = (title, name, options, value) => {
+    const line = item('label', title);
+    const select = document.createElement('select');
+    select.name = name;
+    for (const [key, words] of options) select.add(new Option(words, key));
+    select.value = String(value);
+    line.append(select);
+    form.append(line);
+    return select;
+  };
+  form.append(item('p', fmt(body.length) + ' rows found. Check how to count them.'));
+  const day = pick(
+    'Date of the sale or booking',
+    'date',
+    dates.map((i) => [i, headers[i]]),
+    dates[0],
+  );
+  pick(
+    'Count each number once',
+    'id',
+    [[-1, 'No, every row counts'], ...headers.map((name, i) => [i, name || 'Column ' + (i + 1)])],
+    id,
+  );
+  for (const { i, name, values } of groups) {
+    const group = document.createElement('fieldset');
+    group.append(item('legend', 'Count these · ' + name));
+    for (const { value, count, keep } of values) {
+      const line = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = keep;
+      box.dataset.column = i;
+      box.value = value;
+      line.append(box, ' ' + (value || 'Blank') + ' · ' + fmt(count));
+      group.append(line);
+    }
+    form.append(group);
+  }
+  const edge = (title, name) => {
+    const line = item('label', title);
+    const input = document.createElement('input');
+    input.type = 'date';
+    input.name = name;
+    input.required = true;
+    line.append(input);
+    form.append(line);
+    return input;
+  };
+  const from = edge('The file is complete from', 'from'),
+    to = edge('The file is complete through', 'to');
+  const cover = () =>
+    run(async () => {
+      const found = period(sales, Number(day.value));
+      from.value = found.from ?? '';
+      to.value = found.to ?? '';
+    });
+  day.onchange = cover;
+  form.append(
+    item('p', 'A week without rows inside these dates counts as zero. Widen them if you are sure.'),
+    item('button', 'Count weeks'),
+  );
+  form.oninput = resetPreview;
+  show('salesChoices', true);
+  cover();
+}
+listen('salesChoices', async ({ date: column, id, from, to }) => {
+  const table = sales;
+  const left = [...$('salesChoices').querySelectorAll('[data-column]')]
+    .filter((box) => !box.checked)
+    .map((box) => ({ i: Number(box.dataset.column), value: box.value }));
+  const { weeks, notes, total } = countFile(
+    table,
+    { date: Number(column), id: Number(id), left, from, to },
+    new Set(model.review.weeks.map((w) => w.from)),
+  );
+  await previewWeeks(
+    weeks,
+    [fmt(total) + ' ' + model.goal + ' in ' + weeks.length + ' complete weeks.', ...notes],
+    () => sales === table,
+  );
 });
 $('applyWeeks').onclick = () =>
   run(async () => {
@@ -884,6 +993,7 @@ $('applyWeeks').onclick = () =>
     resetPreview();
     const { count } = await request('weeks', data);
     $('upload').reset();
+    resetSales();
     await load(count + (count === 1 ? ' week imported.' : ' weeks imported.'));
     $('status').scrollIntoView({ block: 'nearest' });
   });
