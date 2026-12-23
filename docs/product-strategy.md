@@ -25,9 +25,9 @@ Help the owner of a software project understand what changed across its
 repository, package and website, decide which observation deserves attention,
 and return to the supporting evidence after taking an action.
 
-The first commercial hypothesis is an independent developer or small
-developer-tools team actively maintaining a product with a repository, a
-distribution channel and a documentation or marketing site. A person with
+The proposed project review pilot focuses on independent developers and
+small developer-tools teams maintaining a product with a repository,
+a distribution channel and a documentation or marketing site. A person with
 several quiet hobby repositories can still benefit from the free, self-hosted
 core; project count alone does not establish willingness to pay.
 
