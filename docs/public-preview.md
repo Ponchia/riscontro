@@ -14,7 +14,7 @@ Betas are on npm as `@ponchia/riscontro`; see [releasing](releasing.md#npm-beta-
 | Source, tests, synthetic demo, examples and metric definitions   | Provider tokens, OAuth grants, database contents and report exports         |
 | Contribution policy, security contact and development workflows  | Private deployment routes, real account/database IDs and recovery archives  |
 | Standard GitHub-hosted validation and CodeQL analysis            | Recurring collectors, production account activation and paid platform plans |
-| MIT license and Git history with GitHub no-reply author metadata | Stable npm releases: automation publishes betas under `beta` only           |
+| MIT license and Git history with GitHub no-reply author metadata | Stable npm releases: automation publishes betas only                        |
 
 The three pre-publication commits were inspected for tracked artifacts and
 scanned with Gitleaks. Their source trees and parent relationships were retained;

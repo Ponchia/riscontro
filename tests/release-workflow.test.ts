@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -37,6 +37,7 @@ const sparse = (block: string) =>
   [...block.matchAll(/sparse-checkout: \|\n((?: {12}\S[^\n]*\n)+)/g)].map((m) =>
     m[1]!.trim().split(/\s+/),
   );
+const preflight = job('preflight', 'publish-npm');
 const publisherFiles = [
   '/scripts/source-publisher.mjs',
   '/scripts/extract-publisher-source.py',
@@ -49,7 +50,6 @@ test('npm releases start only from a beta tag on main after the full CI', () => 
   assert.doesNotMatch(release, /pull_request|workflow_dispatch|branches:/);
   assert.match(ci, /\n {2}workflow_call:\n/);
   assert.match(job('verify', 'preflight'), /uses: \.\/\.github\/workflows\/ci\.yml/);
-  const preflight = job('preflight', 'publish-npm');
   assert.match(preflight, /needs: verify\n/);
   assert.match(
     preflight,
@@ -93,7 +93,7 @@ test('only the audited source-locked publisher reaches OIDC, never the runner np
   );
   assert.match(
     publish,
-    /node "\$RUNNER_TEMP\/pulse-publisher\/publisher-cli\.cjs" publish "\.\/\$TARBALL" --ignore-scripts --provenance --access public --tag beta/,
+    /node "\$RUNNER_TEMP\/pulse-publisher\/publisher-cli\.cjs" publish "\.\/\$TARBALL" --ignore-scripts --provenance --access public --tag latest/,
   );
   assert.doesNotMatch(
     publish,
@@ -103,6 +103,30 @@ test('only the audited source-locked publisher reaches OIDC, never the runner np
   assert.doesNotMatch(verify, /id-token:|environment:|npm-cli\.js|npm publish/);
   assert.match(verify, /dist\?\.integrity !== integrity/);
   assert.match(verify, /dist\?\.attestations\?\.provenance/);
+});
+
+test('preflight refuses a beta that must not become latest', (t) => {
+  const step = preflight.match(/ +VERSIONS="[\s\S]*?\n +'\n/)?.[0];
+  assert.ok(step);
+  assert.ok(preflight.indexOf(step) < preflight.indexOf('>> "$GITHUB_OUTPUT"'));
+  const directory = mkdtempSync(join(tmpdir(), 'riscontro-latest-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const run = (versions: string | string[]) => {
+    writeFileSync(join(directory, 'npm-versions.json'), JSON.stringify(versions));
+    return spawnSync('bash', ['-c', 'set -euo pipefail\n' + step], {
+      cwd: new URL('..', import.meta.url),
+      env: { PATH: process.env.PATH, RUNNER_TEMP: directory, version: '0.2.0-beta.8' },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+  };
+  // npm prints one version as a string, not as a list.
+  for (const versions of ['0.2.0-beta.7', ['0.0.0-stage', '0.2.0-beta.7']]) {
+    const accepted = run(versions);
+    assert.equal(accepted.status, 0, accepted.stderr);
+  }
+  assert.match(run(['0.1.0', '0.2.0-beta.7']).stderr, /stable version exists/);
+  assert.match(run(['0.2.0-beta.10']).stderr, /already published/);
 });
 
 test('registry verification retries missing metadata and archive but fails on integrity errors', (t) => {
@@ -185,9 +209,9 @@ test('dist-tags follow the policy in a separately approved OIDC job that never p
   assert.match(docs, /Allow npm dist-tag/);
 });
 
-test('the package publishes publicly under beta, with one version source', () => {
+test('the package publishes publicly as latest, with one version source', () => {
   assert.equal(pkg.private, undefined);
-  assert.deepEqual(pkg.publishConfig, { access: 'public', tag: 'beta' });
+  assert.deepEqual(pkg.publishConfig, { access: 'public', tag: 'latest' });
   assert.match(pkg.version, /^\d+\.\d+\.\d+-beta\.\d+$/);
   assert.equal(pkg.scripts['publisher:readiness'], 'node scripts/source-publisher.mjs readiness');
   const cli = spawnSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', '--version'], {
@@ -197,6 +221,9 @@ test('the package publishes publicly under beta, with one version source', () =>
   assert.equal(cli.status, 0, cli.stderr);
   assert.equal(cli.stdout.trim(), pkg.version);
   assert.match(docs, /## First npm publication/);
-  assert.match(docs, /"\$NPM_CLI" publish "\$TARBALL" --ignore-scripts --access public --tag beta/);
+  assert.match(
+    docs,
+    /"\$NPM_CLI" publish "\$TARBALL" --ignore-scripts --access public --tag latest/,
+  );
   assert.match(docs, /\| Workflow +\| `release\.yml` +\|/);
 });

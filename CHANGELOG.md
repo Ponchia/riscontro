@@ -7,6 +7,8 @@
   text was not counted.
 - Read how GitHub traffic, npm downloads and Search Console fit together, on a new
   website page for maintainers with the commands to set it up.
+- Publish each beta directly as the npm version `latest`, so that the package page
+  can show the README.
 - Collect the activity counts of Illusioni, the new Sense6 experiment.
 - Look back over 13 weeks on Home. Riscontro says when the difference to the 13
   weeks before is small enough to be chance.
