@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Read how GitHub traffic, npm downloads and Search Console fit together, on a new
+  website page for maintainers with the commands to set it up.
 - Collect the activity counts of Illusioni, the new Sense6 experiment.
 - Look back over 13 weeks on Home. Riscontro says when the difference to the 13
   weeks before is small enough to be chance.

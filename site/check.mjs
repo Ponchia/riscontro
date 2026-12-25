@@ -79,7 +79,16 @@ for (const path of ['README.md', 'docs/quickstart.md', 'docs/agent-review.md']) 
 const root = 'https://docs.zeno.observer/riscontro/';
 assert.equal(pkg.homepage, root);
 assert.equal(server.websiteUrl, root + 'mcp/');
-const routes = ['', 'content/', 'sources/', 'cli/', 'mcp/', 'release-review/', 'discussions/'];
+const routes = [
+  '',
+  'content/',
+  'sources/',
+  'cli/',
+  'mcp/',
+  'release-review/',
+  'maintainers/',
+  'discussions/',
+];
 const canonical = routes.map((page) => root + page);
 const files = routes
   .map((route) => route + 'index.html')
