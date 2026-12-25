@@ -183,6 +183,25 @@ UTF-8 CSV with commas or semicolons, up to 64 KiB and 366 data rows.
   check-in to correct it intentionally. A stale preview must be run again
   if a selected week changed. Importing the same file twice adds nothing.
 
+### Count from a sales or booking file
+
+Ko-fi, Patreon, Etsy, Shopify, PayPal and most booking tools let you download
+your payments, orders or bookings. Under **Import past weeks**, choose that CSV
+or Excel file. Your browser reads it and shows what it found before counting.
+
+- Choose the date of the sale or booking, not the date of the appointment.
+- Leave refunds, cancellations, fees and payouts unticked. Rows with a negative
+  amount are left out.
+- An order with several lines counts once when the file has an order number.
+- Say from when until when the file is complete. A full week without rows
+  inside those dates counts as zero. A week cut off at either end is skipped.
+
+Weekly totals leave your browser. Names of people, addresses, messages and amounts
+do not. If you made [links for your posts](content.md#see-what-a-post-led-to) and the
+file repeats their names, it also sends how often each link was used on each day.
+Any other campaign name stays in your browser. A number you saved before is kept. The reader works from the columns
+and was tried with made-up files, so compare the first totals with the service.
+
 ## Check progress against a target
 
 Set a positive number under **Weekly target**. The report measures the
@@ -191,6 +210,12 @@ the comparison without changing the saved counts. **Remove target** hides
 it again. The four-week review compares each total against the previous
 four completed weeks. A gap prevents comparison for that measure only.
 Select any of the eight week buttons to open its check-in.
+
+With a few results a month, one week says little. Once 11 of the last 13 weeks
+have a number, the review also gives the total of those 13 weeks, compares it with
+the 13 before and says when the difference is small enough to be chance. That is a
+rule of thumb: counts are expected to vary by about their square root. Weeks
+without a number are named and taken into account.
 
 Opt-in weekly emails include the target gap when known and the four-week
 outcome comparison when complete. Updates appear in the next scheduled

@@ -6,6 +6,8 @@ import { dateInZone } from '../time.js';
 import { linkedinItem, type Snapshot } from './providers.js';
 import { signed, prefs, snapshot, readSnapshot } from './signals.js';
 import { remote, form } from './remote.js';
+import { payment, type PaymentSource } from './payments.js';
+import { toolsFor } from './vault.js';
 import type { Fetcher } from '../http.js';
 
 export async function linkedinHook(req: Request, users: Accounts, id: string, now: Date) {
@@ -165,6 +167,49 @@ export async function eventHook(
     // GitHub cancellations have no reliable business date. Keep the delivery day.
     at = +now;
   }
+  const saved = count(users, id, source, key, { metric, identity, at, scheduled }, now);
+  return new Response(null, { status: saved });
+}
+/** Ko-fi, Buy Me a Coffee and Payhip accept only 200 as an answer and retry anything else. */
+export async function paymentHook(
+  req: Request,
+  users: Accounts,
+  source: PaymentSource,
+  id: string,
+  now: Date,
+) {
+  const owner = users.db
+    .prepare('SELECT * FROM owners WHERE id=? AND paused=0 AND kind IS NOT NULL')
+    .get(id) as unknown as Owner | undefined;
+  if (!owner || !users.active(id) || prefs(users, id).stop)
+    return new Response(null, { status: 403 });
+  const secret = toolsFor(users, owner)[source];
+  if (!secret) return new Response(null, { status: 403 });
+  let found;
+  try {
+    found = payment(source, secret, Buffer.from(await req.arrayBuffer()), req.headers);
+  } catch {
+    return new Response(null, { status: 400 });
+  }
+  if (found === undefined) return new Response(null, { status: 403 });
+  const saved = found ? count(users, id, source, secret, found, now) : 204;
+  return new Response(null, { status: saved === 204 ? 200 : saved });
+}
+/** Adds one event to its day. A repeated delivery changes nothing. */
+function count(
+  users: Accounts,
+  id: string,
+  source: string,
+  key: string,
+  {
+    metric,
+    identity,
+    at,
+    scheduled,
+  }: { metric: string; identity: string; at: number; scheduled?: string | undefined },
+  now: Date,
+) {
+  const db = users.db;
   invariant(
     identity && Number.isFinite(at) && at <= +now + 300000 && at >= +now - 30 * 86400000,
     'Invalid event.',
@@ -177,11 +222,9 @@ export async function eventHook(
     prefs(users, id).stop ||
     !db.prepare('SELECT 1 FROM owners WHERE id=? AND paused=0').get(id)
   )
-    return new Response(null, { status: 403 });
-  if (db.prepare('SELECT 1 FROM deliveries WHERE workspace=? AND key=?').get(id, ref))
-    return new Response(null, { status: 204 });
-  if (!users.spend(id, 'event', +now, users.paid(id) ? 2000 : 250))
-    return new Response(null, { status: 429 });
+    return 403;
+  if (db.prepare('SELECT 1 FROM deliveries WHERE workspace=? AND key=?').get(id, ref)) return 204;
+  if (!users.spend(id, 'event', +now, users.paid(id) ? 2000 : 250)) return 429;
   db.exec('BEGIN IMMEDIATE');
   try {
     db.prepare('INSERT INTO deliveries VALUES(?,?,?)').run(id, ref, +now);
@@ -198,7 +241,7 @@ export async function eventHook(
   } finally {
     if (db.isTransaction) db.exec('ROLLBACK');
   }
-  return new Response(null, { status: 204 });
+  return 204;
 }
 
 export async function paymentLink(

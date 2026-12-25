@@ -99,6 +99,21 @@ test('invited business and project owners onboard from a phone without a CLI or 
       origin,
       async () => new Response(null, { status: 403 }),
     ).tick();
+    for (const [path, action, advice] of [
+      ['me', 'Refresh status', 'Nothing was changed.'],
+      ['discovery', 'Disconnect search', 'Check your workspace before trying again.'],
+    ] as const) {
+      await page.route(
+        origin + '/account/' + path,
+        (route) =>
+          route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>Bad gateway</h1>' }),
+        { times: 1 },
+      );
+      await button(action).click();
+      await expect(page.getByRole('alert')).toHaveText(
+        'The server returned an unreadable answer (502). ' + advice,
+      );
+    }
     await button('Refresh status').click();
     await expect(page.locator('#sourceRows')).toContainText('Saved weeks are unchanged');
     await button('Disconnect search').click();
@@ -132,6 +147,30 @@ test('invited business and project owners onboard from a phone without a CLI or 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await button('Import ready weeks').click();
     await expect(page.getByText('7 weeks imported.')).toBeVisible();
+    const older = (weeks: number, day: number) =>
+      new Date(Date.parse(dates[weeks]!) + day * 86400000).toISOString().slice(0, 10);
+    const sent: string[] = [];
+    page.on('request', (request) => sent.push(request.postData() ?? ''));
+    await page.getByLabel('Choose a sales or booking file').setInputFiles({
+      name: 'orders.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Order ID,Buyer,Status,Created at',
+          'A1,Private Person,paid,' + older(11, 0),
+          'A2,Private Person,cancelled,' + older(11, 2),
+          'A3,Private Person,paid,' + older(10, 6),
+        ].join('\n'),
+      ),
+    });
+    await expect(page.getByLabel('cancelled · 1')).not.toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await button('Count weeks').click();
+    await expect(page.getByText('2 weeks ready')).toBeVisible();
+    await expect(page.getByText(/2 bookings in 2 complete weeks/)).toBeVisible();
+    await button('Import ready weeks').click();
+    await expect(page.getByText('2 weeks imported.')).toBeVisible();
+    expect(sent.join()).not.toMatch(/Private Person|A1/);
     await go('Overview');
     await expect(page.locator('#targetSummary')).toContainText('3 of the last 4');
     await expect(page.locator('#outcomes')).toHaveText('0');
@@ -455,8 +494,16 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     { vaultKey: 'v'.repeat(40) },
   );
   const letters = 'b'.repeat(32);
+  const tests: string[] = [];
   const answer = async (input: unknown, init?: RequestInit) => {
     const url = new URL(String(input));
+    if (url.host === 'api.typeform.com')
+      return Response.json({
+        items: tests.map((utm_campaign) => ({
+          submitted_at: new Date().toISOString(),
+          hidden: { utm_campaign },
+        })),
+      });
     if (url.host !== 'api.beehiiv.com') return new Response(feed);
     if (new Headers(init?.headers).get('authorization') !== 'Bearer ' + letters)
       return new Response(null, { status: 401 });
@@ -495,6 +542,10 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
   try {
     await page.setViewportSize({ width: 320, height: 820 });
     await page.goto(origin + '/login');
+    await page.getByLabel('Email address').fill('other@example.org');
+    await button('Email me a code').click();
+    await button('Change email or resend').click();
+    await expect(page.getByLabel('Email address')).toBeFocused();
     await page.getByLabel('Email address').fill('creator@example.org');
     await button('Email me a code').click();
     await page.getByLabel('Sign-in code').fill(code);
@@ -548,6 +599,17 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText(
       'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-2',
     );
+    expect(await width()).toBe(320);
+    const before = 'https://calendly.com/ada/first-call?utm_campaign=Spring_Launch';
+    await panel.getByText('Count a link you already shared').click();
+    await panel.getByLabel('Which post is it in?').fill('Spring launch');
+    await panel.getByLabel('Where did you share it?').selectOption('youtube');
+    await panel.getByLabel('The whole link, as it is in the post').fill(before);
+    await button('Count this link').click();
+    await expect(panel).toContainText('We count “Spring_Launch” now.');
+    const own = panel.locator('.link-rows .post', { hasText: 'Spring launch' });
+    await expect(own).toContainText('your own link, added');
+    await expect(own.getByLabel('Use this in the post')).toHaveValue(before);
     expect(await width()).toBe(320);
     await panel.getByText('Somebody told you how they found you').click();
     await button('Save answer').click();
@@ -669,6 +731,95 @@ test('a creator sees what worked, adds a post by hand and keeps Home up to date 
     await expect(panel).toContainText('Your posts');
     await page.reload();
     await expect(panel).toContainText('Your posts');
+    expect(await width()).toBe(320);
+    // Once a service is connected, the owner can check that it keeps the name.
+    const tool = (action: string, value: unknown) =>
+      page.evaluate(async (body) => {
+        const { csrf } = await (await fetch('/account/me')).json();
+        const response = await fetch('/account/tools', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Riscontro-Session': csrf },
+          body,
+        });
+        return response.status;
+      }, JSON.stringify({ action, value }));
+    const typeform = { source: 'typeform', key: 'tfp_' + 'a'.repeat(40), form: 'AbCd12' };
+    expect(await tool('key', typeform)).toBe(200);
+    await button('Home').click();
+    await button('Content').click();
+    const made = panel.locator('.link-rows .post').first();
+    await expect(made).toContainText('not tested');
+    await made.getByText('Link', { exact: true }).click();
+    const trial = await made.getByRole('link', { name: 'Open test link' }).getAttribute('href');
+    await button('Look for my test').click();
+    await expect(panel).toContainText('Typeform shows nothing new since yesterday.');
+    expect(await width()).toBe(320);
+    tests.push(new URL(trial!).searchParams.get('utm_campaign')!);
+    await made.getByText('Link', { exact: true }).click();
+    await button('Look for my test').click();
+    await expect(panel).toContainText('Typeform returned the name of your test.');
+    await expect(made).toContainText('tested');
+    await expect(made).not.toContainText('not tested');
+    await expect(panel).not.toContainText('add a hidden field'); // It is there already.
+    await made.getByText('Link', { exact: true }).click();
+    // “Done” was about this post, so the next one gets a link to the same address.
+    const following = 'Make the link for your next post';
+    await button('Home').click();
+    await expect(page.locator('#adviceAnswers')).toContainText(following + ' under Content');
+    await button('Content').click();
+    await panel.getByText(following).click();
+    const next = panel.locator('details', { hasText: following });
+    await next.getByLabel('Which post is it for?').fill('Lesson 6');
+    await expect(next.getByLabel('Where will you share it?')).toHaveValue('youtube');
+    expect(await width()).toBe(320);
+    await next.getByRole('button', { name: 'Make link' }).click();
+    await expect(panel).toContainText(
+      'https://calendly.com/ada/first-call?utm_source=youtube&utm_medium=post&utm_campaign=lesson-6',
+    );
+    await expect(panel.locator('.content-advice')).toContainText(
+      'we compare “Lesson 6” with “Lesson 2”, when its link is a week old.',
+    );
+    await expect(panel.getByText(following)).toHaveCount(0);
+    expect(await width()).toBe(320);
+    // A downloaded file can credit the post too. Other names in it stay on this device.
+    // Six weeks back, so no number that was typed in earlier is in the way.
+    const sunday = new Date().getUTCDay() || 7;
+    const sent: string[] = [];
+    page.on('request', (request) => sent.push(request.postData() ?? ''));
+    await button('Sources').click();
+    await button('Import data').click();
+    await page.getByText('Import past weeks', { exact: true }).click();
+    await page.getByLabel('Choose a sales or booking file').setInputFiles({
+      name: 'bookings.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        [
+          'Booking ID,Created at,UTM Campaign',
+          'B1,' + ago(sunday + 48).slice(0, 10) + ',lesson-2',
+          'B2,' + ago(sunday + 42).slice(0, 10) + ',private-name',
+        ].join('\n'),
+      ),
+    });
+    await expect(page.getByLabel('Name of the link they used')).toHaveValue('2');
+    expect(await width()).toBe(320);
+    await button('Count weeks').click();
+    await expect(page.getByText(/1 of them came through one of your links/)).toBeVisible();
+    await button('Import ready weeks').click();
+    await expect(page.getByText('1 week imported.')).toBeVisible();
+    expect(sent.join()).toContain('lesson-2');
+    expect(sent.join()).not.toMatch(/private-name|B1/);
+    await button('Content').click();
+    await expect(panel).toContainText('Imported files · 2 ');
+    const video = panel.locator('.posts .post', { hasText: 'Lesson 2' });
+    await expect(video).toContainText('1 enquiry through its link'); // Same name and platform.
+    const carried = panel.locator('.link-rows .post', { hasText: 'Lesson 6' });
+    await carried.getByText('Link', { exact: true }).click();
+    await carried.getByLabel('Which post has this link?').selectOption({ index: 2 });
+    await expect(panel).toContainText('Saved.');
+    await expect(carried).toContainText('In “Lesson');
+    expect(await width()).toBe(320);
+    await panel.getByText('Send somebody a short review').click();
+    await expect(panel.getByLabel('Your review')).toHaveValue(/“Lesson 2” \(YouTube\): 1/);
     expect(await width()).toBe(320);
     await button('Settings').click();
     await expect(page.getByLabel('Email my weekly review')).toBeChecked();

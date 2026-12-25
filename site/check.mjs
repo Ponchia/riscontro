@@ -71,15 +71,27 @@ assert.ok(
   ),
 );
 // Source and server versions can advance before npm and the MCP Registry do.
-for (const path of ['README.md', 'docs/quickstart.md', 'docs/agent-review.md']) {
+for (const path of ['docs/quickstart.md', 'docs/agent-review.md']) {
   const guide = await read('../../' + path);
   const pins = [...guide.matchAll(/@ponchia\/riscontro@([\w.+-]+)/g)].map((match) => match[1]);
   assert.deepEqual([...new Set(pins)], [version], path + ' must pin the verified npm release');
 }
+// npm shows the README of the version it belongs to, so a pin there would always
+// name the version before. Without one, npm installs the newest beta.
+assert.doesNotMatch(await read('../../README.md'), /@ponchia\/riscontro@/);
 const root = 'https://docs.zeno.observer/riscontro/';
 assert.equal(pkg.homepage, root);
 assert.equal(server.websiteUrl, root + 'mcp/');
-const routes = ['', 'content/', 'sources/', 'cli/', 'mcp/', 'release-review/', 'discussions/'];
+const routes = [
+  '',
+  'content/',
+  'sources/',
+  'cli/',
+  'mcp/',
+  'release-review/',
+  'maintainers/',
+  'discussions/',
+];
 const canonical = routes.map((page) => root + page);
 const files = routes
   .map((route) => route + 'index.html')

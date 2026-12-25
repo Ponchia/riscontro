@@ -1,10 +1,8 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 const token = 'synthetic-browser-test-token-not-a-real-secret';
 
-test('source comparison requires confirmation and never adds provider pageviews', async ({
-  page,
-}) => {
+async function openComparison(page: Page) {
   await page.goto('/login');
   await page.getByLabel('Access token').fill(token);
   await page.getByRole('button', { name: 'Open workspace' }).click();
@@ -37,7 +35,14 @@ test('source comparison requires confirmation and never adds provider pageviews'
       body: JSON.stringify(report),
     });
   });
+  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Compare website sources' })).toBeVisible();
+}
 
+test('source comparison requires confirmation and never adds provider pageviews', async ({
+  page,
+}) => {
+  await openComparison(page);
   let comparisons = 0;
   await page.route('**/api/v1/projects/bronto-ui/source-comparison?**', async (route) => {
     comparisons++;
@@ -80,8 +85,6 @@ test('source comparison requires confirmation and never adds provider pageviews'
       }),
     });
   });
-  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Compare website sources' })).toBeVisible();
   const submit = page.getByRole('button', { name: 'Compare source observations' });
   await expect(submit).toBeDisabled();
   await page
@@ -117,36 +120,7 @@ test('source comparison controls fit narrow screens and remain keyboard-accessib
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto('/login');
-  await page.getByLabel('Access token').fill(token);
-  await page.getByRole('button', { name: 'Open workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Signals, with context.' })).toBeVisible();
-  await page.route('**/api/v1/projects/bronto-ui/report?**', async (route) => {
-    const response = await route.fetch();
-    const report = await response.json();
-    const first = report.cards[0];
-    for (const [id, provider] of [
-      ['cf_web', 'cloudflare'],
-      ['um_web', 'umami'],
-    ] as const)
-      report.cards.push({
-        ...first,
-        key: id,
-        resourceId: id,
-        provider,
-        metric: provider + '.pageviews',
-        label: 'Pageviews',
-        unit: 'pageviews',
-        aggregation: 'sum',
-      });
-    await route.fulfill({
-      response,
-      contentType: 'application/json',
-      body: JSON.stringify(report),
-    });
-  });
-  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Compare website sources' })).toBeVisible();
+  await openComparison(page);
   await page.getByRole('combobox', { name: 'Primary website analytics resource' }).focus();
   await page.keyboard.press('Tab');
   await expect(
@@ -157,37 +131,11 @@ test('source comparison controls fit narrow screens and remain keyboard-accessib
 });
 
 test('a changed source selection cancels an in-flight comparison result', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByLabel('Access token').fill(token);
-  await page.getByRole('button', { name: 'Open workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Signals, with context.' })).toBeVisible();
-
-  await page.route('**/api/v1/projects/bronto-ui/report?**', async (route) => {
-    const response = await route.fetch();
-    const report = await response.json();
-    const first = report.cards[0];
-    for (const [id, provider] of [
-      ['cf_web', 'cloudflare'],
-      ['um_web', 'umami'],
-    ] as const)
-      report.cards.push({
-        ...first,
-        key: id,
-        resourceId: id,
-        provider,
-        metric: provider + '.pageviews',
-        label: 'Pageviews',
-        unit: 'pageviews',
-        aggregation: 'sum',
-      });
-    await route.fulfill({
-      response,
-      contentType: 'application/json',
-      body: JSON.stringify(report),
-    });
-  });
+  await openComparison(page);
+  const primary = page.getByRole('combobox', { name: 'Primary website analytics resource' });
+  const secondary = page.getByRole('combobox', { name: 'Secondary website analytics resource' });
   await page.route('**/api/v1/projects/bronto-ui/source-comparison?**', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await secondary.selectOption('cf_web');
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -201,19 +149,30 @@ test('a changed source selection cancels an in-flight comparison result', async 
       }),
     });
   });
-  await page.getByRole('button', { name: 'Bronto UI', exact: true }).click();
-  const primary = page.getByRole('combobox', { name: 'Primary website analytics resource' });
-  const secondary = page.getByRole('combobox', { name: 'Secondary website analytics resource' });
   await primary.selectOption('cf_web');
   await secondary.selectOption('um_web');
   await page
     .getByText('I confirm both resources represent the same website and intended pageview scope.')
     .click();
-  const response = page.waitForResponse('**/api/v1/projects/bronto-ui/source-comparison?**');
+  // Changing the selection already clears the result. Wait for the page to
+  // read the late answer before checking that the result stays empty.
+  const consumed = page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const read = Response.prototype.json;
+        Response.prototype.json = async function () {
+          const data = await read.call(this);
+          if (this.url.includes('/source-comparison?')) {
+            Response.prototype.json = read;
+            resolve();
+          }
+          return data;
+        };
+      }),
+  );
   await page.getByRole('button', { name: 'Compare source observations' }).click();
-  await secondary.selectOption('cf_web');
-  await response;
-  await page.waitForTimeout(30);
+  await consumed;
+  await expect(secondary).toHaveValue('cf_web');
   await expect(page.locator('.compare-result')).toBeEmpty();
   await expect(page.getByRole('button', { name: 'Compare source observations' })).toBeDisabled();
 });

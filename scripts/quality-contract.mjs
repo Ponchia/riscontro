@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { assertCheckoutCredentials } from './checkout-credentials.mjs';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 for (const name of await readdir(new URL('../.github/workflows/', import.meta.url))) {
   if (!/\.ya?ml$/.test(name)) continue;
@@ -8,8 +9,7 @@ for (const name of await readdir(new URL('../.github/workflows/', import.meta.ur
   const runners = [...workflow.matchAll(/^\s*runs-on:\s*(.+)$/gm)];
   if (!runners.length || runners.some((match) => match[1].trim() !== 'ubuntu-24.04'))
     throw Error('All workflows must use the standard GitHub-hosted ubuntu-24.04 label.');
-  if (/\bactions\/checkout@/.test(workflow) && !workflow.includes('persist-credentials: false'))
-    throw Error('CI must not retain checkout credentials.');
+  assertCheckoutCredentials(workflow, name);
   // A same-repository reusable workflow runs from the same commit, so it has no pin.
   for (const match of workflow.matchAll(/uses:\s+([^\s#]+)/g))
     if (
@@ -26,10 +26,10 @@ for (const name of await readdir(new URL('../.github/workflows/', import.meta.ur
 }
 const pkg = JSON.parse(await read('package.json'));
 // npm distribution was decided on 30 Oct 2026: betas only, through the reviewed
-// release workflow and the source-locked publisher, never a manual `latest`.
-// Since 6 Nov 2026 the workflow's sync-dist-tags job owns the dist-tags.
-if (pkg.private || pkg.publishConfig?.access !== 'public' || pkg.publishConfig?.tag !== 'beta')
-  throw Error('Publish publicly under the beta dist-tag only, through the release workflow.');
+// release workflow and the source-locked publisher, never by hand. Since 25 Dec
+// 2026 a beta is published as `latest`, because npm shows a README only then.
+if (pkg.private || pkg.publishConfig?.access !== 'public' || pkg.publishConfig?.tag !== 'latest')
+  throw Error('Publish publicly as latest only, through the release workflow.');
 const release = await read('.github/workflows/release.yml');
 for (const required of [
   'environment: npm-publish',
@@ -37,7 +37,8 @@ for (const required of [
   'publisher-cli.cjs" publish',
   'source-publisher.mjs compatibility',
   '--provenance',
-  '--tag beta',
+  '--tag latest',
+  'publishesAsLatest(',
   'sync-dist-tags.mjs --package @ponchia/riscontro',
 ])
   if (!release.includes(required)) throw Error('Release workflow lacks: ' + required);

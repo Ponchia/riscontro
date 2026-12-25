@@ -845,13 +845,6 @@ export function resourceIdentity(r: Resource, connections?: readonly Connection[
       return `sense6:${r.accountId}:${r.databaseId}`;
   }
 }
-export function configWarnings(c: Config): string[] {
-  return c.projects.flatMap((p) =>
-    p.resources
-      .filter((b) => b.allowShared)
-      .map(() => `${p.id}: shared resources are not additive in a portfolio total.`),
-  );
-}
 
 /** New search history may inherit only an already proven property/project scope. */
 function provenOverallBindings(

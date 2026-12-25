@@ -230,6 +230,7 @@
                   The eight weeks run from oldest to newest. The last four are shaded green. Select
                   a week to edit it.
                 </p>
+                <p id="lookBack" hidden></p>
               </div>
               <div>
                 <h2>Weekly target</h2>
@@ -373,6 +374,20 @@
               /></label>
               <button>Preview import</button>
             </form>
+            <h3>Count from a sales or booking file</h3>
+            <p>
+              Ko-fi, Patreon, Etsy, Shopify, PayPal and most booking tools let you download your
+              orders or bookings. Choose that CSV or Excel file. It is read on this device. We
+              receive weekly totals and, for your post links, how often each was used. Names of
+              people, addresses and amounts are not sent.
+            </p>
+            <label
+              >Choose a sales or booking file<input
+                type="file"
+                id="sales"
+                accept=".csv,.tsv,.txt,.xlsx,.zip"
+            /></label>
+            <form id="salesChoices" hidden></form>
             <div id="preview" hidden>
               <h3 id="previewTitle" tabindex="-1"></h3>
               <p id="importNotes"></p>

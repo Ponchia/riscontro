@@ -1,8 +1,9 @@
 # npm beta publication for @ponchia/riscontro. A beta tag on reviewed main reuses
 # the full CI, packs one checked archive, and publishes exactly those bytes
-# under the `beta` dist-tag through npm OIDC trusted publishing; sync-dist-tags
-# then owns `latest` (docs/releasing.md#dist-tags). The FIRST version is bootstrapped by an npm owner
-# (docs/releasing.md#first-npm-publication): npm only trusts OIDC for existing packages.
+# as `latest` through npm OIDC trusted publishing, because npm shows a README only
+# then; sync-dist-tags moves the other tags (docs/releasing.md#dist-tags). The
+# FIRST version is bootstrapped by an npm owner (docs/releasing.md#first-npm-publication):
+# npm only trusts OIDC for existing packages.
 name: Publish npm beta
 on:
   push:
@@ -67,6 +68,15 @@ jobs:
           grep -q 'E404' "$RUNNER_TEMP/npm-version.log" || {
             echo '::error::npm lookup failed for a reason other than a missing version'; exit 2;
           }
+          # npm shows the README only of a publish that sets latest itself. Refuse
+          # one that would move latest backwards or from a stable version to a beta.
+          npm view @ponchia/riscontro versions --json --prefer-online --registry https://registry.npmjs.org > "$RUNNER_TEMP/npm-versions.json"
+          VERSIONS="$RUNNER_TEMP/npm-versions.json" RELEASED="$version" node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            import { publishesAsLatest } from "./scripts/sync-dist-tags.mjs";
+            const versions = [JSON.parse(readFileSync(process.env.VERSIONS, "utf8"))].flat();
+            publishesAsLatest({ versions, released: process.env.RELEASED });
+          '
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tarball=ponchia-riscontro-$version.tgz" >> "$GITHUB_OUTPUT"
       - name: Build, verify the package and pack one archive without lifecycle scripts
@@ -177,7 +187,7 @@ jobs:
               pkg.repository?.url !== 'git+https://github.com/Ponchia/riscontro.git')
             throw Error('Refusing wrong npm scope, version, upstream repository or a private package');
           NODE
-      - name: Publish the checked archive under the beta dist-tag (npm OIDC)
+      - name: Publish the checked archive as latest (npm OIDC)
         shell: bash
         env:
           TARBALL: ${{ needs.preflight.outputs.tarball }}
@@ -186,7 +196,7 @@ jobs:
           cd "$RUNNER_TEMP/checked-package"
           # No package source, dependencies or lifecycle scripts in the OIDC job.
           # Trusted publisher: Ponchia/riscontro, release.yml, npm-publish.
-          node "$RUNNER_TEMP/pulse-publisher/publisher-cli.cjs" publish "./$TARBALL" --ignore-scripts --provenance --access public --tag beta --registry https://registry.npmjs.org
+          node "$RUNNER_TEMP/pulse-publisher/publisher-cli.cjs" publish "./$TARBALL" --ignore-scripts --provenance --access public --tag latest --registry https://registry.npmjs.org
           echo 'npm accepted publication. The read-only registry job must still pass; never publish again to recover it.' >> "$GITHUB_STEP_SUMMARY"
 
   # No publishing authority here. Rerun this job alone after propagation errors.
@@ -205,7 +215,7 @@ jobs:
         with:
           name: npm-package-preflight
           path: ${{ runner.temp }}/checked-package
-      - name: Compare registry integrity, bytes, beta tag and provenance
+      - name: Compare registry integrity, bytes, latest tag and provenance
         shell: bash
         env:
           SHA256: ${{ needs.preflight.outputs.sha256 }}
@@ -243,14 +253,14 @@ jobs:
           const view = JSON.parse(fs.readFileSync(viewPath, 'utf8'));
           const integrity = `sha512-${createHash('sha512').update(fs.readFileSync(archive)).digest('base64')}`;
           if (view.version !== version || view.dist?.integrity !== integrity) throw Error('Registry integrity differs from the checked archive');
-          if (view['dist-tags']?.beta !== version) throw Error('beta dist-tag does not point at this version');
+          if (view['dist-tags']?.latest !== version) throw Error('latest does not point at this version');
           if (!view.dist?.attestations?.provenance) throw Error('Registry metadata advertises no provenance attestation');
           NODE
-          echo "Registry serves the checked archive ($SHA256) under beta with provenance." >> "$GITHUB_STEP_SUMMARY"
+          echo "Registry serves the checked archive ($SHA256) as latest with provenance." >> "$GITHUB_STEP_SUMMARY"
 
-  # Owns the dist-tags once the registry serves the checked archive: while no
-  # stable version exists, `latest` follows the newest beta, and a prerelease
-  # channel tag below `latest` is removed (scripts/sync-dist-tags.mjs). The
+  # Owns the other dist-tags once the registry serves the checked archive: `beta`
+  # follows `latest` while that is a beta, and any other prerelease channel tag
+  # below `latest` is removed (scripts/sync-dist-tags.mjs). The
   # trusted publisher allows npm dist-tag for release.yml and npm-publish. It
   # is a separate approval so a tag failure never hides the publication; rerun
   # this job alone to reapply the policy. It never publishes.

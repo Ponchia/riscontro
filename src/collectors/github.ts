@@ -2,7 +2,7 @@ import type { Resource } from '../config.js';
 import { RiscontroError, invariant } from '../errors.js';
 import type { Observation, Collected, Annotation } from '../model.js';
 import { addDays, contains, dateInZone, day } from '../time.js';
-import { array, number, object, text, safePath, safeUrl, coalesceCounts } from '../validation.js';
+import { array, number, object, text, safePath, safeUrl } from '../validation.js';
 import { collected, entry, token, type CollectContext } from './context.js';
 type Github = Extract<Resource, { provider: 'github' }>;
 export async function collectGithub(
@@ -192,5 +192,3 @@ export async function collectGithub(
   }
   throw new RiscontroError('CONFIG', 'Unknown GitHub metric group.');
 }
-// Keep exported for provider-specific contract tests.
-export const normalizeGithubCounts = coalesceCounts;

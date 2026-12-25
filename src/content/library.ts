@@ -20,19 +20,10 @@ import {
   type Counts,
 } from './platforms.js';
 import { adviceSchema, exportAdvice, forgetAdvice } from './advice.js';
-import { exportLinks, linkSchema } from './links.js';
+import { exportLinks, forgetLinkPosts, linkSchema, saveLinkPosts } from './links.js';
 
 const oneDay = 86400000;
 export const contentLimits = { accounts: 10, items: 2000, rows: 200 } as const;
-export const contentTables = [
-  'content_readings',
-  'content_items',
-  'content_accounts',
-  'content_audience',
-  'content_links',
-  'content_results',
-  'content_advice',
-] as const;
 
 export function contentSchema(db: DatabaseSync) {
   adviceSchema(db);
@@ -156,6 +147,7 @@ export function unfollowAccount(
         handle,
       );
       forgetAdvice(db, workspace);
+      forgetLinkPosts(db, workspace);
     }
     return removed > 0;
   });
@@ -171,6 +163,7 @@ interface Entry {
   topic: string;
   published: string;
   counts: Counts;
+  names?: string[];
 }
 /** Counts by whole days since publication, only for days on which we looked. */
 export type Early = Partial<Record<ContentMetric, Record<number, number>>>;
@@ -263,6 +256,7 @@ function adopt(db: DatabaseSync, workspace: string, entries: Entry[]) {
   const answers = db.prepare(
     "UPDATE content_advice SET key=substr(key,1,instr(key,':'))||?1 WHERE workspace=?2 AND key IN ('follow:'||?3,'pace:'||?3,'again:'||?3)",
   );
+  const links = db.prepare('UPDATE content_link_posts SET item=? WHERE workspace=? AND item=?');
   // Feed entries without a link of their own all get the site's address.
   const uses = new Map<string, number>();
   for (const { url } of entries) uses.set(url, (uses.get(url) ?? 0) + 1);
@@ -273,6 +267,7 @@ function adopt(db: DatabaseSync, workspace: string, entries: Entry[]) {
     post.run(id, handle, workspace, before);
     readings.run(id, workspace, before);
     answers.run(id, workspace, before);
+    links.run(id, workspace, before);
   }
 }
 
@@ -379,6 +374,7 @@ export async function checkAccount(
       }));
       adopt(db, workspace, entries);
       const count = record(db, workspace, entries, today);
+      saveLinkPosts(db, workspace, entries);
       if (reach !== undefined)
         db.prepare('INSERT OR REPLACE INTO content_audience VALUES(?,?,?,?,?)').run(
           ...key,
@@ -515,6 +511,7 @@ export function removePost(db: DatabaseSync, workspace: string, item: string) {
     db.prepare('DELETE FROM content_readings WHERE workspace=? AND item=?').run(workspace, item);
     db.prepare('DELETE FROM content_items WHERE workspace=? AND id=?').run(workspace, item);
     forgetAdvice(db, workspace);
+    forgetLinkPosts(db, workspace);
   });
 }
 

@@ -1,6 +1,14 @@
 import { readWeeks } from './weekly-csv.js';
+import { countFile, nameColumn, openFile, period } from './sales-file.js';
 import { workspace, openPage } from './workspace.js';
-import { accountFields, adviceAnswers, adviceNotes, adviceOutcome, standouts } from './content.js';
+import {
+  accountFields,
+  adviceAnswers,
+  adviceNotes,
+  adviceOutcome,
+  followText,
+  standouts,
+} from './content.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => {
@@ -32,7 +40,14 @@ async function request(path, data) {
         }
       : {},
   );
-  const result = await response.json();
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    // A write may have reached the server before a proxy replaced the response.
+    const advice = data ? 'Check your workspace before trying again.' : 'Nothing was changed.';
+    throw Error(`The server returned an unreadable answer (${response.status}). ${advice}`);
+  }
   if (!response.ok) throw Error(result.error || 'Please sign in again.');
   return result;
 }
@@ -75,6 +90,7 @@ $('again').onclick = () => {
   show('verify', false);
   text('status', '');
   $('verify').reset();
+  field('request', 'email').focus();
 };
 listen('verify', async (data) => {
   await request('verify', { email, code: data.code.trim() });
@@ -420,8 +436,19 @@ function renderActions(r) {
         await load(adviceNotes[value.answer]);
       }),
     );
-    if (r.content.adviceResult)
-      answers.append(styled('p', adviceOutcome(r.content.adviceResult), 'hint'));
+    const { adviceResult, followUp, next } = r.content;
+    if (followUp) answers.append(styled('p', followText(followUp, model.goal), 'hint'));
+    else if (adviceResult) answers.append(styled('p', adviceOutcome(adviceResult), 'hint'));
+    if (next)
+      answers.append(
+        styled(
+          'p',
+          'Make the link for your next post under Content. Then you can compare it with “' +
+            next.label +
+            '”.',
+          'hint',
+        ),
+      );
   }
   $('editDiscovery').onclick = () => openDiscovery(current.from);
   const stats = $('discoveryStats');
@@ -585,7 +612,7 @@ function business(r, manual) {
   // With nothing to list, the suggestion above already says what to do.
   show('shared', !!r.content && (!creator || r.content.best.length > 0 || !!r.content.rhythm));
   $('sharedRows').replaceChildren();
-  if (r.content) standouts(styled, $('sharedRows'), r.content);
+  if (r.content) standouts(styled, $('sharedRows'), r.content, model.goal);
   if (r.content?.rhythm) {
     const { published, quiet } = r.content.rhythm;
     $('sharedRows').append(
@@ -788,6 +815,8 @@ function renderTrend(r, goal) {
     line.append(bars);
     $('trendRows').append(line);
   }
+  show('lookBack', !!t.longer);
+  text('lookBack', t.longer ?? '');
   text('targetLabel', goal + ' per week');
   field('targetForm', 'target').value = t.target ?? '';
   show('removeTarget', t.target !== null);
@@ -815,15 +844,17 @@ async function setTarget(target) {
 }
 listen('targetForm', (data) => setTarget(Number(data.target)));
 $('removeTarget').onclick = () => run(() => setTarget(null));
-let pending;
+let pending, pendingLinks;
 function resetPreview() {
   pending = undefined;
+  pendingLinks = undefined;
   show('preview', false);
   $('previewRows').replaceChildren();
 }
 $('csv').onchange = resetPreview;
 $('cancelWeeks').onclick = () => {
   $('upload').reset();
+  resetSales();
   resetPreview();
 };
 listen('upload', async () => {
@@ -831,9 +862,19 @@ listen('upload', async () => {
   const file = $('csv').files[0];
   if (file.size > 65536) throw Error('Choose a CSV of at most 64 KiB.');
   const { weeks, notes } = readWeeks(await file.text(), model);
+  await previewWeeks(weeks, notes, () => file === $('csv').files[0]);
+});
+async function previewWeeks(weeks, notes, current, links) {
   const preview = await request('weeks', { weeks });
-  if (file !== $('csv').files[0]) return;
+  if (!current()) return;
   pending = { weeks, confirm: preview.fingerprint };
+  if (links) {
+    // A week that keeps its saved number must not get the names from this file.
+    const kept = new Set(
+      preview.changes.filter((c) => c.status === 'conflict').map((c) => c.incoming.from),
+    );
+    pendingLinks = { ...links, weeks: links.weeks.filter((week) => !kept.has(week.from)) };
+  }
   const conflicts = preview.changes.filter((c) => c.status === 'conflict').length;
   text('previewTitle', preview.count + (preview.count === 1 ? ' week ready' : ' weeks ready'));
   text(
@@ -876,14 +917,146 @@ listen('upload', async () => {
   show('applyWeeks', preview.count > 0);
   show('preview', true);
   $('previewTitle').focus();
+}
+let sales;
+function resetSales() {
+  sales = undefined;
+  $('sales').value = '';
+  $('salesChoices').replaceChildren();
+  show('salesChoices', false);
+}
+$('sales').onchange = () =>
+  run(async () => {
+    const file = $('sales').files[0];
+    resetPreview();
+    $('salesChoices').replaceChildren();
+    show('salesChoices', false);
+    if (!file) return;
+    if (file.size > 8388608) throw Error('Choose a file of at most 8 MiB.');
+    const table = await openFile(new Uint8Array(await file.arrayBuffer()));
+    const { names, services } = await request('tools', { action: 'content-names' });
+    if (file !== $('sales').files[0]) return;
+    sales = { ...table, tags: new Set(names), services };
+    salesForm(sales);
+  });
+/** Shows what we understood. Nothing is counted until the owner agrees. */
+function salesForm(table) {
+  const { headers, dates, id, groups, body, tags, services } = table;
+  const form = $('salesChoices');
+  const pick = (title, name, options, value) => {
+    const line = item('label', title);
+    const select = document.createElement('select');
+    select.name = name;
+    for (const [key, words] of options) select.add(new Option(words, key));
+    select.value = String(value);
+    line.append(select);
+    form.append(line);
+    return select;
+  };
+  const columns = headers.map((name, i) => [i, name || 'Column ' + (i + 1)]);
+  form.append(item('p', fmt(body.length) + ' rows found. Check how to count them.'));
+  const day = pick(
+    'Date of the sale or booking',
+    'date',
+    dates.map((i) => [i, headers[i]]),
+    dates[0],
+  );
+  pick('Count each number once', 'id', [[-1, 'No, every row counts'], ...columns], id);
+  if (tags.size) {
+    pick(
+      'Name of the link they used',
+      'name',
+      [[-1, 'Not in this file'], ...columns],
+      nameColumn(table, tags),
+    );
+    if (services.length)
+      form.append(
+        item(
+          'p',
+          'On days when we also read links from ' +
+            services.join(' and ') +
+            ', posts are credited from there only. This way nothing counts twice.',
+        ),
+      );
+  }
+  for (const { i, name, values } of groups) {
+    const group = document.createElement('fieldset');
+    group.append(item('legend', 'Count these · ' + name));
+    for (const { value, count, keep } of values) {
+      const line = document.createElement('label');
+      line.className = 'toggle';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = keep;
+      box.dataset.column = i;
+      box.value = value;
+      line.append(box, ' ' + (value || 'Blank') + ' · ' + fmt(count));
+      group.append(line);
+    }
+    form.append(group);
+  }
+  const edge = (title, name) => {
+    const line = item('label', title);
+    const input = document.createElement('input');
+    input.type = 'date';
+    input.name = name;
+    input.required = true;
+    line.append(input);
+    form.append(line);
+    return input;
+  };
+  const from = edge('The file is complete from', 'from'),
+    to = edge('The file is complete through', 'to');
+  const cover = () =>
+    run(async () => {
+      const found = period(sales, Number(day.value));
+      from.value = found.from ?? '';
+      to.value = found.to ?? '';
+    });
+  day.onchange = cover;
+  form.append(
+    item('p', 'A week without rows inside these dates counts as zero. Widen them if you are sure.'),
+    item('button', 'Count weeks'),
+  );
+  form.oninput = resetPreview;
+  show('salesChoices', true);
+  cover();
+}
+listen('salesChoices', async ({ date: column, id, name = -1, from, to }) => {
+  const table = sales;
+  const left = [...$('salesChoices').querySelectorAll('[data-column]')]
+    .filter((box) => !box.checked)
+    .map((box) => ({ i: Number(box.dataset.column), value: box.value }));
+  const { weeks, notes, total, links } = countFile(
+    table,
+    { date: Number(column), id: Number(id), name: Number(name), tags: table.tags, left, from, to },
+    new Set(model.review.weeks.map((w) => w.from)),
+  );
+  await previewWeeks(
+    weeks,
+    [
+      fmt(total) +
+        ' ' +
+        model.goal +
+        ' in ' +
+        weeks.length +
+        (weeks.length === 1 ? ' complete week.' : ' complete weeks.'),
+      ...notes,
+    ],
+    () => sales === table,
+    links,
+  );
 });
 $('applyWeeks').onclick = () =>
   run(async () => {
     if (!pending) return;
-    const data = pending;
+    const data = pending,
+      links = pendingLinks;
     resetPreview();
     const { count } = await request('weeks', data);
+    if (links) await request('totals', { action: 'content-names-save', value: links });
     $('upload').reset();
+    resetSales();
     await load(count + (count === 1 ? ' week imported.' : ' weeks imported.'));
     $('status').scrollIntoView({ block: 'nearest' });
   });

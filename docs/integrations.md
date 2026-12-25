@@ -70,19 +70,26 @@ A hosted workspace shows the state beside a service before you connect it.
 
 ### Bookings, forms and sales, own key
 
-| Integration | State          | Last real check | Note                                                                      |
-| ----------- | -------------- | --------------- | ------------------------------------------------------------------------- |
-| Cal.com     | Not tested     |                 |                                                                           |
-| Calendly    | Lightly tested | 2026-12-22      | A real key works. No booking has been counted yet.                        |
-| Typeform    | Not tested     |                 |                                                                           |
-| Tally       | Tested         | 2026-12-22      |                                                                           |
-| Gumroad     | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.                           |
-| Acuity      | Not tested     |                 | Acuity includes its API in the Premium plan only.                         |
-| Jotform     | Not tested     |                 |                                                                           |
-| Fillout     | Not tested     |                 | New accounts open Zite, a newer product. We found no forms there to test. |
-| HubSpot     | Not tested     |                 |                                                                           |
-| Eventbrite  | Not tested     |                 |                                                                           |
-| Polar       | Not tested     |                 |                                                                           |
+| Integration          | State          | Last real check | Note                                                                                      |
+| -------------------- | -------------- | --------------- | ----------------------------------------------------------------------------------------- |
+| Cal.com              | Not tested     |                 |                                                                                           |
+| Calendly             | Lightly tested | 2026-12-22      | A real key works. No booking has been counted yet.                                        |
+| Typeform             | Not tested     |                 |                                                                                           |
+| Tally                | Tested         | 2026-12-23      | Link names and test links were read too.                                                  |
+| Gumroad              | Lightly tested | 2026-12-22      | A real key works. No sale has been counted yet.                                           |
+| Acuity               | Not tested     |                 | Acuity includes its API in the Premium plan only.                                         |
+| Jotform              | Not tested     |                 |                                                                                           |
+| Fillout              | Not tested     |                 | New accounts open Zite, a newer product. We found no forms there to test.                 |
+| HubSpot              | Not tested     |                 |                                                                                           |
+| Eventbrite           | Not tested     |                 |                                                                                           |
+| Polar                | Not tested     |                 |                                                                                           |
+| SavvyCal             | Not tested     |                 |                                                                                           |
+| TidyCal              | Not tested     |                 |                                                                                           |
+| Luma                 | Not tested     |                 | Luma includes its API in Luma Plus only.                                                  |
+| Teachable            | Not tested     |                 | Teachable includes its API from the Growth plan.                                          |
+| Open Collective      | Tested         | 2026-12-23      |                                                                                           |
+| Stripe Payment Links | Lightly tested | 2026-12-23      | Read from a Stripe test sandbox, link names and test links included. No live account yet. |
+| Paddle               | Not tested     |                 |                                                                                           |
 
 ### Websites, search and packages
 
@@ -106,6 +113,9 @@ A hosted workspace shows the state beside a service before you connect it.
 | Integration                   | State      | Last real check | Note |
 | ----------------------------- | ---------- | --------------- | ---- |
 | Google Analytics              | Not tested |                 |      |
+| Ko-fi                         | Not tested |                 |      |
+| Buy Me a Coffee               | Not tested |                 |      |
+| Payhip                        | Not tested |                 |      |
 | Stripe                        | Not tested |                 |      |
 | Slack                         | Not tested |                 |      |
 | GitHub response times         | Tested     | 2026-12-22      |      |
@@ -117,6 +127,18 @@ A hosted workspace shows the state beside a service before you connect it.
 
 The list lives in `src/integrations.ts`. A new integration does not build until
 its state is written there, and a test compares this page with it.
+
+For a booking, form or sales service, build first and read it once with a real key:
+
+```sh
+printf '{"key":"%s"}' "$KEY" | node scripts/try-source.mjs calcom --recent
+```
+
+It prints daily counts and the shape of each answer: field names, kinds of values
+and short states such as `paid`. Contents are not printed or saved, but a field
+name can come from a form you made. Services with a form also need `"form"`, and
+Acuity needs `"user"`. Add `--link NAME` to see whether a link name arrives, and
+`--sandbox` for the free test environments of Polar and Paddle.
 
 Move an entry to **Tested** only after it read a real account you may use, and
 record the day. Never add the account's name, key or numbers. When a service

@@ -434,6 +434,107 @@ const sources: Record<
       pagination: { total_count: 3, max_page: 1 },
     }),
   },
+  savvycal: {
+    tools: { savvycal: 'pt_secret_' + 'a'.repeat(24) },
+    count: 2,
+    answer: (url) => ({
+      entries: [{ created_at: booked, state: 'confirmed', attendees: [{ email: 'x' }] }],
+      metadata: { after: url.searchParams.get('after') ? null : 'n' },
+    }),
+  },
+  tidycal: {
+    tools: { tidycal: 'a'.repeat(60) },
+    count: 1,
+    answer: (url) => {
+      // The second page reaches back too far. Nothing older is asked for.
+      assert.notEqual(url.searchParams.get('page'), '3');
+      return url.searchParams.get('page') === '1'
+        ? {
+            data: [
+              { created_at: booked, cancelled_at: null, contact: { email: 'x' } },
+              { created_at: booked, cancelled_at: booked },
+            ],
+            next_page_url: 'https://elsewhere.example.org/never-followed',
+          }
+        : { data: [{ created_at: '2026-01-01T00:00:00Z' }], next_page_url: 'more' };
+    },
+  },
+  luma: {
+    tools: { luma: 'secret-' + 'a'.repeat(24) },
+    count: 2,
+    answer: (url) =>
+      url.pathname === '/v1/calendars/events/list'
+        ? { entries: [{ id: 'evt-1' }, { id: 'evt-2' }], has_more: false }
+        : {
+            entries: [
+              { registered_at: booked, user_email: 'x' },
+              { registered_at: '2026-01-01T00:00:00Z' },
+              { registered_at: null },
+            ],
+            has_more: true, // Older guests are not asked for.
+            next_cursor: 'n',
+          },
+  },
+  teachable: {
+    tools: { teachable: 'a'.repeat(32) },
+    count: 1,
+    answer: () => ({
+      transactions: [
+        { id: 1, sale_id: 7, purchased_at: booked, status: 'paid', charge: 100 },
+        { id: 2, sale_id: 7, purchased_at: booked, status: 'paid' }, // An instalment.
+        { id: 3, sale_id: 8, purchased_at: booked, status: null },
+        { id: 4, sale_id: 9, purchased_at: booked, status: 'paid', has_chargeback: true },
+      ],
+      meta: { number_of_pages: 1 },
+    }),
+  },
+  stripelinks: {
+    tools: { stripelinks: 'rk_live_' + 'a'.repeat(24) },
+    count: 2,
+    answer: (url) => {
+      const sale = {
+        payment_link: 'plink_1',
+        payment_status: 'paid',
+        created: +new Date(booked) / 1000,
+      };
+      return url.searchParams.get('starting_after')
+        ? { data: [{ id: 'cs_4', ...sale }], has_more: false }
+        : {
+            data: [
+              { id: 'cs_1', ...sale, customer_email: 'x' },
+              { id: 'cs_2', ...sale, payment_status: 'unpaid' },
+              { id: 'cs_3', ...sale, payment_link: null },
+            ],
+            has_more: true,
+          };
+    },
+  },
+  paddle: {
+    tools: { paddle: 'pdl_live_apikey_' + 'a'.repeat(30) },
+    count: 2,
+    answer: (url) => ({
+      data: [{ created_at: booked, status: 'completed', details: {} }],
+      meta: {
+        pagination: url.searchParams.get('after')
+          ? { has_more: false }
+          : { has_more: true, next: 'https://elsewhere.example.org/transactions?after=txn_1' },
+      },
+    }),
+  },
+  opencollective: {
+    tools: { opencollective: 'studio' },
+    count: 2,
+    answer: () => ({
+      data: {
+        account: {
+          orders: {
+            totalCount: 3,
+            nodes: ['PAID', 'ACTIVE', 'ERROR'].map((status) => ({ createdAt: booked, status })),
+          },
+        },
+      },
+    }),
+  },
 };
 for (const id of Object.keys(sources) as OutcomeSource[])
   test(id + ' becomes daily counts without names, answers or amounts', async () => {
@@ -524,7 +625,97 @@ const linked: [OutcomeSource, (url: URL) => object][] = [
       pagination: { max_page: 1 },
     }),
   ],
+  [
+    'stripelinks',
+    () => ({
+      data: ['pricing-talk', 'order-77'].map((client_reference_id) => ({
+        client_reference_id,
+        payment_link: 'plink_1',
+        payment_status: 'paid',
+        created: +new Date(booked) / 1000,
+      })),
+      has_more: false,
+    }),
+  ],
+  [
+    'paddle',
+    () => ({
+      data: [
+        { created_at: booked, custom_data: named },
+        { created_at: booked, custom_data: foreign },
+      ],
+      meta: { pagination: { has_more: false } },
+    }),
+  ],
+  [
+    'jotform',
+    () => ({
+      content: [
+        {
+          created_at: '2026-12-18 10:00:00',
+          answers: { 3: { name: 'utm_campaign', type: 'control_hidden', answer: 'pricing-talk' } },
+        },
+        {
+          created_at: '2026-12-18 11:00:00',
+          answers: { 4: { name: 'message', answer: 'pricing-talk from guest@example.org' } },
+        },
+      ],
+    }),
+  ],
+  [
+    'savvycal',
+    () => ({
+      entries: [
+        { created_at: booked, metadata: named },
+        { created_at: booked, metadata: foreign },
+      ],
+      metadata: { after: null },
+    }),
+  ],
+  [
+    'luma',
+    (url) =>
+      url.pathname === '/v1/calendars/events/list'
+        ? { entries: [{ id: 'evt-1' }], has_more: false }
+        : {
+            entries: [
+              { registered_at: booked, attribution_params: named },
+              { registered_at: booked, attribution_params: foreign },
+            ],
+            has_more: false,
+          },
+  ],
+  [
+    'tally',
+    () => ({
+      questions: [
+        {
+          id: 'q1',
+          type: 'HIDDEN_FIELDS',
+          fields: [{ uuid: 'u1', type: 'HIDDEN_FIELDS', title: 'utm_campaign' }],
+        },
+        { id: 'q2', type: 'INPUT_TEXT', title: 'utm_campaign' },
+      ],
+      submissions: [
+        { submittedAt: booked, responses: [{ questionId: 'q1', answer: { u1: 'pricing-talk' } }] },
+        // What a person typed never counts as a link.
+        { submittedAt: booked, responses: [{ questionId: 'q2', answer: 'pricing-talk' }] },
+      ],
+      hasMore: false,
+    }),
+  ],
 ];
+test('a Tally form without the hidden field credits no link instead of zero', async () => {
+  const result = await outcomes(
+    'tally',
+    sources.tally.tools,
+    now,
+    async () => Response.json({ questions: [], submissions: [{ submittedAt: booked }] }),
+    new Set(['pricing-talk']),
+  );
+  assert.equal(result.links, undefined);
+  assert.equal(result.rows.at(-3)!.count, 1);
+});
 for (const [id, answer] of linked)
   test(id + ' credits only the owner’s own link names', async () => {
     const run = (tags?: Set<string>) =>
@@ -543,6 +734,29 @@ for (const [id, answer] of linked)
     );
     assert.doesNotMatch(JSON.stringify(result), /example\.org/);
     assert.equal((await run()).links, undefined); // Without links nothing more is asked.
+    // The same answer with a test's name: seen, and left out of the total and of every link.
+    const test = 'riscontro-test-0a1b2c3d';
+    const tried = await outcomes(
+      id,
+      sources[id].tools,
+      now,
+      async (input) =>
+        Response.json(
+          JSON.parse(
+            JSON.stringify(answer(new URL(String(input)))).replaceAll(
+              '"pricing-talk"',
+              `"${test}"`,
+            ),
+          ),
+        ),
+      new Set(['pricing-talk']),
+    );
+    assert.deepEqual([...tried.tests], [[test, '2026-12-18']]);
+    assert.deepEqual(tried.links!.rows, []);
+    assert.equal(
+      tried.rows.reduce((sum, row) => sum + row.count, 0),
+      1,
+    );
   });
 test('a busy Calendly account keeps its total and credits no link in part', async () => {
   let lookups = 0;

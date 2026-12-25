@@ -12,24 +12,34 @@ Open **Sources**, then **Add your own account**. This appears when the
 operator has set an encryption key. Riscontro tests the key once and stores
 nothing if the service refuses it.
 
-| Service          | What to create                                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| Google Analytics | Choose **Connect Google Analytics**, allow read access and pick the property for this website |
-| Plausible        | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
-| Umami Cloud      | API key and website ID. Website workspaces only.                                              |
-| Stripe           | Restricted key with read access to balance transactions. Full secret keys are refused.        |
-| Cal.com          | API key. New bookings by the day they were made.                                              |
-| Calendly         | Personal access token with `users:read` and `scheduled_events:read`                           |
-| Typeform         | Personal token with Responses: Read, and the form link                                        |
-| Tally            | API key and the form link                                                                     |
-| Gumroad          | Access token of your own application. Sales without refunds.                                  |
-| Polar            | Organization access token with `orders:read`. New orders without renewals.                    |
-| Acuity           | User ID and API key. New bookings by the day they were made.                                  |
-| Jotform          | API key with Read Access, the form link and where the account is kept                         |
-| Fillout          | API key, the form link and where the account is kept                                          |
-| HubSpot          | Private app token with `crm.objects.contacts.read`. New contacts a day count as enquiries.    |
-| Eventbrite       | Private token. New registrations count as signups.                                            |
-| Slack            | Incoming webhook for one channel. Notices go there instead of email.                          |
+| Service              | What to create                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| Google Analytics     | Choose **Connect Google Analytics**, allow read access and pick the property for this website |
+| Plausible            | Stats API key, the reporting time zone and an optional goal name. Website workspaces only.    |
+| Umami Cloud          | API key and website ID. Website workspaces only.                                              |
+| Stripe               | Restricted key with read access to balance transactions. Full secret keys are refused.        |
+| Cal.com              | API key. New bookings by the day they were made.                                              |
+| Calendly             | Personal access token with `users:read` and `scheduled_events:read`                           |
+| Typeform             | Personal token with Responses: Read, and the form link                                        |
+| Tally                | API key and the form link                                                                     |
+| Gumroad              | Access token of your own application. Sales without refunds.                                  |
+| Polar                | Organization access token with `orders:read`. New orders without renewals.                    |
+| Acuity               | User ID and API key. New bookings by the day they were made.                                  |
+| Jotform              | API key with Read Access, the form link and where the account is kept                         |
+| Fillout              | API key, the form link and where the account is kept                                          |
+| HubSpot              | Private app token with `crm.objects.contacts.read`. New contacts a day count as enquiries.    |
+| Eventbrite           | Private token. New registrations count as signups.                                            |
+| SavvyCal             | Personal access token. New bookings by the day they were made.                                |
+| TidyCal              | Personal token. New bookings by the day they were made.                                       |
+| Luma                 | API key of one calendar, needs Luma Plus. Approved registrations count as signups.            |
+| Teachable            | API key, from the Growth plan. A sale paid in instalments counts once.                        |
+| Open Collective      | Address of the public page, no key. New contributions count as orders.                        |
+| Stripe Payment Links | Restricted key with read access to Checkout Sessions. Paid orders, refunds not taken off.     |
+| Paddle               | API key with transaction read access. New orders without renewals, refunds not taken off.     |
+| Ko-fi                | Verification token of its webhook. New payments from then on.                                 |
+| Buy Me a Coffee      | Signing secret of a webhook. New payments from then on.                                       |
+| Payhip               | API key, kept only as a fingerprint. New payments from then on.                               |
+| Slack                | Incoming webhook for one channel. Notices go there instead of email.                          |
 
 Newsletter and podcast tools are connected under
 [Content](content.md#connect-a-newsletter-or-podcast-tool-with-your-own-key).
@@ -39,12 +49,22 @@ and onwards. Names, answers and amounts are read past and never stored. When a
 source counts the result you chose at setup, it fills weeks you left blank.
 Weeks you typed in stay as they are, and **Sources** lists what is filled
 automatically. A list too long to read completely is refused instead of
-counted in part. All of them are tested with synthetic answers. With real
-accounts, Tally was checked with one form answer. Calendly and Gumroad accepted
-the key but had nothing to count yet. The others have not been tried.
+counted in part. All of them are tested with synthetic answers.
+[Which integrations are tested](integrations.md) says what was checked with a
+real account.
 
-HubSpot is asked for creation dates only. Acuity and Jotform give dates without a
+HubSpot is asked for creation dates only, and Open Collective for dates and
+states only. Acuity and Jotform give dates without a
 time zone, so those days follow the calendar of the service. The others use UTC.
+
+Ko-fi, Buy Me a Coffee and Payhip cannot list past payments. They call the
+webhook address shown under **Sources** once per payment, so the workspace must
+be reachable from the internet. Without that,
+[count from a file](hosted.md#count-from-a-sales-or-booking-file) instead. Tips, shop orders and
+the first payment of a membership count as orders. Ko-fi renewals are counted
+apart, while Payhip does not mark them. Refunds have their own count and are
+not subtracted. A day without a call stays unknown, so these counts do not
+fill weeks. Test payments are not counted.
 
 Keys are encrypted for one workspace and never shown again. **Forget key**
 deletes the stored copy and stops the checks. Saved readings stay. Revoke the
@@ -99,8 +119,8 @@ customer identifiers and private URLs out of uploads and campaign names.
 - Under **Preferences**, choose four or eight weeks per comparison and
   enter closure Mondays. A missing or closed week blocks the comparison.
   Fewer than five outcomes in either period gets a low-volume warning.
-  Website summaries and navigation support English, Italian, German and
-  French. Detailed controls, provider labels and source alerts use English.
+  Website summaries and navigation support English, Italian, German,
+  French, Spanish and Portuguese. Detailed controls, provider labels and source alerts use English.
 - In **Campaigns**, generate a unique link on your site. Use a public path
   and a distinct lowercase ID for each placement, up to 24. Import
   `campaign,sessions` or `campaign,goals` using that ID as the tag.
@@ -128,8 +148,8 @@ totals. It can exceed 100 when a session has several events. It cannot
 tell you how many people booked. A campaign and a channel may include
 the same sessions. Keep the two reports separate.
 
-The workspace shows one weekly suggestion in English, Italian, German
-or French. It requires two complete weeks, at least ten in the first
+The workspace shows one weekly suggestion in English, Italian, German,
+French, Spanish or Portuguese. It requires two complete weeks, at least ten in the first
 week and a change of at least 30%. Declines come first, then larger
 relative changes. A planned closure blocks the suggestion. Open it to
 see the matching location, placement or channel. This adds no email,

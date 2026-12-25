@@ -80,6 +80,7 @@ label {
 }
 input,
 select,
+textarea,
 button,
 .button {
   font: inherit;
@@ -92,7 +93,8 @@ button,
   padding: 10px 12px;
 }
 input,
-select {
+select,
+textarea {
   display: block;
   width: 100%;
   margin-top: 5px;
@@ -354,7 +356,19 @@ details[open] summary {
   background: #fff1df;
   color: #6b391c;
 }
-#upload input {
+#upload input,
+#sales {
+  font-size: 14px;
+}
+#salesChoices fieldset {
+  margin: 0 0 16px;
+  padding: 4px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#salesChoices legend {
+  padding: 0 6px;
+  font-weight: 650;
   font-size: 14px;
 }
 .growthHeading {
@@ -510,6 +524,7 @@ details[open] summary {
   padding: 12px 0;
 }
 .work-panel input,
+.work-panel textarea,
 .work-panel select,
 .work-panel button {
   max-width: 100%;
@@ -698,6 +713,10 @@ details[open] summary {
 .post-result b.up {
   color: var(--green);
 }
+.post-result .led.up {
+  color: var(--green);
+  font-weight: 620;
+}
 .post-result .basis,
 .post-result .early {
   font-size: 13px;
@@ -761,8 +780,12 @@ details[open] summary {
     text-align: left;
     max-width: none;
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 0 10px;
     align-items: baseline;
+  }
+  .post-result .led {
+    flex-basis: 100%;
   }
   .pattern {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3rem;

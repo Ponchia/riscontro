@@ -51,6 +51,8 @@ export async function readServices(root: string): Promise<Services> {
 const slug = z.string().check(z.regex(/^[a-zA-Z0-9_.-]{1,80}$/));
 /** Where the service keeps the account. */
 const region = z.enum(['us', 'eu']);
+/** The last part of a public page address. */
+export const accountName = z.string().check(z.regex(/^[a-z0-9][a-z0-9_-]{0,79}$/));
 const formId = z.string().check(z.regex(/^[A-Za-z0-9]{4,40}$/));
 export const toolsSchema = z.strictObject({
   githubRoles: z.optional(
@@ -92,6 +94,16 @@ export const toolsSchema = z.strictObject({
   hubspot: z.optional(key),
   eventbrite: z.optional(key),
   polar: z.optional(key),
+  savvycal: z.optional(key),
+  tidycal: z.optional(key),
+  luma: z.optional(key),
+  teachable: z.optional(key),
+  opencollective: z.optional(accountName),
+  stripelinks: z.optional(key),
+  paddle: z.optional(key),
+  kofi: z.optional(key),
+  buymeacoffee: z.optional(key),
+  payhip: z.optional(z.string().check(z.regex(/^[a-f0-9]{64}$/))),
   stripe: z.optional(key),
   mailchimp: z.optional(
     z.strictObject({ key, region: z.string().check(z.regex(/^us[1-9]\d?$/)), campaign: slug }),

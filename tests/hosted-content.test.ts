@@ -1,4 +1,5 @@
 import { test, type TestContext } from 'node:test';
+import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import { accounts, Accounts } from '../src/hosted/accounts.js';
 import { readInvitations } from '../src/hosted/setup.js';
 import { HostedJobs } from '../src/hosted/jobs.js';
-import { adviceText } from '../src/hosted/briefing.js';
+import { adviceText, languages } from '../src/hosted/briefing.js';
 import { HostedService } from '../src/hosted/service.js';
 import { availableSources, supplement } from '../src/hosted/sources.js';
 import { toolsFor } from '../src/hosted/vault.js';
@@ -72,7 +73,9 @@ async function fixture(t: TestContext, fetcher: Fetcher, services: Services = {}
     const send = (path: string, data: unknown, at = now) => call(path, data, cookie, csrf, at);
     const tool = (action: string, value: unknown, at = now) =>
       send(
-        action === 'content-import' ? '/account/totals' : '/account/tools',
+        ['content-import', 'content-names-save'].includes(action)
+          ? '/account/totals'
+          : '/account/tools',
         { action, value },
         at,
       );
@@ -379,6 +382,117 @@ test('bookings from an owner’s key fill blank weeks and never replace typed on
   );
 });
 
+test('Open Collective needs the address of a public page and nothing else', async (t) => {
+  const asked: string[] = [];
+  const fetcher = async (input: string | URL | Request, init?: RequestInit) => {
+    if (!String(input).startsWith('https://api.opencollective.com/')) return new Response(feed());
+    asked.push(JSON.parse(String(init!.body)).variables.slug);
+    assert.equal(new Headers(init!.headers).get('authorization'), null);
+    return Response.json({ data: { account: { orders: { totalCount: 0, nodes: [] } } } });
+  };
+  const { login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'orders', accounts: [] });
+  const add = async (page: string) =>
+    (await a.tool('key', { source: 'opencollective', page })).status;
+  assert.equal(await add('https://opencollective.com/studio?ref=x'), 200);
+  assert.equal(await add('Studio'), 200);
+  assert.equal(await add('https://example.org/studio'), 400);
+  assert.equal(await add('../studio'), 400);
+  assert.deepEqual(asked, ['studio', 'studio']);
+});
+
+test('Ko-fi, Buy Me a Coffee and Payhip payments count once, without names, amounts or keys', async (t) => {
+  const { root, users, login } = await fixture(t, async () => new Response(feed()), {
+    vaultKey: 'v'.repeat(40),
+  });
+  const app = new HostedService(root, users, origin);
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'orders', accounts: [] });
+  const id = (await a.me()).portal.id;
+  const token = '11111111-2222-4333-8444-555555555555',
+    secret = 's'.repeat(32),
+    payhip = 'payhip-api-key-example';
+  const post = async (source: string, body: string, headers: Record<string, string> = {}) =>
+    (
+      await app.respond(
+        new Request(origin + '/hooks/' + source + '/' + id, { method: 'POST', body, headers }),
+        now,
+      )
+    ).status;
+  const kofi = (change: object) =>
+    post(
+      'kofi',
+      new URLSearchParams({
+        data: JSON.stringify({
+          verification_token: token,
+          timestamp: now.toISOString(),
+          type: 'Donation',
+          from_name: 'Private Person',
+          email: 'guest@example.org',
+          amount: '5.00',
+          kofi_transaction_id: 'aaaaaaaa-1111-2222-3333-444444444444',
+          ...change,
+        }),
+      }).toString(),
+    );
+  assert.equal(await kofi({}), 403); // Not connected yet.
+  for (const [source, key] of Object.entries({ kofi: token, buymeacoffee: secret, payhip }))
+    assert.deepEqual(await (await a.tool('key', { source, key })).json(), {
+      saved: true,
+      waits: true,
+    });
+  assert.equal(await kofi({ verification_token: 'b'.repeat(36) }), 403);
+  // Ko-fi repeats a call until it gets 200.
+  for (let i = 0; i < 2; i++) assert.equal(await kofi({}), 200);
+  const member = {
+    type: 'Subscription',
+    is_subscription_payment: true,
+    kofi_transaction_id: 'bbbbbbbb-1111-2222-3333-444444444444',
+  };
+  assert.equal(await kofi(member), 200);
+  assert.equal(await kofi({ kofi_transaction_id: '00000000-1111-2222-3333-444444444444' }), 200);
+  assert.equal(await post('kofi', 'data=nonsense'), 400);
+  const coffee = (change: object, key = secret) => {
+    const body = JSON.stringify({
+      event_id: 7,
+      type: 'donation.created',
+      live_mode: true,
+      created: +now / 1000,
+      data: { supporter_name: 'Private Person' },
+      ...change,
+    });
+    return post('buymeacoffee', body, {
+      'x-signature-sha256': createHmac('sha256', key).update(body).digest('hex'),
+    });
+  };
+  assert.equal(await coffee({}, 'another secret'), 403);
+  assert.equal(await coffee({}), 200);
+  assert.equal(await coffee({ event_id: 8, live_mode: false }), 200);
+  assert.equal(await coffee({ event_id: 9, type: 'membership.updated' }), 200);
+  assert.equal(await coffee({ event_id: 10, type: 'donation.refunded' }), 200);
+  const signature = createHash('sha256').update(payhip).digest('hex');
+  const sale = { id: 'ZG', type: 'paid', date: +now / 1000, items: [], email: 'guest@example.org' };
+  assert.equal(await post('payhip', JSON.stringify({ ...sale, signature: 'f'.repeat(64) })), 403);
+  assert.equal(await post('payhip', JSON.stringify(sale)), 403);
+  assert.equal(await post('payhip', JSON.stringify({ ...sale, signature })), 200);
+  const counts = users.db
+    .prepare("SELECT source||'.'||metric AS name,count,tag FROM daily ORDER BY name")
+    .all()
+    .map((row) => [row.name, row.count, row.tag]);
+  assert.deepEqual(counts, [
+    ['buymeacoffee.orders', 1, 'events'],
+    ['buymeacoffee.refunds', 1, 'events'],
+    ['kofi.orders', 1, 'events'],
+    ['kofi.renewals', 1, 'events'],
+    ['payhip.orders', 1, 'events'],
+  ]);
+  const archive = JSON.stringify(await (await a.tool('export', {})).json());
+  assert.doesNotMatch(archive, /Private Person|guest@example|payhip-api-key|11111111-2222/);
+  await a.tool('forget-key', 'kofi');
+  assert.equal(await kofi({ kofi_transaction_id: 'cccccccc-1111-2222-3333-444444444444' }), 403);
+});
+
 test('the weekly email carries one result, one suggestion and a link that can do little else', async (t) => {
   const { root, users, login, mails } = await fixture(t, async () => new Response(feed()));
   const app = new HostedService(root, users, origin);
@@ -464,6 +578,8 @@ test('the weekly email carries one result, one suggestion and a link that can do
     ['it', /Richieste · non ancora inserito \(settimana precedente: 3\)[^]*Una cosa da provare: /],
     ['de', /Anfragen · noch nicht eingetragen[^]*Eine Idee für diese Woche: /],
     ['fr', /Demandes · pas encore saisi[^]*Une chose à essayer : /],
+    ['es', /Consultas · sin indicar todavía[^]*Una cosa para probar: /],
+    ['pt', /Consultas · ainda não informado[^]*Uma coisa para testar: /],
   ].entries() as Iterable<[number, [string, RegExp]]>) {
     const at = monday(i + 1);
     const body = await mail(language, at);
@@ -476,10 +592,10 @@ test('the weekly email carries one result, one suggestion and a link that can do
     assert.equal((await open(path, undefined, {}, at)).status, 404);
   }
   const last = mails.at(-1)!.match(/(\/w\/[\w-]{22})\n/)![1]!;
-  assert.equal((await open(last, undefined, {}, monday(3))).status, 200);
-  assert.equal((await open(last, undefined, {}, monday(5.1))).status, 404); // Expired.
+  assert.equal((await open(last, undefined, {}, monday(5))).status, 200);
+  assert.equal((await open(last, undefined, {}, monday(7.1))).status, 404); // Expired.
   stopAll(users, id);
-  assert.equal((await open(last, undefined, {}, monday(3))).status, 404);
+  assert.equal((await open(last, undefined, {}, monday(5))).status, 404);
 });
 test('a pilot notes the days people come back, only when the operator turns it on', async (t) => {
   const quiet = await fixture(t, async () => new Response(feed()));
@@ -549,7 +665,7 @@ test('a pilot notes the days people come back, only when the operator turns it o
   );
 });
 test('every suggestion has a text without titles in each language', () => {
-  for (const language of ['en', 'it', 'de', 'fr'])
+  for (const language of languages)
     for (const key of ['follow', 'pace', 'again', 'gap', 'topic', 'format', 'weekday', 'link', ''])
       for (const empty of [true, false]) {
         const text = adviceText(
@@ -565,8 +681,7 @@ test('every suggestion has a text without titles in each language', () => {
         );
         assert.ok(text.length > 20);
         assert.doesNotMatch(text, /undefined|secret|Invalid|××/);
-        if (['de', 'fr', 'it'].includes(language) && key === 'follow')
-          assert.match(text, /3[.,]4×/);
+        if (language !== 'en' && key === 'follow') assert.match(text, /3[.,]4×/);
       }
 });
 test('a link made for a post is credited with its bookings, in its own workspace only', async (t) => {
@@ -584,6 +699,17 @@ test('a link made for a post is credited with its bookings, in its own workspace
   for (const owner of [a, b])
     await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
   const link = { label: 'Preis & Wért', platform: 'linkedin', url: 'cal.com/ada/call?month=1' };
+  // Stripe keeps its own reference with an order. One that is already there is never replaced.
+  const pay = { label: 'Pay', platform: 'linkedin', url: 'https://buy.stripe.com/abc' };
+  const paid = await (await a.tool('content-link', pay)).json();
+  assert.match(paid.url, /utm_campaign=pay&client_reference_id=pay$/);
+  const paidAgain = await (await a.tool('content-link', { ...pay, url: paid.url })).json();
+  assert.match(paidAgain.url, /client_reference_id=pay-2$/);
+  assert.equal(
+    (await a.tool('content-link', { ...pay, url: pay.url + '?client_reference_id=cart' })).status,
+    400,
+  );
+  for (const tag of ['pay', 'pay-2']) await a.tool('content-unlink', tag);
   const made = await (await a.tool('content-link', link)).json();
   assert.equal(
     made.url,
@@ -597,6 +723,12 @@ test('a link made for a post is credited with its bookings, in its own workspace
   );
   for (const url of ['http://cal.com/ada', 'javascript:alert(1)', 'https://a:b@cal.com/x', ''])
     assert.equal((await a.tool('content-link', { ...link, url })).status, 400);
+  const early = await (await a.tool('content', { days: 90 })).json();
+  // Nobody has asked the booking service yet, so this is not a zero.
+  assert.deepEqual(
+    early.results.links.map((l: { count: number | null }) => l.count),
+    [null, null],
+  );
   await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
   bookings = [booking(3, 'preis-wert'), booking(4, 'preis-wert'), booking(4), booking(5, 'other')];
   const pass = (minutes: number) =>
@@ -608,12 +740,21 @@ test('a link made for a post is credited with its bookings, in its own workspace
     report.results.links.map((l: { tag: string; count: number }) => [l.tag, l.count]),
     [
       ['preis-wert', 2],
-      ['preis-wert-2', 0],
+      ['preis-wert-2', null], // Made today. Counts end yesterday.
     ],
   );
   assert.equal(report.results.through, 2);
   assert.deepEqual(report.counted, [
-    { label: 'Cal.com', total: 4, names: true, setup: report.counted[0].setup },
+    {
+      label: 'Cal.com',
+      total: 4,
+      names: true,
+      setup: report.counted[0].setup,
+      through: 2,
+      without: 2,
+      unknown: 0,
+      active: true,
+    },
   ]);
   // What brought bookings is suggested first, on every page, until it is answered.
   assert.equal(report.suggestion.key, 'link:preis-wert');
@@ -651,6 +792,356 @@ test('a link made for a post is credited with its bookings, in its own workspace
   report = await read(a);
   assert.equal(report.results.through, 0);
   assert.equal(report.results.links.length, 1);
+  // People still have the deleted link. A new post must not inherit its bookings.
+  const fresh = await (await a.tool('content-link', link)).json();
+  assert.match(fresh.url, /utm_campaign=preis-wert-3$/);
+  await pass(3000);
+  assert.equal((await read(a)).results.through, 0);
+});
+test('a link shared before keeps its address, and its last weeks count soon', async (t) => {
+  const names = ['Spring_26', 'Spring_26', 'spring_26', 'other'];
+  let calls = 0;
+  const fetcher: Fetcher = async () => {
+    calls++;
+    return Response.json({
+      data: names.map((utm_campaign, i) => ({
+        createdAt: date(3 + i),
+        status: 'accepted',
+        bookingFieldsResponses: { utm_campaign },
+      })),
+      pagination: { nextCursor: null },
+    });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  const pass = (minutes: number) =>
+    new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+  const read = async () => (await (await a.tool('content', { days: 90 })).json()).results.links;
+  await pass(1);
+  const before = calls;
+  const url = 'https://cal.com/ada/call?month=1&utm_source=ig&utm_campaign=Spring_26';
+  const keep = (address: string) =>
+    a.tool('content-link-keep', { label: 'Spring', platform: 'instagram', url: address });
+  assert.deepEqual(await (await keep(url)).json(), { url, name: 'Spring_26', soon: true });
+  const [link] = await read();
+  assert.deepEqual([link.url, link.kept, link.count], [url, true, null]);
+  assert.doesNotMatch(link.test, /Spring_26/);
+  await pass(3);
+  assert.ok(calls > before);
+  assert.equal((await read())[0].count, 2); // Another spelling is another name.
+  // The same name again, no name, one we cannot match, and Stripe without its own reference.
+  for (const address of [
+    url,
+    'https://cal.com/ada/call',
+    'https://cal.com/ada?utm_campaign=spring%20sale',
+    'https://cal.com/ada?utm_campaign=riscontro-test-0a1b2c3d',
+    'https://buy.stripe.com/abc?utm_campaign=spring',
+    'http://cal.com/ada?utm_campaign=spring',
+  ])
+    assert.equal((await keep(address)).status, 400, address);
+  const stripe = 'https://buy.stripe.com/abc?utm_campaign=x&client_reference_id=shop-1';
+  assert.equal((await (await keep(stripe)).json()).name, 'shop-1');
+  const form = 'https://ada.typeform.com/to/abc#utm_campaign=form_1&team=x';
+  assert.equal((await (await keep(form)).json()).url, form);
+  // Its first days were never counted, so no comparison is offered or accepted.
+  await a.tool('content-advice', { key: 'link:Spring_26', answer: 'done' });
+  assert.equal((await (await a.tool('content', { days: 90 })).json()).next, undefined);
+  const next = { label: 'Next', platform: 'instagram', after: 'Spring_26' };
+  assert.equal((await a.tool('content-link', next)).status, 400);
+  // A new link to the same address starts clean.
+  const fresh = await a.tool('content-link', { label: 'New', platform: 'instagram', url });
+  assert.match((await fresh.json()).url, /month=1&utm_source=instagram&.*utm_campaign=new$/);
+  for (const tag of ['Spring_26', 'shop-1', 'form_1']) await a.tool('content-unlink', tag);
+  assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_kept').get()!.n, 0);
+});
+test('a test shows whether an address keeps the name, and is never counted', async (t) => {
+  const booking = (days: number, tag?: string) => ({
+    createdAt: new Date(+now - 86400000 * days).toISOString(),
+    status: 'accepted',
+    bookingFieldsResponses: { email: 'guest@example.org', ...(tag ? { utm_campaign: tag } : {}) },
+  });
+  let bookings: object[] = [],
+    down = false;
+  const fetcher: Fetcher = async () =>
+    down
+      ? new Response(null, { status: 503 })
+      : Response.json({ data: bookings, pagination: { nextCursor: null } });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  const make = async (label: string, url = 'cal.com/ada/call') =>
+    a.tool('content-link', { label, platform: 'linkedin', url });
+  for (const label of ['One', 'Two']) await make(label);
+  await make('Elsewhere', 'cal.com/ada/other');
+  const links = async () => {
+    const { results, counted } = await (await a.tool('content', { days: 90 })).json();
+    const by = Object.fromEntries(results.links.map((l: { tag: string }) => [l.tag, l]));
+    return { by, total: counted[0]?.total };
+  };
+  const look = async (owner = a, tag = 'one') => {
+    const response = await owner.tool('content-link-test', tag);
+    return response.json();
+  };
+  assert.match((await look()).error, /Connect the service/);
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  const { one, two, elsewhere } = (await links()).by;
+  const name = new URL(one.test).searchParams.get('utm_campaign')!;
+  assert.match(name, /^riscontro-test-[a-f0-9]{8}$/);
+  assert.equal(one.test, two.test);
+  assert.notEqual(one.test, elsewhere.test);
+  assert.match((await look(b)).error, /was deleted/); // Another workspace has no such link.
+  // A form that drops the name: the booking arrives, the test does not.
+  bookings = [booking(0)];
+  assert.deepEqual(
+    (await look()).looked.map((l: { arrived: number }) => l.arrived),
+    [1],
+  );
+  assert.equal((await links()).by.one.tested, null);
+  down = true;
+  assert.deepEqual(
+    (await look()).looked.map((l: { arrived: null }) => l.arrived),
+    [null],
+  );
+  down = false;
+  bookings = [booking(0, name), booking(3, 'one')];
+  assert.equal((await look()).found, 'Cal.com');
+  let seen = await links();
+  assert.ok(seen.by.one.tested && seen.by.two.tested);
+  assert.equal(seen.by.elsewhere.tested, null);
+  // The owner forgets to cancel it. The daily update still leaves it out.
+  bookings = [booking(2, name), booking(3, 'one')];
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1));
+  seen = await links();
+  assert.equal(seen.total, 1);
+  assert.equal(seen.by.one.count, 1);
+  // A post cannot take a test's name, and the last link takes its test along.
+  assert.match((await (await make(name)).json()).url, new RegExp(name + '-2$'));
+  for (const tag of ['one', 'two', name + '-2']) await a.tool('content-unlink', tag);
+  assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_tests').get()!.n, 0);
+});
+test('a file credits links on days that no service covers, and only in its own workspace', async (t) => {
+  const ago = (days: number) => date(days).slice(0, 10);
+  const monday = ((now.getUTCDay() + 6) % 7) + 7 * 6; // Six full weeks ago.
+  const fetcher: Fetcher = async () =>
+    Response.json({
+      data: [
+        { createdAt: date(3), status: 'accepted', bookingFieldsResponses: { utm_campaign: 'one' } },
+      ],
+      pagination: { nextCursor: null },
+    });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  await a.tool('content-link', { label: 'One', platform: 'linkedin', url: 'cal.com/ada/call' });
+  users.db.prepare('UPDATE content_links SET created=?').run(ago(60));
+  assert.deepEqual(await (await a.tool('content-names', undefined)).json(), {
+    names: ['one'],
+    services: [],
+  });
+  const read = async (owner = a) => {
+    const { results, counted } = await (await owner.tool('content', { days: 90 })).json();
+    return {
+      link: results.links[0]?.count,
+      files: counted
+        .filter((entry: { label: string }) => entry.label === 'Imported files')
+        .map((entry: Record<string, number>) => [entry.total, entry.through, entry.without]),
+    };
+  };
+  assert.deepEqual(await read(), { link: null, files: [] });
+  const week = (back: number, through: object, total = 3) => ({
+    from: ago(back),
+    days: [{ day: ago(back - 1), total, through }],
+  });
+  const file = {
+    weeks: [week(monday - 35, { one: 1 }), week(monday, { one: 2, 'someone-else': 1 })],
+    tests: {},
+  };
+  assert.equal((await a.tool('content-names-save', file)).status, 200);
+  assert.equal((await a.tool('content-names-save', file)).status, 200); // Again changes nothing.
+  assert.deepEqual(await read(), { link: 3, files: [[6, 3, 3]] });
+  assert.deepEqual(await read(b), { link: undefined, files: [] });
+  for (const weeks of [
+    [week(monday - 1, {})], // Not a Monday.
+    [week(monday - 42, {})], // This week is not over.
+    [week(monday, { one: 4 })], // More links than sales.
+    [week(monday, {}), week(monday, {})],
+  ])
+    assert.equal((await a.tool('content-names-save', { weeks, tests: {} })).status, 400);
+  // The service reads the last 28 days. The file keeps the week before them.
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1));
+  assert.deepEqual(await read(), { link: 3, files: [[3, 2, 1]] });
+  assert.deepEqual((await (await a.tool('content-names', undefined)).json()).services, ['Cal.com']);
+  await a.tool('content-unlink', 'one');
+  assert.deepEqual(await read(), { link: undefined, files: [[3, 0, 3]] });
+});
+test('each post shows what came through the link in its text, or in the post the owner chose', async (t) => {
+  let carrying: Record<number, string> = { 0: 'price', 1: 'price' };
+  const fetcher: Fetcher = async (input) => {
+    if (!String(input).includes('youtube'))
+      return Response.json({
+        data: ['price', 'price', 'talk'].map((utm_campaign) => ({
+          createdAt: date(3),
+          status: 'accepted',
+          bookingFieldsResponses: { utm_campaign },
+        })),
+        pagination: { nextCursor: null },
+      });
+    let i = 0;
+    return new Response(
+      feed().replaceAll('</entry>', () => {
+        const name = carrying[i++];
+        return (
+          (name ? `<media:description>x?utm_campaign=${name}</media:description>` : '') + '</entry>'
+        );
+      }),
+    );
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', {
+      ...creator([{ platform: 'youtube', handle: channel }]),
+      goal: 'bookings',
+    });
+  for (const [label, platform] of [
+    ['Price', 'youtube'],
+    ['Talk', 'linkedin'],
+  ])
+    await a.tool('content-link', { label, platform, url: 'cal.com/ada/call' });
+  users.db.prepare('UPDATE content_links SET created=?').run(date(20).slice(0, 10));
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  const check = async (minutes: number) => {
+    await new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+    const report = await (await a.tool('content', { days: 90 })).json();
+    return {
+      report,
+      led: Object.fromEntries(
+        report.posts.flatMap((p: { title: string; led?: object }) =>
+          p.led ? [[p.title, p.led]] : [],
+        ),
+      ),
+    };
+  };
+  await a.tool('content-check', { platform: 'youtube', handle: channel });
+  const shared = { count: 2, shared: true };
+  assert.deepEqual((await check(1)).led, { 'Private title 0': shared, 'Private title 1': shared });
+  carrying = { 2: 'price' }; // The link moved to another video.
+  const { report, led } = await check(1500);
+  assert.deepEqual(led, { 'Private title 2': { count: 2, shared: false } });
+  const { id } = report.posts.find((p: { title: string }) => p.title === 'Private title 0');
+  // Home shows the same number beside its strongest post.
+  assert.deepEqual((await a.me()).review.content.best[0].led, led['Private title 2']);
+  // LinkedIn shares no text, so the owner says which post it was.
+  const choose = (owner: typeof a, tag: string, post: string | null) =>
+    owner.tool('content-link-post', { tag, post });
+  assert.equal((await choose(b, 'talk', id)).status, 400);
+  assert.equal((await choose(a, 'talk', 'f'.repeat(32))).status, 400);
+  assert.equal((await choose(a, 'talk', id)).status, 200);
+  assert.deepEqual((await check(3000)).led['Private title 0'], { count: 1, shared: false });
+  assert.equal((await choose(a, 'talk', null)).status, 200);
+  assert.equal((await check(3001)).led['Private title 0'], undefined);
+  await choose(a, 'talk', id);
+  await a.tool('content-remove', id);
+  await a.tool('content-unlink', 'price');
+  assert.equal(users.db.prepare('SELECT count(*) AS n FROM content_link_posts').get()!.n, 0);
+});
+test('after Done, the next link is compared over the same number of days', async (t) => {
+  const booking = (days: number, tag: string) => ({
+    createdAt: new Date(+now - 86400000 * days).toISOString(),
+    status: 'accepted',
+    bookingFieldsResponses: { utm_campaign: tag },
+  });
+  const bookings = [
+    ...[18, 18, 5].map((days) => booking(days, 'one')), // The last one is after nine days.
+    booking(8, 'two'),
+  ];
+  const fetcher: Fetcher = async () =>
+    Response.json({ data: bookings, pagination: { nextCursor: null } });
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first),
+    b = await login(second);
+  for (const owner of [a, b])
+    await owner.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  const make = async (label: string, days: number, where: object) => {
+    const answer = await a.tool('content-link', { label, platform: 'linkedin', ...where });
+    // Links are made today. Move them back to see what a few weeks bring.
+    const day = new Date(+now - 86400000 * days).toISOString().slice(0, 10);
+    users.db.prepare('UPDATE content_links SET created=? WHERE label=?').run(day, label);
+    return answer;
+  };
+  await make('One', 20, { url: 'cal.com/ada/call?month=1' });
+  await make('Old', 40, { url: 'cal.com/ada/old' });
+  assert.match(
+    (await (await make('Two', 9, { after: 'one' })).json()).url,
+    /^https:\/\/cal\.com\/ada\/call\?month=1&.*utm_campaign=two$/,
+  );
+  await make('Newer', 9, { after: 'old' });
+  const refused = { label: 'X', platform: 'linkedin', after: 'one' };
+  assert.equal((await b.tool('content-link', refused)).status, 400); // Not this workspace's link.
+  await a.tool('key', { source: 'calcom', key: 'cal_live_' + 'a'.repeat(24) });
+  await new HostedJobs(root, users, origin, fetcher).tick(later(1));
+  const read = async () => (await a.tool('content', { days: 90 })).json();
+  const compared = (report: { followUps: { tag: string; compared: object | null }[] }) =>
+    Object.fromEntries(report.followUps.map((f) => [f.tag, f.compared]));
+  let report = await read();
+  assert.deepEqual(compared(report), {
+    two: { days: 9, first: 2, next: 1 },
+    newer: null, // The first days of “Old” were before the service was read.
+  });
+  assert.equal(report.next, undefined);
+  assert.equal(report.suggestion.key, 'link:one');
+  await a.tool('content-advice', { key: 'link:one', answer: 'done' });
+  report = await read();
+  assert.deepEqual(report.next, { after: 'one', label: 'One', platform: 'linkedin' });
+  assert.deepEqual((await a.me()).review.content.next, report.next);
+  await make('Three', 0, { after: 'one' });
+  report = await read();
+  assert.equal(report.next, undefined);
+  assert.equal(report.followUp.tag, 'three');
+  assert.equal(report.followUp.compared, null); // Not a week old.
+  await a.tool('content-unlink', 'one');
+  assert.deepEqual(Object.keys(compared(await read())), ['newer']);
+});
+test('bookings whose link could not be read are unknown, also after disconnecting', async (t) => {
+  let guests = 101;
+  const fetcher: Fetcher = async (input) => {
+    const { pathname } = new URL(String(input));
+    if (pathname === '/users/me')
+      return Response.json({ resource: { uri: 'https://api.calendly.com/users/AB12' } });
+    if (pathname.endsWith('/invitees'))
+      return Response.json({ collection: [{ tracking: { utm_campaign: 'price' } }] });
+    return Response.json({
+      collection: Array.from({ length: guests }, (_, i) => ({
+        uri: 'https://api.calendly.com/scheduled_events/' + i,
+        created_at: new Date(+now - 86400000 * 3).toISOString(),
+      })),
+      pagination: { next_page_token: null },
+    });
+  };
+  const { root, users, login } = await fixture(t, fetcher, { vaultKey: 'v'.repeat(40) });
+  const a = await login(first);
+  await a.send('/account/setup', { ...creator(), goal: 'bookings', accounts: [] });
+  await a.tool('content-link', { label: 'Price', platform: 'linkedin', url: 'calendly.com/ada' });
+  await a.tool('key', { source: 'calendly', key: 'a'.repeat(60) });
+  const read = async (minutes: number) => {
+    await new HostedJobs(root, users, origin, fetcher).tick(later(minutes));
+    const { results, counted } = await (await a.tool('content', { days: 90 })).json();
+    const { total, through, without, unknown } = counted[0];
+    return [results.links[0].count, total, through, without, unknown];
+  };
+  assert.deepEqual(await read(1), [null, 101, 0, 0, 101]);
+  guests = 2;
+  assert.deepEqual(await read(1500), [2, 2, 2, 0, 0]);
+  await a.tool('forget-key', 'calendly');
+  assert.deepEqual(await read(3000), [2, 2, 2, 0, 0]);
 });
 
 test('a YouTube channel name is resolved with the operator’s key', async (t) => {

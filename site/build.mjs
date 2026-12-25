@@ -61,12 +61,12 @@ const home = `<section class="hero">
 <div>
 <article><h3>Experts and creators</h3><p>Consultants, teachers, writers and podcasters. Find the posts that beat your usual result, and the ones that led to bookings or enquiries.</p><a href="${base}content/">Compare your posts →</a></article>
 <article><h3>Small businesses</h3><p>Practices, studios and shops. Compare weekly visits with bookings, calls or orders. Make one change to the site and check the next full week.</p><a href="${repo}/blob/main/docs/hosted.md">Read the website guide ${arrow}</a></article>
-<article><h3>Open-source projects</h3><p>Maintainers and small teams. See GitHub, npm and website activity around a release, with missing days left visible.</p><a href="#open-source">See a release example ↓</a></article>
+<article><h3>Open-source projects</h3><p>Maintainers and small teams. See GitHub, npm and website activity around a release, with missing days left visible.</p><a href="${base}maintainers/">GitHub, npm and search in one place →</a></article>
 </div></section>
 <section class="release" id="open-source"><div class="intro"><p class="eyebrow">For maintainers</p><h2>What changed after you shipped?</h2>
 <p>In this synthetic project, GitHub views rose from <strong>167 to 266</strong> in the week after a release. npm downloads climbed from <strong>1,483 to 2,155</strong>. Neither tells you how many people adopted the project.</p>
 <p>Switch to <strong>Missing days</strong>. Three dates have no observations, so the change stays blank.</p>
-<div class="actions"><a class="button" href="${base}cli/">Run the demo <span aria-hidden="true">→</span></a><a href="${base}mcp/">Set up MCP <span aria-hidden="true">↗</span></a></div></div>
+<div class="actions"><a class="button" href="${base}cli/">Run the demo <span aria-hidden="true">→</span></a><a href="${base}maintainers/">What it reads and how to set it up <span aria-hidden="true">→</span></a></div></div>
 ${chart(reports)}</section>
 <section class="routes"><p class="eyebrow">Use Riscontro</p><h2>Start with a question.</h2>
 <a href="${base}content/"><small>01 / Content</small><span><strong>Which posts did better than usual?</strong>See what is compared, where the counts come from and what stays unknown.</span><span>↗</span></a>
@@ -257,6 +257,39 @@ const sources = guide(
 ${code(bin + ' channels bronto-ui --demo')}
 <p><a href="${repo}/blob/main/docs/connectors.md">Choose your sources and permissions ${arrow}</a></p>`,
 );
+const maintainers = guide(
+  'For maintainers',
+  'GitHub traffic, npm downloads and Search Console in one place',
+  'Riscontro is a free, open-source tool that you host yourself. It keeps the daily figures from all three in one SQLite file, so you can see what changed around a release.',
+  `
+<h2>Why keep your own copy?</h2>
+<p>GitHub shows views and clones for the last 14 days. After that they are gone. Riscontro saves each day it reads, so your history grows from the day you start. It cannot bring back GitHub days that were never saved.</p>
+<p>The figures also live in three places with three calendars. GitHub and npm count in UTC. Search Console counts in Pacific time. Riscontro shows the calendar of each source and leaves missing days blank instead of drawing a zero.</p>
+<h2>See a release in context</h2>
+<p>This synthetic project shipped a release on 16 May 2026. The first two charts compare the seven days before with the seven days after. The third holds the comparison back, because days are missing.</p>
+${chart(reports)}
+<h2>What it reads</h2>
+<dl>
+<div><dt>GitHub</dt><dd>Stars, forks, watchers and release downloads of a public repository need no key. Daily views, clones and top referrers need a token with <strong>Administration: read</strong> on that repository.</dd></div>
+<div><dt>npm</dt><dd>Daily downloads of any public package. No key.</dd></div>
+<div><dt>Google Search Console</dt><dd>Daily clicks and impressions, with Google’s AI features as a separate figure. Needs a service account with read access to your property.</dd></div>
+<div><dt>Bing Webmaster Tools</dt><dd>Clicks, impressions and crawl counts. Needs an API key.</dd></div>
+<div><dt>More sources</dt><dd>PyPI, Docker Hub, Artifact Hub, Matomo, Plausible, Umami and Cloudflare. <a href="${base}sources/">See what each one counts</a>.</dd></div>
+</dl>
+<h2>Set it up</h2>
+<p>You need Node.js 24.15 or newer. Replace the example names with your own. After the install, the commands work offline and only write a configuration file.</p>
+${code(`npm install --save-exact ${release}
+npx riscontro init --project my-library --package @example/lib --repository example/lib --gsc https://example.org/
+npx riscontro validate
+npx riscontro plan`)}
+<p>Put the Google key in <code>GSC_SERVICE_ACCOUNT_JSON</code>. For views and clones, follow the <a href="${repo}/blob/main/docs/providers.md#github">GitHub permissions ${arrow}</a>. Then collect the sources that are ready and open the dashboard on your machine.</p>
+${code('npx riscontro sync --ready-only\nnpx riscontro serve')}
+<p>To run it on a server, use the <a href="${repo}/blob/main/docs/self-hosted-compose.md">Docker guide ${arrow}</a>. A coding assistant can read the same data through the <a href="${base}mcp/">read-only MCP server</a>.</p>
+<h2>What the figures cannot tell you</h2>
+<p>A download can come from a build server, and a view can come from you. Riscontro never adds the sources into one score and never calls them users. It adds no script to your website and follows no visitors.</p>
+<p>If you only want GitHub views beyond 14 days, a smaller tool will do. Riscontro is for comparing several sources over the same dates.</p>
+<p><a href="${base}release-review/">How two release windows are compared →</a></p>`,
+);
 const discussions = guide(
   'Source preview · Synthetic data',
   'What happened <em>after the post?</em>',
@@ -310,6 +343,12 @@ const pages = [
     'How to compare GitHub views and npm downloads after a release — Riscontro',
     'Follow a seven-day release comparison, check the daily figures and see when missing data makes a percentage change unreliable.',
     method,
+  ],
+  [
+    'maintainers/',
+    'GitHub traffic, npm downloads and Search Console in one place — Riscontro',
+    'Keep GitHub views and clones for longer than 14 days, next to npm downloads and Google Search Console clicks. Open source and self-hosted, with SQLite.',
+    maintainers,
   ],
   [
     'discussions/',

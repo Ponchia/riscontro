@@ -203,14 +203,18 @@ test('a late answer for a project the reader has left is discarded', async ({ pa
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await openProject(page);
+  // Keep the original list so a stale render into a detached panel is visible to the test.
+  const list = await page.locator('.investigation-list').elementHandle();
   await page
     .locator('.investigation-panel')
     .getByRole('button', { name: 'Show all 24 leads' })
     .click();
+  await expect(page.locator('.investigation-list')).toHaveAttribute('aria-busy', 'true');
   await page.getByRole('button', { name: '← All projects' }).click();
   await expect(page.locator('.project-card')).toHaveCount(4);
   release();
-  await page.waitForTimeout(300);
+  await expect.poll(() => list.getAttribute('aria-busy')).toBeNull();
+  expect(await list.evaluate((node) => node.childElementCount)).toBe(5);
   await expect(page.locator('.investigation-item')).toHaveCount(0);
   await expect(page.locator('.project-card')).toHaveCount(4);
   await expect(page.locator('#error')).toBeHidden();

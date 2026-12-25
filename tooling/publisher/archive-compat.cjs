@@ -240,7 +240,7 @@ function admitArguments(args) {
       const value = rest[++i];
       assert.ok(value && !value.startsWith('-'), 'Missing publisher option value');
       if (arg === '--access') assert.equal(value, 'public');
-      if (arg === '--tag') assert.equal(value, 'beta');
+      if (arg === '--tag') assert.equal(value, 'latest');
       if (arg === '--registry') assert.equal(value, 'https://registry.npmjs.org');
     } else {
       assert.ok(
@@ -257,7 +257,7 @@ function admitArguments(args) {
   if (command === 'publish') {
     assert.ok(archive, 'Publisher requires a local .tgz archive');
     for (const option of ['--access', '--tag', '--registry'])
-      assert.ok(seen.has(option), 'Publisher requires explicit public beta registry options');
+      assert.ok(seen.has(option), 'Publisher requires explicit public registry options');
   }
 }
 

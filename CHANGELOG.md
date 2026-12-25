@@ -2,6 +2,57 @@
 
 ## Unreleased
 
+## 0.2.0-beta.8 — Count what your posts bring in, from more services
+
+Of the new services, Tally and Open Collective were tested with real data. Stripe
+Payment Links were tested in a Stripe test account. The others have only seen
+made-up answers so far. See [which integrations are tested](docs/integrations.md).
+
+- See which posts led to SavvyCal bookings, Luma registrations, Tally and Jotform
+  answers, and orders through Stripe Payment Links or Paddle.
+- Count bookings from SavvyCal and TidyCal, registrations from Luma, course
+  sales from Teachable and contributions from Open Collective. Open Collective
+  needs only the address of the public page.
+- Count new payments from Ko-fi, Buy Me a Coffee and Payhip when they happen.
+  Renewals and refunds are counted apart. The workspace must be reachable from
+  the internet for this.
+- Count sales or bookings per week from a file you download from Ko-fi, Patreon,
+  Etsy, Shopify, PayPal or a booking tool. Your browser reads the file and sends
+  weekly totals only.
+- Credit posts from that file too, when it holds the names of your links. Only
+  those names and their daily counts are sent.
+- See beside each post how many bookings, enquiries or orders came through its link.
+  Riscontro recognises your links in posts whose text is public. For the others, you
+  choose the post once.
+- Count links you shared before, under the campaign name they already have. The
+  link stays the same, and the results of the last four weeks appear in minutes.
+- Test a link before you rely on it. Open its test link, book or answer once, and
+  Riscontro tells you whether the name came back. The test is never counted.
+- Say how many bookings, orders or enquiries came through a link, without one, or
+  could not be checked. A link that was never checked shows a dash, not zero.
+- After you choose **Done**, make the link for the next post in one step. Riscontro
+  compares both links over the same number of days, once the new one is a week old.
+- See which topics and formats brought results, not only which got the most views.
+- Look back over 13 weeks on Home. Riscontro says when the difference to the 13
+  weeks before is small enough to be chance.
+- Copy or download a short review of your results and posts to send to somebody.
+  You can change the text first.
+- Get the weekly summary, its suggestions and the number page in Spanish or
+  Portuguese too. Choose the language under **Settings**.
+- Record AI answers in any language. Before, a question had to be in English,
+  Italian or Spanish, and a name directly beside Japanese, Chinese, Korean or Thai
+  text was not counted.
+- Read how GitHub traffic, npm downloads and Search Console fit together, on a new
+  website page for maintainers with the commands to set it up.
+- Publish each beta directly as the npm version `latest`, so that the package page
+  can show the README.
+- Collect the activity counts of Illusioni, the new Sense6 experiment.
+- Never give a new post the results of a deleted link with the same name.
+- Show a clear message when the workspace cannot read the server's reply.
+  If you were saving a change, check whether it went through before trying again.
+- Return keyboard focus to the email address when you choose **Change email or
+  resend** during sign-in.
+
 ## 0.2.0-beta.7 — Which posts bring in clients
 
 - Get a shorter weekly email as an expert or creator: one result, one suggestion

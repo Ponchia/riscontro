@@ -33,7 +33,8 @@ Enter enquiries, bookings, signups, orders or calls once a week under **Home**.
 The comparison over eight weeks appears once you have entered four. **Weekly review**
 and **Trends** appear when you connect a service under **Sources**.
 You can do the same from the weekly email, with one tap.
-Choose English, Italian, German or French for that email under **Settings**.
+Choose English, Italian, German, French, Spanish or Portuguese for that email
+under **Settings**.
 The menu follows it. Other pages stay in English.
 
 ## The weekly email
@@ -208,17 +209,100 @@ visitor is followed.
 | Service  | What to set up first                                                           |
 | -------- | ------------------------------------------------------------------------------ |
 | Calendly | Nothing                                                                        |
+| SavvyCal | Nothing                                                                        |
+| Luma     | Nothing. Use the link of the event                                             |
 | Polar    | Nothing. Use the link of a checkout                                            |
+| Stripe   | Nothing. Use a Payment Link. The name travels as `client_reference_id`         |
 | Fillout  | A URL parameter called `utm_campaign` in the form                              |
 | Typeform | A hidden field called `utm_campaign` in the form                               |
+| Tally    | A hidden field called `utm_campaign` in the form                               |
+| Jotform  | A hidden box with the unique name `utm_campaign`. Share the form’s own link    |
+| Paddle   | `utm_campaign` in the custom data that your page passes to the checkout        |
 | Cal.com  | A hidden booking question with the identifier `utm_campaign` in the event type |
 
-The other services give totals only. Link names have been tested with made-up
-answers, so make one test booking before you rely on them.
+Did you share links with a `utm_campaign` name of your own before? Open **Count a
+link you already shared** and paste the whole link. It stays as it is, and the
+results of the last four weeks follow within minutes. Older ones can come from a
+[file](hosted.md#count-from-a-sales-or-booking-file). Upper and lower case count as
+different names. Posts that share one name are counted together, and such a link has
+no comparison with the next one, because its first days were not counted.
 
-- Counts cover the last 28 days at each daily check and stay after that. A
-  cancelled booking is taken off again.
-- Only names you made here are kept. Other campaign names, guests and answers
+The other services give totals only. If their downloaded file has a column with the
+link name, often called `utm_campaign`, choose that column under **Name of the link
+they used** when you [count the file](hosted.md#count-from-a-sales-or-booking-file).
+
+- Only names of links that are listed here leave the browser.
+- A week that keeps an earlier number of yours gets no link names from the file.
+- On days when a connected service tells us which link was used, the file is left out,
+  so the same sale never counts twice. A sale that is only in the file is then not
+  credited to a post.
+
+### See the result beside the post
+
+Riscontro shows what came through a link beside the post that carries it, here and
+under **What worked lately** on Home. You can also sort your posts by it. When the
+post with the most reach is not the one that brought the most, the page says so.
+
+Once two topics or two formats have at least two posts each with a counted link, the
+page adds up what each of them brought. A link that is in posts about different
+topics is left out there.
+
+How it knows which post carries a link, in this order:
+
+1. You choose the post under **Link**, then **Which post has this link?**
+2. The link is in the text of the post. This works for websites and newsletters with
+   a full feed, Substack, Medium, Ghost, Tumblr, YouTube descriptions, Bluesky,
+   Mastodon, podcast episodes, Vimeo and Qiita. Posts are checked once a day.
+3. One post on the same platform has the same title as the link.
+
+LinkedIn, X, Instagram and the others share no text, so choose the post there. A
+link that is in several posts shows its result beside each of them and says that
+they share it. The text of a post is read for your own links only and not stored.
+A short link hides the name, so share the full one.
+
+### Compare two posts
+
+After **Done**, open **Make the link for your next post** under **Content**. The new
+link leads to the same address as the first one, so both posts make the same offer.
+Once it is a week old, Home and Content show the results of both links over the same
+number of days, counted from the day each link was made. The comparison grows until
+28 days.
+
+- Nothing is shown before a full week, and no winner is named. With a few bookings,
+  one more or less changes the picture.
+- If your service was not read on all the days needed, for example because you
+  connected it later, Riscontro says that it cannot compare the two.
+- The offer stays for 28 days after **Done**. A suggestion about a post finds its
+  link when the link has the same name and platform as the post.
+
+### Test a link once
+
+A form inside a page, or a missing hidden field, can drop the name. You would only
+notice after weeks without results. So test each address once:
+
+1. Open **Link** under the name of the post, then **Open test link**.
+2. Book, answer or buy once. A purchase is a real one, so choose a free or cheap
+   product and refund it.
+3. Choose **Look for my test**. Riscontro asks the connected service and tells you
+   whether the name came back.
+
+The test link leads to the same address but carries the name `riscontro-test-` and
+eight characters. Results with such a name are left out of every daily count, also
+when you do not cancel them. Do not share this link. The test covers every post
+that leads to the same address. Test again after you change the form or the page.
+
+Two cases still count a test. Calendly names cannot be read above 100 bookings in
+28 days, so cancel the test there. A Cal.com webhook that your operator set up
+counts events as they happen.
+
+- Counts cover the last 28 days at each daily check, up to yesterday, and stay
+  after that. A cancelled booking is taken off again.
+- For each service you see how many results came through one of these links, how
+  many came without one, and how many could not be checked. A link shows a
+  dash instead of a zero until the service has been checked after you made it.
+- A deleted link still opens for people who have it. Its name is not used again,
+  so a new post never gets the results of an old one.
+- Only names of links that are listed here are kept. Other campaign names, guests and answers
   are read past.
 - Somebody can read a post today and book next month without the link. The page
   says how many came without one, and a low number does not mean a post failed.
@@ -231,6 +315,17 @@ Many people never use the link. Ask **How did you hear about me?** in your form
 or first call, then enter the numbers for each week under **Somebody told you how they
 found you**. They are shown separately, because the same person may also have
 used a link.
+
+## Send somebody a short review
+
+Open **Send somebody a short review** under the results of your links. Riscontro
+writes a short text for the period on screen: your weekly totals, the links that
+brought results, what could not be counted, your best post and the next suggestion.
+Change it, then copy or download it. Nothing is sent or published, and no link to
+your workspace is included.
+
+The text holds titles of your posts and links. It never holds names of people who
+booked, bought or wrote. Weeks without a number are counted as missing, not as zero.
 
 ## Followers and subscribers
 
@@ -285,6 +380,8 @@ post that takes off is the only thing that replaces it earlier.
 
 - Choose **Done** when you did it. After a week you see how your later posts
   compared with your usual result. Other things may explain a difference.
+- When the suggestion is about a post with a link, **Done** also offers to make the
+  link for your next post. See [compare two posts](#compare-two-posts).
 - Choose **Not for me** to get another one. It does not return for 26 weeks.
 - A finished suggestion rests for 12 weeks and one you left unanswered for 8.
 - Two or more bookings or enquiries through one [link](#see-what-a-post-led-to)

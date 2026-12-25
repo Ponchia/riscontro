@@ -16,14 +16,25 @@ const shortDate = (value) =>
     // A date from another year is unclear without it.
     ...(value.slice(0, 4) === new Date().toISOString().slice(0, 4) ? {} : { year: 'numeric' }),
   });
-const amount = (value) => value.toLocaleString();
+const amount = (value) => (value === null ? '—' : value.toLocaleString());
 const many = (n, word = 'post') => amount(n) + ' ' + word + (n === 1 ? '' : 's');
 const times = (value) => value.toFixed(1).replace(/\.0$/, '') + '×';
+const single = {
+  bookings: 'booking',
+  enquiries: 'enquiry',
+  calls: 'call',
+  orders: 'order',
+  signups: 'signup',
+};
+const outcomes = (n, goal) => amount(n) + ' ' + (n === 1 ? (single[goal] ?? goal) : goal);
+/** What the owner is really after, beside what the platform counts. */
+const ledText = ({ count, shared }, goal) =>
+  outcomes(count, goal) + ' through ' + (shared ? 'a link it shares with other posts' : 'its link');
 let period = 90,
   filter = '',
   order = 'newest';
 
-export function postLine(el, post, platforms) {
+export function postLine(el, post, platforms, goal) {
   const row = el('article', '', 'post');
   const main = el('div', '', 'post-main');
   let name;
@@ -70,6 +81,8 @@ export function postLine(el, post, platforms) {
         (post.counts[key] === 1 ? metricNames[key].slice(0, -1) : metricNames[key]),
     );
   result.append(el('small', figures.join(' · ') || 'No counts'));
+  if (goal && post.led && post.led.count !== null)
+    result.append(el('small', ledText(post.led, goal), post.led.count ? 'led up' : 'led'));
   row.append(main, result);
   return row;
 }
@@ -103,18 +116,183 @@ export const adviceOutcome = (result) =>
     : 'The ' + result.posts + ' comparable posts since then typically got ') +
   times(result.typical) +
   ' your usual result. Other things may explain the difference.';
-export function standouts(el, parent, report, limit = 3) {
+/** The same offer twice, over the same number of days. The numbers speak, not a verdict. */
+export const followText = ({ first, label, ready, compared }, goal) =>
+  compared
+    ? goal[0].toUpperCase() +
+      goal.slice(1) +
+      ' in the first ' +
+      compared.days +
+      ' days of each link: ' +
+      amount(compared.first) +
+      ' through “' +
+      first.label +
+      '”, ' +
+      amount(compared.next) +
+      ' through “' +
+      label +
+      '”. Small numbers change easily, and other things may explain the difference.'
+    : ready >= new Date().toISOString().slice(0, 10)
+      ? 'From ' +
+        shortDate(ready) +
+        ' we compare “' +
+        label +
+        '” with “' +
+        first.label +
+        '”, when its link is a week old.'
+      : 'We can’t compare “' +
+        label +
+        '” with “' +
+        first.label +
+        '”, because the service was not read on all the days we need.';
+/** A short review the owner can edit and send. It holds totals and names of the
+ * owner's own posts. What we do not know is said, never left out. */
+export function reviewText(
+  { goal, window, results, counted, posts, omitted, best, suggestion },
+  weeks,
+) {
+  const inside = weeks.filter(
+    (week) =>
+      week.from >= window.from &&
+      new Date(Date.parse(week.from) + 6 * 86400000).toISOString().slice(0, 10) <= window.to,
+  );
+  const known = inside.filter((week) => week.outcomes !== null);
+  // Weeks before the first number were never counted, so they are not missing.
+  const missing = inside.findLastIndex((week) => week.outcomes !== null) + 1 - known.length;
+  const lines = [
+    goal[0].toUpperCase() +
+      goal.slice(1) +
+      ' and posts ' +
+      // “Everything” starts long before the first post.
+      (Date.parse(window.to) - Date.parse(window.from) > 366 * 86400000
+        ? 'until '
+        : 'from ' + shortDate(window.from) + ' to ') +
+      shortDate(window.to),
+    '',
+    known.length
+      ? amount(known.reduce((sum, week) => sum + week.outcomes, 0)) +
+        ' ' +
+        goal +
+        ' in ' +
+        many(known.length, 'full week') +
+        '.' +
+        (missing ? ' ' + many(missing, 'week') + ' without a number.' : '')
+      : 'No weekly number of ' + goal + ' yet.',
+    many(posts.length + omitted) + ' published.',
+  ];
+  const used = results.links.filter((link) => link.count);
+  const sum = (key) => counted.reduce((total, entry) => total + (entry.names ? entry[key] : 0), 0);
+  // The weekly number can hold more than the services and files whose links we could check.
+  const checked = sum('through') + sum('without');
+  if (checked) {
+    lines.push('', 'We could check the link for ' + amount(checked) + ' of the ' + goal + ':');
+    for (const link of used.slice(0, 5))
+      lines.push('- “' + link.label + '” (' + link.where + '): ' + amount(link.count));
+    if (used.length > 5)
+      lines.push(
+        '- Other links: ' + amount(used.slice(5).reduce((sum, link) => sum + link.count, 0)),
+      );
+    if (sum('without')) lines.push('- None of these links: ' + amount(sum('without')));
+  }
+  if (sum('unknown'))
+    lines.push('For ' + amount(sum('unknown')) + ' we could not check which link was used.');
+  if (results.heard.length)
+    lines.push(
+      'When asked, people said: ' +
+        results.heard.map((h) => h.label + ' (' + amount(h.count) + ')').join(', ') +
+        '.',
+    );
+  if (best.length)
+    lines.push(
+      '',
+      'Best post compared with what is usual there: “' +
+        best[0].title +
+        '” (' +
+        best[0].label +
+        '), ' +
+        times(best[0].multiple) +
+        '.',
+    );
+  if (suggestion.key && !suggestion.done) lines.push('', 'Next: ' + suggestion.title + '.');
+  if (used.length)
+    lines.push('', 'A link shows the last step, not everything that led to the decision.');
+  return lines.join('\n');
+}
+export function standouts(el, parent, report, goal, limit = 3) {
   if (!report.best.length) {
     parent.append(el('p', report.suggestion.detail, 'hint'));
     return;
   }
   for (const post of report.best.slice(0, limit))
-    parent.append(postLine(el, post, report.platforms));
+    parent.append(postLine(el, post, report.platforms, goal));
+}
+/** What each topic or format brought. A single post says nothing about its topic. */
+export function ledByKind({ posts, results, goal }, kind) {
+  const saved = new Map(posts.map((post) => [post.id, post]));
+  const groups = new Map();
+  for (const link of results.links) {
+    if (link.count === null || !link.posts.length) continue;
+    const names = new Set(link.posts.map(({ id }) => saved.get(id)?.[kind]));
+    const [name] = names;
+    // A link in posts about different things belongs to none of them.
+    if (names.size > 1 || !name) continue;
+    const group = groups.get(name) ?? { count: 0, posts: new Set() };
+    group.count += link.count;
+    for (const { id } of link.posts) group.posts.add(id);
+    groups.set(name, group);
+  }
+  const rows = [...groups]
+    .filter(([, group]) => group.posts.size > 1)
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]));
+  if (rows.length < 2 || !rows[0][1].count) return '';
+  return (
+    'By ' +
+    kind +
+    ': ' +
+    rows
+      .slice(0, 5)
+      .map(
+        ([name, group]) =>
+          (kind === 'topic' ? '#' : '') +
+          name +
+          ' ' +
+          outcomes(group.count, goal) +
+          ' from ' +
+          many(group.posts.size),
+      )
+      .join(' · ') +
+    '.'
+  );
+}
+/** Reach and results often point to different posts. Say so when the numbers do. */
+export function contrast(posts, goal) {
+  const known = posts.filter((post) => post.led && post.led.count !== null && !post.led.shared);
+  const top = known.reduce((a, b) => (b.led.count > (a?.led.count ?? 1) ? b : a), undefined);
+  const seen = known
+    .filter((post) => post.multiple !== null)
+    .reduce((a, b) => (b.multiple > (a?.multiple ?? 0) ? b : a), undefined);
+  if (!top || !seen || seen === top || seen.led.count >= top.led.count) return '';
+  if (top.multiple !== null && top.multiple >= seen.multiple) return '';
+  return (
+    '“' +
+    top.title +
+    '” brought ' +
+    outcomes(top.led.count, goal) +
+    '. “' +
+    seen.title +
+    '” did better on ' +
+    seen.label +
+    ' (' +
+    times(seen.multiple) +
+    ') and brought ' +
+    amount(seen.led.count) +
+    '.'
+  );
 }
 
 export function contentPanel(
   parent,
-  { api, el, hint, box, field, button, form, download, run, changed },
+  { api, el, hint, box, field, button, form, download, run, changed, weeks },
 ) {
   const area = el('div', '', 'content-area');
   parent.append(area);
@@ -151,8 +329,10 @@ export function contentPanel(
     adviceAnswers(el, advice, report.suggestion, (value) =>
       run(() => act('content-advice', value, adviceNotes[value.answer])),
     );
-    if (report.adviceResult) advice.append(hint(adviceOutcome(report.adviceResult)));
+    if (report.followUp) advice.append(hint(followText(report.followUp, report.goal)));
+    else if (report.adviceResult) advice.append(hint(adviceOutcome(report.adviceResult)));
     area.append(advice);
+    if (report.next) nextLink(report);
     if (empty) {
       accounts(report, true);
       results(report);
@@ -180,12 +360,13 @@ export function contentPanel(
     };
     if (report.best.length) {
       area.append(el('h3', 'What did better than usual'));
-      standouts(el, area, report, 5);
+      standouts(el, area, report, report.goal, 5);
     }
     results(report);
     if (report.again.length) {
       area.append(el('h3', 'Worth sharing again'));
-      for (const post of report.again) area.append(postLine(el, post, report.platforms));
+      for (const post of report.again)
+        area.append(postLine(el, post, report.platforms, report.goal));
       area.append(
         hint(
           'Over four months old, and at least twice the usual result of everything in your library on that platform. Update it or adapt it for another channel.',
@@ -238,20 +419,35 @@ export function contentPanel(
     area.append(el('h3', 'What led to ' + goal));
     const lines = el('div', '', 'link-rows');
     area.append(lines);
-    for (const link of found.links) lines.append(linkLine(link));
-    const total = counted.filter((c) => c.names).reduce((sum, c) => sum + c.total, 0);
-    if (total)
+    const testable = counted.some((c) => c.names && c.active);
+    for (const link of found.links) {
+      const follow = report.followUps.find((f) => f.tag === link.tag);
+      lines.append(linkLine(link, goal, testable, follow, report));
+    }
+    const other = contrast(report.posts, goal);
+    if (other) area.append(el('p', other));
+    const kinds = ['topic', 'format'].map((kind) => ledByKind(report, kind)).filter(Boolean);
+    for (const line of kinds) area.append(el('p', line));
+    if (kinds.length)
+      area.append(hint('Only posts whose link was counted. Small numbers change easily.'));
+    const named = counted.filter((c) => c.names && c.total);
+    for (const { label, total, through, without, unknown } of named)
       area.append(
         hint(
-          amount(found.through) +
-            ' of ' +
-            amount(total) +
-            ' ' +
-            goal +
-            ' in this period came through a link made here. The others booked or wrote without one.',
+          [
+            label + ' · ' + amount(total) + ' ' + goal + ' in this period.',
+            amount(through) + ' came through one of these links.',
+            ...(without ? [amount(without) + ' came without one of these links.'] : []),
+            ...(unknown
+              ? ['For ' + amount(unknown) + ' we could not check which link was used.']
+              : []),
+          ].join(' '),
         ),
       );
-    else if (!found.links.length)
+    if (named.length) {
+      if (named.length > 1)
+        area.append(hint('The same person may appear in more than one service.'));
+    } else if (!found.links.length)
       area.append(
         hint(
           'Make a link for each post that points to your booking page, form or shop. We count the ' +
@@ -264,7 +460,8 @@ export function contentPanel(
         area.append(
           hint(label + ' doesn’t tell us which link somebody used. Ask them, and add it below.'),
         );
-      else if (setup && found.links.length && !found.through) area.append(hint(setup));
+      else if (setup && found.links.length && !found.through && !found.links.some((l) => l.tested))
+        area.append(hint(setup));
     if (!counted.length && found.links.length)
       area.append(
         hint(
@@ -273,7 +470,7 @@ export function contentPanel(
                 goal +
                 ' for each link, connect ' +
                 naming.join(' or ') +
-                ' under Sources.'
+                ' under Sources, or count a file that holds the link names.'
             : 'No service we read counts ' +
                 goal +
                 ' for each link yet. Ask people how they found you, and add it below.',
@@ -289,23 +486,91 @@ export function contentPanel(
         ),
       );
     makeLink(report);
+    keepLink(report);
     heard(report);
+    review(report);
   }
-  function linkLine(link) {
+  /** One test per address shows whether the booking page, form or shop keeps the name. */
+  function linkTest(more, link, goal) {
+    more.append(
+      hint(
+        link.tested
+          ? 'Tested on ' +
+              shortDate(link.tested) +
+              '. The name came back. Test again after you change the form or page.'
+          : 'Test this address once before you rely on it. Open the test link, ' +
+              (goal === 'orders'
+                ? 'buy something once and refund it. This is a real purchase, so use a free or cheap product.'
+                : 'book or answer once and cancel or delete it afterwards.') +
+              ' It has its own name and is never counted. Don’t share it.',
+      ),
+    );
+    const open = el('a', 'Open test link', 'button link');
+    open.href = link.test;
+    open.target = '_blank';
+    open.rel = 'noopener noreferrer';
+    more.append(open);
+    button(more, 'Look for my test', async () => {
+      const { found, looked } = await api('content-link-test', link.tag);
+      changed();
+      await refresh(
+        found
+          ? found + ' returned the name of your test. This link works, and the test is not counted.'
+          : looked
+              .map(({ label, arrived, setup }) =>
+                arrived === null
+                  ? 'We could not read ' + label + ' just now. Try again later.'
+                  : label +
+                    (arrived
+                      ? ' shows ' +
+                        amount(arrived) +
+                        ' new since yesterday, but none has the name of the test. ' +
+                        setup
+                      : ' shows nothing new since yesterday. It can take a few minutes to appear.'),
+              )
+              .join(' '),
+      );
+    });
+  }
+  function linkLine(link, goal, testable, follow, report) {
     const row = el('article', '', 'post');
     const main = el('div', '', 'post-main');
     main.append(
       el('strong', link.label),
-      el('small', link.where + ' · made ' + shortDate(link.created)),
+      el(
+        'small',
+        link.where +
+          (link.kept ? ' · your own link, added ' : ' · made ') +
+          shortDate(link.created) +
+          (link.tested
+            ? ' · tested ' + shortDate(link.tested)
+            : testable && !link.count
+              ? ' · not tested'
+              : ''),
+      ),
+      // A post with the same name says nothing new.
+      ...(link.posts.some((post) => post.title !== link.label)
+        ? [
+            el(
+              'small',
+              link.posts.length > 1
+                ? 'In ' + many(link.posts.length)
+                : 'In “' + link.posts[0].title + '”',
+            ),
+          ]
+        : []),
     );
     const result = el('div', '', 'post-result');
     result.append(el('b', amount(link.count), link.count ? 'up' : ''));
+    if (link.count === null) result.append(el('small', 'Not counted yet'));
     row.append(main, result);
     const more = box(row, 'Link');
     more.className = 'post-edit';
     const address = field(more, 'Use this in the post', 'link-' + link.tag, 'text', link.url);
     address.readOnly = true;
     address.onfocus = () => address.select();
+    if (follow) more.append(hint(followText(follow, goal)));
+    carrier(more, link, report);
     button(more, 'Copy link', async () => {
       await navigator.clipboard.writeText(link.url);
       await refresh('Link copied.');
@@ -313,7 +578,28 @@ export function contentPanel(
     button(more, 'Delete link', () =>
       act('content-unlink', link.tag, 'Link deleted here. It still opens for people who have it.'),
     );
+    if (testable) linkTest(more, link, goal);
     return row;
+  }
+  /** Most platforms show us the text of a post. For the others the owner can say it. */
+  function carrier(more, link, report) {
+    const owner = link.posts.find((post) => post.by === 'owner');
+    if (link.posts.some((post) => post.by === 'text')) {
+      more.append(hint('We found this link in the text of the post.'));
+      return;
+    }
+    const near = report.posts.filter(
+      (post) => link.platform === 'other' || post.platform === link.platform,
+    );
+    if (!near.length && !owner) return;
+    const choice = field(more, 'Which post has this link?', 'post-' + link.tag, [
+      ['', link.posts.length && !owner ? 'The one with the same name' : 'Not chosen'],
+      ...(owner && !near.some((post) => post.id === owner.id) ? [[owner.id, owner.title]] : []),
+      ...near.slice(0, 50).map((post) => [post.id, post.title + ' · ' + shortDate(post.published)]),
+    ]);
+    choice.value = owner?.id ?? '';
+    choice.onchange = () =>
+      run(() => act('content-link-post', { tag: link.tag, post: choice.value || null }, 'Saved.'));
   }
   const places = (report) => {
     const chosen = new Map(report.accounts.map((a) => [a.platform, a.label]));
@@ -322,29 +608,110 @@ export function contentPanel(
       if (id !== 'other') chosen.set(id, label);
     return [...chosen];
   };
+  async function saveLink({ label, platform }, where) {
+    const { url } = await api('content-link', { label, platform, ...where });
+    changed();
+    const copied = await navigator.clipboard.writeText(url).then(
+      () => true,
+      () => false,
+    );
+    await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
+  }
+  function linkFields(f, report, chosen, shared = false) {
+    const fields = el('div', '', 'split');
+    f.append(fields);
+    field(fields, shared ? 'Which post is it in?' : 'Which post is it for?', 'label').maxLength =
+      80;
+    const where = field(
+      fields,
+      shared ? 'Where did you share it?' : 'Where will you share it?',
+      'platform',
+      [...places(report), ['other', 'Somewhere else']],
+    );
+    if (chosen && [...where.options].some((option) => option.value === chosen))
+      where.value = chosen;
+  }
+  function review(report) {
+    const section = box(area, 'Send somebody a short review');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'For a partner, coach or client. Change or delete what they should not see. Nothing is sent or published from here.',
+      ),
+    );
+    const wrap = el('label', 'Your review');
+    const input = el('textarea');
+    input.rows = 14;
+    input.value = reviewText(report, weeks);
+    wrap.append(input);
+    section.append(wrap);
+    const status = hint('');
+    status.setAttribute('role', 'status');
+    button(section, 'Copy text', async () => {
+      try {
+        await navigator.clipboard.writeText(input.value);
+        status.textContent = 'Copied. Paste it into an email or a message.';
+      } catch {
+        input.select();
+        status.textContent = 'Your browser did not allow copying. The text is selected.';
+      }
+    });
+    button(section, 'Download', () => download('review.txt', input.value, 'text/plain'));
+    section.append(status);
+  }
+  /** Offered after "Done", so the new post can be compared with the one that worked. */
+  function nextLink(report) {
+    const { after, label, platform } = report.next;
+    const section = box(area, 'Make the link for your next post');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'It leads to the same address as the link of “' +
+          label +
+          '”. After a week we show the ' +
+          report.goal +
+          ' of both, over the same number of days.',
+      ),
+    );
+    const add = form(section, 'Make link', (v) => saveLink(v, { after }));
+    linkFields(add.f, report, platform);
+    add.end();
+  }
+  /** Most people have shared links before. Those posts should not start from nothing. */
+  function keepLink(report) {
+    const section = box(area, 'Count a link you already shared');
+    section.className = 'content-section';
+    section.append(
+      hint(
+        'For links with a campaign name (utm_campaign) of your own. The link stays as it is. ' +
+          'If several posts use the same name, they are counted together.',
+      ),
+    );
+    const add = form(section, 'Count this link', async (v) => {
+      const { name, soon } = await api('content-link-keep', v);
+      changed();
+      await refresh(
+        'We count “' +
+          name +
+          '” now. ' +
+          (soon
+            ? 'Results of the last four weeks appear in a few minutes.'
+            : 'Results appear after the next update.'),
+      );
+    });
+    linkFields(add.f, report, '', true);
+    const target = field(add.f, 'The whole link, as it is in the post', 'url');
+    target.placeholder = 'https://calendly.com/yourname/first-call?utm_campaign=spring';
+    target.maxLength = 600;
+    target.autocapitalize = 'off';
+    target.spellcheck = false;
+    add.end();
+  }
   function makeLink(report) {
     const section = box(area, 'Make a link for a post');
     section.className = 'content-section';
-    const add = form(section, 'Make link', async (v) => {
-      const { url } = await api('content-link', {
-        label: v.label,
-        platform: v.platform,
-        url: v.url,
-      });
-      changed();
-      const copied = await navigator.clipboard.writeText(url).then(
-        () => true,
-        () => false,
-      );
-      await refresh(copied ? 'Link made and copied: ' + url : 'Link made: ' + url);
-    });
-    const fields = el('div', '', 'split');
-    add.f.append(fields);
-    field(fields, 'Which post is it for?', 'label').maxLength = 80;
-    field(fields, 'Where will you share it?', 'platform', [
-      ...places(report),
-      ['other', 'Somewhere else'],
-    ]);
+    const add = form(section, 'Make link', (v) => saveLink(v, { url: v.url }));
+    linkFields(add.f, report);
     // Most people send everybody to one booking page or form.
     const last = report.results.links[0]?.target ?? '';
     const target = field(add.f, 'Your booking page, form or shop', 'url', 'text', last);
@@ -434,16 +801,19 @@ export function contentPanel(
       [
         ['newest', 'Newest first'],
         ['best', 'Best first'],
+        ...(report.posts.some((p) => p.led?.count) ? [['led', 'Most ' + report.goal]] : []),
       ],
       order,
     );
+    if (!sort.value) sort.value = order = 'newest';
     let shown = 15;
     function fill() {
       list.replaceChildren();
       const rows = report.posts.filter((p) => !filter || p.platform === filter);
       if (order === 'best') rows.sort((a, b) => (b.multiple ?? -1) - (a.multiple ?? -1));
+      if (order === 'led') rows.sort((a, b) => (b.led?.count ?? -1) - (a.led?.count ?? -1));
       for (const post of rows.slice(0, shown)) {
-        const row = postLine(el, post, report.platforms);
+        const row = postLine(el, post, report.platforms, report.goal);
         const edit = box(row, 'Edit');
         edit.className = 'post-edit';
         const topic = form(edit, 'Save', (v) =>

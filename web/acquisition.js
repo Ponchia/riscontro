@@ -263,6 +263,49 @@ const prompts = {
       'Testez l’action principale sur un téléphone et vérifiez que l’événement est enregistré.',
     rise: 'Cherchez un changement récent dans Tendances. Vérifiez la prochaine semaine complète avant de tirer des conclusions.',
   },
+  es: {
+    title: 'Para revisar esta semana',
+    compare: 'Comparar resultados',
+    campaign: 'Campaña',
+    channel: 'Canal',
+    profile: 'Ficha del negocio',
+    sessions: 'Sesiones',
+    goals: 'Eventos de objetivo',
+    key_events: 'Eventos clave',
+    call_clicks: 'Clics en el botón de llamada',
+    website_clicks: 'Clics al sitio web',
+    direction_requests: 'Solicitudes de indicaciones',
+    phone:
+      'Revisa el número de teléfono y el horario de la ficha. Un clic no confirma una llamada.',
+    route: 'Revisa el punto en el mapa y las indicaciones para llegar a la entrada.',
+    link: 'Prueba desde un móvil el enlace de la ficha a tu sitio.',
+    traffic:
+      'Revisa la página de destino y los enlaces que compartiste. Comprueba si cambió la forma de medir el tráfico.',
+    event:
+      'Prueba la acción principal en un móvil y comprueba que el evento aparece en las estadísticas.',
+    rise: 'Busca un cambio reciente en Tendencias. Revisa la próxima semana completa antes de sacar conclusiones.',
+  },
+  pt: {
+    title: 'Para conferir esta semana',
+    compare: 'Comparar resultados',
+    campaign: 'Campanha',
+    channel: 'Canal',
+    profile: 'Perfil da empresa',
+    sessions: 'Sessões',
+    goals: 'Eventos de meta',
+    key_events: 'Eventos principais',
+    call_clicks: 'Cliques no botão de ligação',
+    website_clicks: 'Cliques no site',
+    direction_requests: 'Pedidos de rota',
+    phone:
+      'Confira o telefone e o horário de funcionamento no perfil. Um clique não confirma uma ligação.',
+    route: 'Confira o ponto no mapa e a rota até a entrada.',
+    link: 'Teste em um celular o link do perfil para o site.',
+    traffic:
+      'Confira a página de destino e os links que você compartilhou. Veja se a forma de medir o tráfego mudou.',
+    event: 'Teste a ação principal em um celular e confira se o evento aparece nas estatísticas.',
+    rise: 'Procure uma mudança recente em Tendências. Confira a próxima semana completa antes de tirar conclusões.',
+  },
 };
 const names = prompts.en;
 const format = (n) => (n == null ? '—' : n.toLocaleString());

@@ -27,6 +27,12 @@ const origins = new Set([
   'api.hubapi.com',
   'www.eventbriteapi.com',
   'api.polar.sh',
+  'api.savvycal.com',
+  'tidycal.com',
+  'public-api.luma.com',
+  'developers.teachable.com',
+  'api.opencollective.com',
+  'api.paddle.com',
 ]);
 export async function remote(
   fetcher: Fetcher | undefined,

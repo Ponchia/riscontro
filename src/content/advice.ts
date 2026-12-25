@@ -107,6 +107,9 @@ export function answerAdvice(db: DatabaseSync, workspace: string, input: unknown
       .run(parsed.data.answer, dateInZone(now), workspace, parsed.data.key).changes;
   if (!changed) throw new RiscontroError('CONFIG', 'This suggestion changed. Reload the page.');
 }
+/** What the owner did lately, newest first. */
+export const doneSince = (db: DatabaseSync, workspace: string, day: string) =>
+  rows(db, workspace).filter((row) => row.state === 'done' && row.day >= day);
 export interface AdviceResult {
   title: string;
   day: string;

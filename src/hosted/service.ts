@@ -17,7 +17,8 @@ import { pagePreview, publicPage } from './page.js';
 import { weekAnswer, weekPage } from './note.js';
 import { recordVisit } from './pilot.js';
 import { receive, snapshot, prefs as reportingPrefs } from './signals.js';
-import { eventHook, billingHook, linkedinHook } from './hooks.js';
+import { eventHook, billingHook, linkedinHook, paymentHook } from './hooks.js';
+import type { PaymentSource } from './payments.js';
 import type { Fetcher } from '../http.js';
 
 const prefs = z.strictObject({ weekly: z.boolean(), alerts: z.boolean(), paused: z.boolean() });
@@ -110,6 +111,8 @@ export class HostedService {
       if (path === '/hooks/billing') return billingHook(req, this.users, now, this.fetcher);
       const hook = path.match(/^\/hooks\/(cal|sponsors)\/([a-f0-9-]{36})$/);
       if (hook) return eventHook(req, this.users, hook[1] as 'cal' | 'sponsors', hook[2]!, now);
+      const paid = path.match(/^\/hooks\/(kofi|buymeacoffee|payhip)\/([a-f0-9-]{36})$/);
+      if (paid) return paymentHook(req, this.users, paid[1] as PaymentSource, paid[2]!, now);
       return error(404, 'Unknown hook.');
     }
     const week = path.match(/^\/w\/([A-Za-z0-9_-]{22})$/)?.[1];
@@ -164,9 +167,14 @@ export class HostedService {
       if (
         path === '/account/tools' ||
         (path === '/account/totals' &&
-          ['audit', 'import', 'package-history', 'repair', 'content-import'].includes(
-            String((input as { action?: unknown })?.action),
-          ))
+          [
+            'audit',
+            'import',
+            'package-history',
+            'repair',
+            'content-import',
+            'content-names-save',
+          ].includes(String((input as { action?: unknown })?.action)))
       ) {
         try {
           return Response.json(

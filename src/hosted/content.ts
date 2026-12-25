@@ -17,8 +17,23 @@ import {
 import { contentReport } from '../content/report.js';
 import { answerAdvice } from '../content/advice.js';
 import { ownerAdvice } from './advice.js';
-import { addLink, heardPlaces, linkReport, removeLink, saveHeard } from '../content/links.js';
-import { isOutcomeSource, linkSources, outcomeSources, type OutcomeSource } from './outcomes.js';
+import {
+  addLink,
+  chooseLinkPost,
+  heardPlaces,
+  keepLink,
+  ledByPost,
+  linkPosts,
+  linkReport,
+  linkTags,
+  linkTarget,
+  removeLink,
+  saveFileResults,
+  saveHeard,
+  saveLinkTests,
+  testName,
+} from '../content/links.js';
+import { goalSources, linkSources, outcomes, outcomeSources } from './outcomes.js';
 import { dateInZone } from '../time.js';
 import {
   choosePlatform,
@@ -34,7 +49,7 @@ import {
 } from '../content/platforms.js';
 import { keyStates, postStates, serviceName, testText } from '../integrations.js';
 import { isKeyed, keyedAccounts, keyedIds, keyedPlatforms } from '../content/keyed.js';
-import { canStore, contentKey, forgetContentKey, storeContentKey } from './vault.js';
+import { canStore, contentKey, forgetContentKey, storeContentKey, toolsFor } from './vault.js';
 import { pageDraft, savePage } from './page.js';
 import { prefs } from './signals.js';
 import { object, text } from '../validation.js';
@@ -90,26 +105,47 @@ export async function contentCommand(
         value,
       );
       const report = contentReport(db, id, now, days, true);
-      const { advice, result } = ownerAdvice(users, owner, now, days === 90 ? report : undefined);
+      const { advice, result, followUp, followUps, next } = ownerAdvice(
+        users,
+        owner,
+        now,
+        days === 90 ? report : undefined,
+      );
       const { suggestions: _, ...rest } = report;
+      const results = hasWeeks(owner) ? linked(users, owner, report.window) : undefined;
+      const carried = linkPosts(db, id);
+      const led = ledByPost(results?.results.links ?? [], carried);
+      const credited = (posts: typeof report.posts) =>
+        posts.map((post) => ({ ...post, led: led.get(post.id) }));
       return {
         ...rest,
+        best: credited(report.best),
+        again: credited(report.again),
         suggestion: advice,
         adviceResult: result,
-        posts: report.posts.slice(0, shownPosts),
+        followUp,
+        followUps,
+        next,
+        posts: credited(report.posts.slice(0, shownPosts)),
         omitted: Math.max(0, report.posts.length - shownPosts),
         available: platformChoices,
         youtubeHandles: !!users.services.youtubeKey,
         keyed: canStore(users) ? keyedChoices : [],
         manual: manualPlatforms,
-        ...(hasWeeks(owner)
+        ...(results
           ? {
               goal: owner.goal,
               heardPlaces,
-              results: linkReport(db, id, report.window.from, report.window.to),
-              counted: counted(users, owner, report.window),
-              naming: (Object.keys(linkSources) as OutcomeSource[])
-                .filter((source) => outcomeSources[source].goal === owner.goal)
+              counted: results.counted,
+              results: {
+                ...results.results,
+                links: results.results.links.map((link) => ({
+                  ...link,
+                  posts: carried.get(link.tag) ?? [],
+                })),
+              },
+              naming: goalSources(owner.goal)
+                .filter((source) => Object.hasOwn(linkSources, source))
                 .map(serviceName),
             }
           : {}),
@@ -118,11 +154,43 @@ export async function contentCommand(
     case 'content-advice':
       answerAdvice(db, id, value, now);
       break;
+    case 'content-link-post':
+      chooseLinkPost(db, id, value);
+      break;
     case 'content-link':
       invariant(hasWeeks(owner), 'Choose a result to count first.');
       return addLink(db, id, value, dateInZone(now));
+    case 'content-link-keep': {
+      invariant(hasWeeks(owner), 'Choose a result to count first.');
+      const kept = keepLink(db, id, value, dateInZone(now));
+      // It is out there already, so its last weeks can be read now. A failed read keeps its wait.
+      const soon = users.spend(id, 'linkKeep', +now, 10);
+      const services = connected(users, owner).filter((s) => Object.hasOwn(linkSources, s));
+      if (soon)
+        for (const source of services)
+          db.prepare(
+            'UPDATE jobs SET due=MIN(due,?) WHERE workspace=? AND source=? AND issue IS NULL',
+          ).run(+now, id, source);
+      return { ...kept, soon: soon && services.length > 0 };
+    }
+    case 'content-link-test':
+      return findTest(users, owner, read(z.string().check(z.maxLength(60)), value), now, fetcher);
     case 'content-unlink':
       removeLink(db, id, read(z.string().check(z.maxLength(60)), value));
+      break;
+    case 'content-names': {
+      // The browser looks for these in the owner's file. What else it holds stays there.
+      const { read: seen } = linkReport(db, id, '0000', '9999', goalSources(owner.goal));
+      return {
+        names: [...linkTags(db, id)],
+        services: Object.keys(seen).map((source) => serviceName(source)),
+      };
+    }
+    case 'content-names-save':
+      invariant(hasWeeks(owner), 'Choose a result to count first.');
+      if (!users.spend(id, 'contentImport', +now, 60))
+        throw new RiscontroError('CONFIG', 'Import limit reached for today.');
+      saveFileResults(db, id, value, dateInZone(now));
       break;
     case 'content-heard':
       invariant(hasWeeks(owner), 'Choose a result to count first.');
@@ -234,25 +302,95 @@ export async function contentCommand(
   }
   return { saved: true };
 }
-/** Services that count the owner's result, and whether each one names the link behind it. */
-function counted(users: Accounts, owner: Owner, window: { from: string; to: string }) {
-  const total = users.db.prepare(
+/** Connected services that count this owner's goal. */
+const connected = (users: Accounts, owner: Owner) => {
+  const active = new Set(
+    users.db
+      .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1')
+      .all(owner.id)
+      .map((row) => String(row.source)),
+  );
+  return goalSources(owner.goal).filter((source) => active.has(source));
+};
+/** Asks each connected service whether the owner's own test came back with its name. */
+async function findTest(users: Accounts, owner: Owner, tag: string, now: Date, fetcher?: Fetcher) {
+  const { db } = users,
+    id = owner.id;
+  const target = linkTarget(db, id, tag);
+  if (!target) throw new RiscontroError('NOT_FOUND', 'This link was deleted.');
+  if (prefs(users, id).stop)
+    throw new RiscontroError('CONFIG', 'Allow connections in Settings first.');
+  const services = connected(users, owner).filter((source) => Object.hasOwn(linkSources, source));
+  if (!services.length)
+    throw new RiscontroError('CONFIG', 'Connect the service behind this link under Sources first.');
+  if (!users.spend(id, 'linkTest', +now, 24))
+    throw new RiscontroError('CONFIG', 'Too many checks today. The daily update looks again.');
+  const tools = toolsFor(users, owner),
+    tags = linkTags(db, id);
+  const looked = [];
+  for (const source of services) {
+    const label = serviceName(source);
+    try {
+      const { tests, rows } = await outcomes(source, tools, now, fetcher, tags, true);
+      invariant(users.active(id), 'Sign in again.');
+      saveLinkTests(db, id, source, tests);
+      if (tests.has(testName(target))) return { found: label, looked: [] };
+      const arrived = rows.reduce((sum, row) => sum + row.count, 0);
+      looked.push({ label, arrived, setup: linkSources[source] });
+    } catch (error) {
+      if (!users.active(id)) throw error;
+      looked.push({ label, arrived: null, setup: '' });
+    }
+  }
+  return { found: null, looked };
+}
+/** Results per link, and how much of each service's total we could check for links.
+ * A total without that check is unknown, never "without a link". */
+function linked(users: Accounts, owner: Owner, window: { from: string; to: string }) {
+  const sources = goalSources(owner.goal);
+  const { read, file, ...results } = linkReport(
+    users.db,
+    owner.id,
+    window.from,
+    window.to,
+    sources,
+  );
+  const sum = users.db.prepare(
     "SELECT SUM(count) AS n FROM daily WHERE workspace=? AND source=? AND metric=? AND tag='' AND day BETWEEN ? AND ?",
   );
-  return users.db
-    .prepare('SELECT source FROM jobs WHERE workspace=? AND enabled=1 ORDER BY source')
-    .all(owner.id)
-    .map((row) => String(row.source))
-    .filter((source): source is OutcomeSource => isOutcomeSource(source))
-    .filter((source) => outcomeSources[source].goal === owner.goal)
-    .map((source) => ({
-      label: serviceName(source),
-      total: Number(
-        total.get(owner.id, source, outcomeSources[source].metric, window.from, window.to)?.n ?? 0,
-      ),
-      names: Object.hasOwn(linkSources, source),
-      setup: linkSources[source] ?? '',
-    }));
+  const total = (source: (typeof sources)[number], from: string, to: string) =>
+    Number(sum.get(owner.id, source, outcomeSources[source].metric, from, to)?.n ?? 0);
+  const active = new Set(connected(users, owner));
+  const counted = sources
+    .map((source) => {
+      const all = total(source, window.from, window.to),
+        span = read[source];
+      const checked = span ? total(source, span.first, span.last) : 0;
+      return {
+        label: serviceName(source),
+        total: all,
+        names: Object.hasOwn(linkSources, source),
+        setup: linkSources[source] ?? '',
+        through: span?.through ?? 0,
+        without: Math.max(0, checked - (span?.through ?? 0)),
+        unknown: all - checked,
+        active: active.has(source),
+      };
+    })
+    // A service that was disconnected keeps its earlier results.
+    .filter((entry) => entry.active || entry.total);
+  if (file.total)
+    counted.push({
+      label: 'Imported files',
+      total: file.total,
+      names: true,
+      setup: '',
+      through: file.through,
+      without: Math.max(0, file.total - file.through),
+      unknown: 0,
+      active: false,
+    });
+  return { results, counted };
 }
 function allowance(users: Accounts, platform: string, now: Date) {
   const daily = isPlatform(platform) && (platforms[platform] as Platform).daily;

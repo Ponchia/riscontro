@@ -75,6 +75,38 @@ const labels = {
     settings: 'Préférences',
     spaces: 'Espaces de travail',
   },
+  es: {
+    home: 'Inicio',
+    content: 'Contenidos',
+    sources: 'Fuentes',
+    account: 'Ajustes',
+    overview: 'En breve',
+    review: 'Resumen semanal',
+    trends: 'Tendencias',
+    acquisition: 'Adquisición',
+    portfolio: 'Panorama',
+    connections: 'Conexiones',
+    imports: 'Importar datos',
+    campaigns: 'Campañas',
+    settings: 'Preferencias',
+    spaces: 'Espacios de trabajo',
+  },
+  pt: {
+    home: 'Início',
+    content: 'Conteúdos',
+    sources: 'Fontes',
+    account: 'Configurações',
+    overview: 'Em resumo',
+    review: 'Resumo semanal',
+    trends: 'Tendências',
+    acquisition: 'Aquisição',
+    portfolio: 'Panorama',
+    connections: 'Conexões',
+    imports: 'Importar dados',
+    campaigns: 'Campanhas',
+    settings: 'Preferências',
+    spaces: 'Espaços de trabalho',
+  },
 };
 const sectionOf = (page) => Object.keys(sections).find((key) => sections[key].includes(page));
 // Returns our own page name, never the text from the address bar.
@@ -113,6 +145,16 @@ const names = {
   hubspot: 'HubSpot contacts',
   eventbrite: 'Eventbrite',
   polar: 'Polar',
+  savvycal: 'SavvyCal',
+  tidycal: 'TidyCal',
+  luma: 'Luma',
+  teachable: 'Teachable',
+  opencollective: 'Open Collective',
+  stripelinks: 'Stripe Payment Links',
+  paddle: 'Paddle',
+  kofi: 'Ko-fi',
+  buymeacoffee: 'Buy Me a Coffee',
+  payhip: 'Payhip',
   dependents: 'Package dependents',
   health: 'Website health',
   mailchimp: 'Mailchimp',
@@ -315,6 +357,7 @@ export function workspace(model, request, load, run, resume) {
         form,
         download,
         run,
+        weeks: r?.weeks ?? [],
         changed: () => {
           stale = true;
         },
@@ -477,7 +520,7 @@ export function workspace(model, request, load, run, resume) {
           (s.source === 'matomo' && s.metric === 'visits')) &&
           model.source === 'manual') ||
         ((s.source === 'forms' || s.source === 'netlify') && s.metric === model.goal) ||
-        (['cal', 'calcom', 'calendly', 'acuity'].includes(s.source) &&
+        (['cal', 'calcom', 'calendly', 'acuity', 'savvycal', 'tidycal'].includes(s.source) &&
           model.goal === 'bookings' &&
           s.metric === 'bookings') ||
         ([
@@ -489,6 +532,11 @@ export function workspace(model, request, load, run, resume) {
           'gumroad',
           'polar',
           'eventbrite',
+          'luma',
+          'teachable',
+          'opencollective',
+          'stripelinks',
+          'paddle',
         ].includes(s.source) &&
           s.metric === model.goal) ||
         (s.source === 'plausible' && s.metric === 'goals');
@@ -807,9 +855,19 @@ export function workspace(model, request, load, run, resume) {
       }
     }
     if (!p.keys) return;
+    const hook = (source) => location.origin + '/hooks/' + source + '/' + p.id;
     for (const source of p.keys.saved) {
       const row = el('div', '', 'metric-row');
-      row.append(el('strong', title(source)), el('small', 'Your own key, stored encrypted'));
+      const calls = p.keys.calls.includes(source);
+      row.append(
+        el('strong', title(source)),
+        el('small', calls ? 'Waits for payments' : 'Your own key, stored encrypted'),
+      );
+      if (calls) {
+        const address = field(row, 'Webhook address', 'hook-' + source, 'text', hook(source));
+        address.readOnly = true;
+        address.onfocus = () => address.select();
+      }
       button(row, 'Forget ' + title(source) + ' key', () =>
         save('forget-key', source, 'Key deleted. Saved readings stay in place.'),
       );
@@ -821,10 +879,15 @@ export function workspace(model, request, load, run, resume) {
     );
     const add = form(section, 'Test and save', (v) =>
       save('key', v, (result) =>
-        result.fills
+        result.waits
           ? title(v.source) +
-            ' connected. It fills weeks you have not entered yourself. Your own numbers stay.'
-          : title(v.source) + ' connected. The first check is queued.',
+            ' saved. Copy its webhook address from the list above into ' +
+            title(v.source) +
+            '.'
+          : result.fills
+            ? title(v.source) +
+              ' connected. It fills weeks you have not entered yourself. Your own numbers stay.'
+            : title(v.source) + ' connected. The first check is queued.',
       ),
     );
     const source = field(
@@ -855,20 +918,40 @@ export function workspace(model, request, load, run, resume) {
       eventbrite:
         'In Eventbrite open Account settings, then Developer links, then API keys, and copy the private token.',
       polar: 'In Polar create an organization access token with orders:read only.',
+      savvycal:
+        'In SavvyCal open Settings, then Developer settings, and create a personal access token.',
+      tidycal:
+        'In TidyCal open Integrations, Advanced, Manage API keys, and create a personal token.',
+      luma: 'In Luma open the settings of your calendar, then API keys. A key covers one calendar.',
+      teachable: 'In Teachable open Settings, then API, and create a key.',
+      opencollective:
+        'Paste the address of your public page. No key is needed. We count new contributions.',
+      stripelinks:
+        'In Stripe create a restricted key with read access to Checkout Sessions only. We count paid orders through your payment links.',
+      paddle:
+        'In Paddle open Developer tools, then Authentication, and create an API key with transaction read access only.',
+      kofi: 'In Ko-fi open More, then API, then Webhooks, and copy the verification token.',
+      buymeacoffee:
+        'In Buy Me a Coffee open Integrations, create a webhook and copy its signing secret.',
+      payhip:
+        'In Payhip open Settings, then Developer, and copy the API key. We keep only a fingerprint of it.',
       slack: 'Create an incoming webhook for one channel. Alerts go there instead of email.',
     };
     source.onchange = () => {
       area.replaceChildren(
         hint([guides[source.value], p.keys.states?.[source.value]].filter(Boolean).join(' ')),
       );
-      const key = field(
-        area,
-        source.value === 'slack' ? 'Webhook address' : 'Key',
-        'key',
-        'password',
-      );
-      key.autocomplete = 'off';
-      key.maxLength = 2000;
+      if (source.value === 'opencollective') field(area, 'Public page', 'page');
+      else {
+        const key = field(
+          area,
+          source.value === 'slack' ? 'Webhook address' : 'Key',
+          'key',
+          'password',
+        );
+        key.autocomplete = 'off';
+        key.maxLength = 2000;
+      }
       if (source.value === 'plausible') {
         field(
           area,
@@ -888,12 +971,32 @@ export function workspace(model, request, load, run, resume) {
           ['us', 'Standard (US)'],
           ['eu', 'Europe'],
         ]);
-      if (['calcom', 'tally', 'gumroad', 'acuity', 'fillout', 'eventbrite'].includes(source.value))
+      if (
+        [
+          'calcom',
+          'tally',
+          'gumroad',
+          'acuity',
+          'fillout',
+          'eventbrite',
+          'savvycal',
+          'tidycal',
+          'luma',
+          'teachable',
+        ].includes(source.value)
+      )
         area.append(
           hint(
             'This kind of key can also make changes in ' +
               title(source.value) +
               '. We only read with it. Create one just for this, so you can remove it any time.',
+          ),
+        );
+      if (p.keys.calls.includes(source.value))
+        area.append(
+          hint(
+            title(source.value) +
+              ' reports each new payment and cannot list earlier ones. It must be able to reach this workspace from the internet. Otherwise download your payments there and use Import past weeks.',
           ),
         );
       if (!['plausible', 'umami', 'stripe', 'slack'].includes(source.value))
@@ -1371,6 +1474,8 @@ export function workspace(model, request, load, run, resume) {
         ['it', 'Italiano'],
         ['de', 'Deutsch'],
         ['fr', 'Français'],
+        ['es', 'Español'],
+        ['pt', 'Português (Brasil)'],
       ],
       set.language,
     );

@@ -6,7 +6,6 @@ import { isPublicRegistry, isCurrentOnly } from './collectors/context.js';
 import type { Config, Provider, Resource } from './config.js';
 import { RiscontroError, safeError } from './errors.js';
 import { HttpClient, type Fetcher } from './http.js';
-import type { Run } from './model.js';
 import { Store } from './storage/store.js';
 import type { PublicReadJob } from './public-reads.js';
 import { selectCollectionJobs } from './plan.js';
@@ -307,9 +306,6 @@ export async function sync(
   if (options.rotate) await store.setSetting(cursorKey, String((cursor + selected.length) % total));
   return results;
 }
-export function expectedGroups(config: Config): Map<string, string[]> {
-  return new Map(config.resources.map((r) => [r.id, groups(r)]));
-}
 export async function doctor(
   config: Config,
   store: Store,
@@ -563,9 +559,4 @@ export async function probe(config: Config, secrets: Secrets, options: SyncOptio
     omittedJobs: Math.max(0, selected.length - maximum),
     results,
   };
-}
-export function latestSuccessful(runs: Run[], resourceId: string, group: string): Run | undefined {
-  return runs.find(
-    (r) => r.resourceId === resourceId && r.group === group && r.status === 'success',
-  );
 }

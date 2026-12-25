@@ -98,7 +98,7 @@ export async function pilotReport(root: string, db: DatabaseSync, now: Date): Pr
       posts: one('SELECT count(*) AS n FROM content_items WHERE workspace=?', id),
       links: one('SELECT count(*) AS n FROM content_links WHERE workspace=?', id),
       results: one(
-        "SELECT SUM(count) AS n FROM content_results WHERE workspace=? AND source<>'heard'",
+        "SELECT SUM(count) AS n FROM content_results WHERE workspace=? AND source<>'heard' AND tag<>''",
         id,
       ),
       answered: one(
