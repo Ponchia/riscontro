@@ -25,7 +25,7 @@ yourself. Counting what a post led to and the weekly suggestion need it. The
 command line compares posts on your machine. Try it with sample data:
 
 ```sh
-npx -y @ponchia/riscontro@0.2.0-beta.7 content --demo
+npx -y @ponchia/riscontro content --demo
 ```
 
 Website owners can [connect Search Console](docs/hosted.md#connect-search-console),
@@ -47,17 +47,18 @@ to change. The included demo lets you try that question with fictional data.
 
 MIT licensed · Local or self-hosted · Node.js 24.15+ · Public beta
 
-**New in [beta.7](https://github.com/Ponchia/riscontro/releases/tag/v0.2.0-beta.7)**
+**New in beta.8** ([all changes](CHANGELOG.md))
 
-Compare your posts, videos and newsletters from the command line. The browser
-workspace links them to bookings and enquiries. Matomo visits from search,
-social networks and AI assistants are now shown too.
+The browser workspace counts bookings, registrations and sales from more
+services, or from a file you download, and shows beside each post what came
+through its link. It writes weekly summaries in Spanish and Portuguese too.
+[See which integrations were tested](docs/integrations.md) with a real account.
 
 [Check package registries, Helm charts and search visibility](https://docs.zeno.observer/riscontro/sources/)
 with a read-only demo. It runs in memory with Node.js 24.15 or newer.
 
 ```sh
-npx -y @ponchia/riscontro@0.2.0-beta.7 channels bronto-ui --demo
+npx -y @ponchia/riscontro channels bronto-ui --demo
 ```
 
 **Try the npm demo in an empty directory.** Open the
@@ -65,7 +66,7 @@ loopback URL printed by the CLI and enter its session token there.
 The dashboard uses synthetic data and creates local files in `.riscontro/`.
 
 ```sh
-npx -y @ponchia/riscontro@0.2.0-beta.7 demo --scenario evidence --serve
+npx -y @ponchia/riscontro demo --scenario evidence --serve
 ```
 
 Or [inspect the two seven-day windows online](https://docs.zeno.observer/riscontro/release-review/).
@@ -86,7 +87,7 @@ keys, database file or background collection.
   "mcpServers": {
     "riscontro": {
       "command": "npx",
-      "args": ["-y", "@ponchia/riscontro@0.2.0-beta.7", "mcp", "--demo"]
+      "args": ["-y", "@ponchia/riscontro", "mcp", "--demo"]
     }
   }
 }
@@ -105,10 +106,11 @@ whole installation. You choose the client, database and collection schedule.
 
 ## Install
 
-To use the CLI and library in a project, start with the pinned beta.
+To use the CLI and library in a project, install the newest beta. The command
+saves its exact version.
 
 ```sh
-npm install --save-exact @ponchia/riscontro@0.2.0-beta.7
+npm install --save-exact @ponchia/riscontro
 npx riscontro demo --scenario evidence
 npx riscontro mcp-config --db .riscontro/demo-evidence.db
 ```
@@ -165,13 +167,13 @@ node dist/cli.js impact bronto-ui --peer bronto-annotations --demo
 ## Run the complete demo
 
 To install from a verified archive, download the archive and checksum from the
-[GitHub prerelease](https://github.com/Ponchia/riscontro/releases/tag/v0.2.0-beta.7)
+newest [GitHub prerelease](https://github.com/Ponchia/riscontro/releases)
 into an empty directory. Verify and install it, then run either demo without
 an MCP client or provider credentials.
 
 ```sh
 sha256sum --check SHA256SUMS.txt
-npm install --ignore-scripts ./ponchia-riscontro-0.2.0-beta.7.tgz
+npm install --ignore-scripts ./ponchia-riscontro-*.tgz
 npx riscontro release-review --demo --metric github.views
 npx riscontro channels bronto-ui --demo
 npx riscontro channels personal --demo --json
