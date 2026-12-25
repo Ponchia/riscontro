@@ -19,7 +19,7 @@ not a visitor tracking product. Read [docs/README.md](docs/README.md) before cha
 
 Run `npm run check`, `npm run test:browser`, `npm run test:d1` and
 `npm run worker:check`. On the maintainer workspace, also use
-`repo-instruction-audit --repo .` and its `box-test-run --` wrapper when available.
+`repo-instruction-audit --repo .` and the `spatial run --` wrapper when available.
 Those maintainer helpers are not prerequisites for external contributors.
 Run `git status --short --branch` before editing. Do not overwrite parallel work.
 
