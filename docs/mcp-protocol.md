@@ -174,11 +174,10 @@ harmless reads over HTTP and stdio. They check strict arguments, output bounds,
 source fidelity, missing values, revision conflicts, frozen-review evidence,
 failure redaction, no report writes, stdio shutdown, explicit HTTP protocol negotiation,
 and SDK automatic fallback. The Worker contract gate also rejects any classic
-Zod or Node transport dependency in its bundle. Run them through the
-maintainer's normal test wrapper:
+Zod or Node transport dependency in its bundle. Run them with:
 
 ```sh
-box-test-run -- node --import tsx --test tests/mcp.test.ts
+node --import tsx --test tests/mcp.test.ts
 ```
 
 These tests exercise synthetic local evidence. They are not a claim of external
