@@ -79,10 +79,10 @@ one commit.
 
 1. On `dev`, update `package.json`, the lockfile, `server.json`, the CHANGELOG
    and "New in" in the README together through a normal pull request.
-2. Open the release pull request and merge it with a squash. When `main` holds a
-   commit that `dev` lacks, the two can conflict. Open the pull request from a
-   branch of `dev` that merges `main`, and check that `git diff` shows no
-   difference between that branch and `dev`. Give the squash commit
+2. Open the release pull request from `dev` and merge it with a squash. CI
+   refuses any other branch. When `main` holds a commit that `dev` lacks, the two
+   can conflict. Then merge `main` into a branch of `dev` first, and land that
+   branch on `dev` with a merge commit as in step 4. Give the squash commit
    its subject and body explicitly. The repository's default squash message
    lists every squashed commit, which `dev` needs (see below), but a release
    commit carries only the CHANGELOG section:
