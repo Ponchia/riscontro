@@ -119,8 +119,8 @@ customer identifiers and private URLs out of uploads and campaign names.
 - Under **Preferences**, choose four or eight weeks per comparison and
   enter closure Mondays. A missing or closed week blocks the comparison.
   Fewer than five outcomes in either period gets a low-volume warning.
-  Website summaries and navigation support English, Italian, German and
-  French. Detailed controls, provider labels and source alerts use English.
+  Website summaries and navigation support English, Italian, German,
+  French, Spanish and Portuguese. Detailed controls, provider labels and source alerts use English.
 - In **Campaigns**, generate a unique link on your site. Use a public path
   and a distinct lowercase ID for each placement, up to 24. Import
   `campaign,sessions` or `campaign,goals` using that ID as the tag.
@@ -148,8 +148,8 @@ totals. It can exceed 100 when a session has several events. It cannot
 tell you how many people booked. A campaign and a channel may include
 the same sessions. Keep the two reports separate.
 
-The workspace shows one weekly suggestion in English, Italian, German
-or French. It requires two complete weeks, at least ten in the first
+The workspace shows one weekly suggestion in English, Italian, German,
+French, Spanish or Portuguese. It requires two complete weeks, at least ten in the first
 week and a change of at least 30%. Declines come first, then larger
 relative changes. A planned closure blocks the suggestion. Open it to
 see the matching location, placement or channel. This adds no email,

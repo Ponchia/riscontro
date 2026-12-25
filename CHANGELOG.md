@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Get the weekly summary, its suggestions and the number page in Spanish or
+  Portuguese too. Choose the language under **Settings**.
 - Record AI answers in any language. Before, a question had to be in English,
   Italian or Spanish, and a name directly beside Japanese, Chinese, Korean or Thai
   text was not counted.

@@ -33,7 +33,8 @@ Enter enquiries, bookings, signups, orders or calls once a week under **Home**.
 The comparison over eight weeks appears once you have entered four. **Weekly review**
 and **Trends** appear when you connect a service under **Sources**.
 You can do the same from the weekly email, with one tap.
-Choose English, Italian, German or French for that email under **Settings**.
+Choose English, Italian, German, French, Spanish or Portuguese for that email
+under **Settings**.
 The menu follows it. Other pages stay in English.
 
 ## The weekly email
