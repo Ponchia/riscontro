@@ -34,6 +34,8 @@ test('one localized next check prioritizes declines and ignores incomplete and c
   assert.match(choose('it').tip, /telefono/);
   assert.match(choose('fr').tip, /téléphone/);
   assert.match(choose('de').tip, /Telefonnummer/);
+  assert.match(choose('es').tip, /teléfono/);
+  assert.match(choose('pt').tip, /telefone/);
   assert.equal(choose('en', ['2026-11-23']), undefined);
   signals[1].recentDays = 6;
   assert.equal(choose('en').pick.tag, 'email');

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { accounts, Accounts } from '../src/hosted/accounts.js';
 import { readInvitations } from '../src/hosted/setup.js';
 import { HostedJobs } from '../src/hosted/jobs.js';
-import { adviceText } from '../src/hosted/briefing.js';
+import { adviceText, languages } from '../src/hosted/briefing.js';
 import { HostedService } from '../src/hosted/service.js';
 import { availableSources, supplement } from '../src/hosted/sources.js';
 import { toolsFor } from '../src/hosted/vault.js';
@@ -578,6 +578,8 @@ test('the weekly email carries one result, one suggestion and a link that can do
     ['it', /Richieste · non ancora inserito \(settimana precedente: 3\)[^]*Una cosa da provare: /],
     ['de', /Anfragen · noch nicht eingetragen[^]*Eine Idee für diese Woche: /],
     ['fr', /Demandes · pas encore saisi[^]*Une chose à essayer : /],
+    ['es', /Consultas · sin indicar todavía[^]*Una cosa para probar: /],
+    ['pt', /Consultas · ainda não informado[^]*Uma coisa para testar: /],
   ].entries() as Iterable<[number, [string, RegExp]]>) {
     const at = monday(i + 1);
     const body = await mail(language, at);
@@ -590,10 +592,10 @@ test('the weekly email carries one result, one suggestion and a link that can do
     assert.equal((await open(path, undefined, {}, at)).status, 404);
   }
   const last = mails.at(-1)!.match(/(\/w\/[\w-]{22})\n/)![1]!;
-  assert.equal((await open(last, undefined, {}, monday(3))).status, 200);
-  assert.equal((await open(last, undefined, {}, monday(5.1))).status, 404); // Expired.
+  assert.equal((await open(last, undefined, {}, monday(5))).status, 200);
+  assert.equal((await open(last, undefined, {}, monday(7.1))).status, 404); // Expired.
   stopAll(users, id);
-  assert.equal((await open(last, undefined, {}, monday(3))).status, 404);
+  assert.equal((await open(last, undefined, {}, monday(5))).status, 404);
 });
 test('a pilot notes the days people come back, only when the operator turns it on', async (t) => {
   const quiet = await fixture(t, async () => new Response(feed()));
@@ -663,7 +665,7 @@ test('a pilot notes the days people come back, only when the operator turns it o
   );
 });
 test('every suggestion has a text without titles in each language', () => {
-  for (const language of ['en', 'it', 'de', 'fr'])
+  for (const language of languages)
     for (const key of ['follow', 'pace', 'again', 'gap', 'topic', 'format', 'weekday', 'link', ''])
       for (const empty of [true, false]) {
         const text = adviceText(
@@ -679,8 +681,7 @@ test('every suggestion has a text without titles in each language', () => {
         );
         assert.ok(text.length > 20);
         assert.doesNotMatch(text, /undefined|secret|Invalid|××/);
-        if (['de', 'fr', 'it'].includes(language) && key === 'follow')
-          assert.match(text, /3[.,]4×/);
+        if (language !== 'en' && key === 'follow') assert.match(text, /3[.,]4×/);
       }
 });
 test('a link made for a post is credited with its bookings, in its own workspace only', async (t) => {

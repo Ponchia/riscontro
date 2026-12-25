@@ -76,6 +76,42 @@ const copy = {
     listing: 'Vérifiez le lien de votre fiche vers le site.',
     next: 'Testez le bouton de contact ou d’achat.',
   },
+  es: {
+    subject: 'Tu semana con Riscontro',
+    visits: 'Visitas',
+    account: 'Abre tu espacio o desactiva estos correos en',
+    health: 'Revisión del sitio · errores en la muestra',
+    unknown: 'Revisión incompleta',
+    goals: ['Reservas', 'Consultas', 'Llamadas', 'Pedidos', 'Inscripciones'],
+    window: 'Semanas por período',
+    incomplete: 'Faltan datos o hubo un cierre previsto. Espera a tener dos períodos comparables.',
+    quiet: 'Hay muy pocos resultados para ver una tendencia. Elige un período más largo.',
+    up: 'Más resultados en este período.',
+    down: 'Menos resultados en este período.',
+    steady: 'Los resultados se mantienen estables.',
+    page: 'Prueba el menú en un móvil.',
+    search: 'Revisa el título y la descripción de la página en los resultados de búsqueda.',
+    listing: 'Revisa el enlace a tu sitio en la ficha de tu negocio.',
+    next: 'Prueba el botón principal de contacto o de compra.',
+  },
+  pt: {
+    subject: 'Sua semana com o Riscontro',
+    visits: 'Visitas',
+    account: 'Abra seu espaço ou desative estes e-mails em',
+    health: 'Verificação do site · erros na amostra',
+    unknown: 'Verificação incompleta',
+    goals: ['Reservas', 'Consultas', 'Ligações', 'Pedidos', 'Inscrições'],
+    window: 'Semanas por período',
+    incomplete: 'Faltam dados ou houve um fechamento previsto. Espere dois períodos comparáveis.',
+    quiet: 'Há poucos resultados para ver uma tendência. Escolha um período mais longo.',
+    up: 'Mais resultados neste período.',
+    down: 'Menos resultados neste período.',
+    steady: 'Os resultados estão estáveis.',
+    page: 'Teste o menu em um celular.',
+    search: 'Confira o título e a descrição da página nos resultados de busca.',
+    listing: 'Confira o link para o site no perfil da sua empresa.',
+    next: 'Teste o botão principal de contato ou de compra.',
+  },
 };
 type Facts = { place: string; date: string; times: string; count: number; goal: string };
 /** Texts for creators. They never contain a title, a topic or the name of a link. */
@@ -223,8 +259,80 @@ const creatorCopy = {
     none: 'Rien de nouveau ne ressort cette semaine. Continuez à publier.',
     start: 'Ajoutez les endroits où vous publiez. Vous verrez ce qui marche mieux que d’habitude.',
   },
+  es: {
+    locale: 'es',
+    published: 'Publicaciones',
+    before: 'semana anterior',
+    missing: 'sin indicar todavía',
+    enter: 'Indica el número con un toque:',
+    change: 'Corrige el número o responde a la sugerencia:',
+    suggestion: 'Una cosa para probar',
+    howMany: '¿Cuántos resultados tuviste esa semana? Elige un número.',
+    other: 'Otro número',
+    save: 'Guardar',
+    saved: 'Guardado',
+    done: 'Listo por esta semana. El lunes llega una nueva sugerencia.',
+    didIt: 'Hecho',
+    notForMe: 'No es para mí',
+    open: 'Abrir tu espacio',
+    names: 'En tu espacio, la sección Contenidos indica la publicación o el tema.',
+    follow: (f: Facts) =>
+      `Da continuidad a tu publicación del ${f.date} (${f.place}). Obtuvo ${f.times}× tu resultado habitual.`,
+    pace: (f: Facts) =>
+      `Tu publicación del ${f.date} (${f.place}) ha empezado muy bien. Responde hoy a los comentarios.`,
+    again: (f: Facts) =>
+      `Vuelve a compartir tu publicación del ${f.date} (${f.place}). Obtuvo ${f.times}× tu resultado habitual.`,
+    gap: (f: Facts) => `Publica algo breve esta semana. Tu última publicación es del ${f.date}.`,
+    topic: (f: Facts) =>
+      `Escribe otra vez sobre tu tema más fuerte. Suele obtener ${f.times}× tu resultado habitual.`,
+    format: (f: Facts) =>
+      `Usa otra vez tu formato más fuerte. Suele obtener ${f.times}× tu resultado habitual.`,
+    weekday: (f: Facts) =>
+      `Publica en tu mejor día de la semana. Suele obtener ${f.times}× tu resultado habitual.`,
+    link: (f: Facts) =>
+      `Escribe otra publicación como la del enlace que mejor funcionó. Resultado: ${f.count} ${f.goal}.`,
+    none: 'Esta semana no destaca nada nuevo. Sigue publicando.',
+    start: 'Añade los sitios donde publicas. Verás qué publicaciones van mejor de lo habitual.',
+  },
+  pt: {
+    locale: 'pt-BR',
+    published: 'Publicações',
+    before: 'semana anterior',
+    missing: 'ainda não informado',
+    enter: 'Informe o número com um toque:',
+    change: 'Corrija o número ou responda à sugestão:',
+    suggestion: 'Uma coisa para testar',
+    howMany: 'Quantos resultados você teve nessa semana? Escolha um número.',
+    other: 'Outro número',
+    save: 'Salvar',
+    saved: 'Salvo',
+    done: 'Tudo certo por esta semana. Na segunda-feira chega uma nova sugestão.',
+    didIt: 'Feito',
+    notForMe: 'Não é para mim',
+    open: 'Abrir seu espaço',
+    names: 'No seu espaço, a seção Conteúdos mostra a publicação ou o tema.',
+    follow: (f: Facts) =>
+      `Dê continuidade à sua publicação de ${f.date} (${f.place}). Ela teve ${f.times}× o seu resultado habitual.`,
+    pace: (f: Facts) =>
+      `Sua publicação de ${f.date} (${f.place}) começou muito bem. Responda aos comentários hoje.`,
+    again: (f: Facts) =>
+      `Compartilhe de novo sua publicação de ${f.date} (${f.place}). Ela teve ${f.times}× o seu resultado habitual.`,
+    gap: (f: Facts) => `Publique algo curto esta semana. Sua última publicação é de ${f.date}.`,
+    topic: (f: Facts) =>
+      `Escreva de novo sobre o seu tema mais forte. Ele costuma ter ${f.times}× o seu resultado habitual.`,
+    format: (f: Facts) =>
+      `Use de novo o seu formato mais forte. Ele costuma ter ${f.times}× o seu resultado habitual.`,
+    weekday: (f: Facts) =>
+      `Publique no seu melhor dia da semana. Ele costuma ter ${f.times}× o seu resultado habitual.`,
+    link: (f: Facts) =>
+      `Escreva outra publicação como a do link que mais funcionou. Resultado: ${f.count} ${f.goal}.`,
+    none: 'Nada de novo se destaca esta semana. Continue publicando.',
+    start:
+      'Adicione os lugares onde você publica. Você verá quais publicações vão melhor que o normal.',
+  },
 };
 type Language = keyof typeof creatorCopy;
+export const languages = Object.keys(creatorCopy) as [Language, ...Language[]];
 const spoken = (language: string): Language =>
   Object.hasOwn(creatorCopy, language) ? (language as Language) : 'en';
 const goalName = (language: Language, goal: string) => copy[language].goals[goals.indexOf(goal)]!;
