@@ -132,12 +132,12 @@ const cli = guide(
   'Try the dashboard with synthetic data, then set up a project of your own.',
   `
 <h2>1. Open a sample dashboard</h2>
-<p>Use Node.js 24.15 or newer. In an empty directory, run the pinned public beta. The first run downloads the package and creates local demo files in <code>.pulse/</code>.</p>
+<p>Use Node.js 24.15 or newer. In an empty directory, run the pinned public beta. The first run downloads the package and creates local demo files in <code>.riscontro/</code>.</p>
 ${code(demo)}
 <p>Open the loopback address printed in the terminal and enter the one-session token there. Keep it private. Select <strong>Sense6</strong> to see why different providers report different pageview totals. Press Ctrl+C in the terminal to stop the server.</p>
 <h2>2. Inspect a project from the terminal</h2>
 <p>From the same directory, read the synthetic database. The example uses explicit paths so the command can’t select a production database by default.</p>
-${code(bin + ' brief bronto-ui --days 28 --db .pulse/demo-evidence.db --config .pulse/demo-evidence.config.json')}
+${code(bin + ' brief bronto-ui --days 28 --db .riscontro/demo-evidence.db --config .riscontro/demo-evidence.config.json')}
 <p>Read one finding, then look for missing dates and the source calendar before interpreting a trend. <a href="${base}release-review/">See a worked comparison</a>.</p>
 <h2 id="setup">3. Set up your own project</h2>
 <section id="setup-builder" aria-labelledby="setup" data-install="npm install --save-exact ${release}" hidden>
