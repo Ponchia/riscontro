@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Record AI answers in any language. Before, a question had to be in English,
+  Italian or Spanish, and a name directly beside Japanese, Chinese, Korean or Thai
+  text was not counted.
 - Read how GitHub traffic, npm downloads and Search Console fit together, on a new
   website page for maintainers with the commands to set it up.
 - Collect the activity counts of Illusioni, the new Sense6 experiment.

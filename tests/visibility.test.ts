@@ -163,6 +163,40 @@ test('missing, unrun and error are unknown, and reports separate branded, langua
   );
   assert.ok(report.groups.some((g) => g.language === 'it'));
 });
+test('questions and answers may be in any language, also one without spaces', async () => {
+  const base = await suite();
+  const ask = async (language: string, rawAnswer: string, alias = 'Sense6') => {
+    const s = parseVisibilitySuite({
+      ...base,
+      targets: [{ id: 'sense6', aliases: [alias], urls: ['https://sense6.net/'] }],
+      prompts: [{ ...base.prompts[0]!, language, targetIds: ['sense6'] }],
+    });
+    const data = await visibilityTemplate(s, session);
+    Object.assign(data.runs[0]!, { status: 'completed', rawAnswer });
+    const [group] = (await visibilityReport(s, data)).groups;
+    assert.equal(group!.language, language);
+    return [group!.signals.mention.positive, group!.signals.link.positive];
+  };
+  for (const [language, answer] of [
+    ['ja', 'おすすめはSense6です（https://sense6.net/ja/）。'],
+    ['ja', '無料のＳｅｎｓｅ６を試せます。https://sense6.net/。'],
+    ['zh-Hans', '推荐使用Sense6，网址：https://sense6.net/zh-hans/，免费。'],
+    ['ko', 'Sense6는 무료입니다: https://sense6.net/'],
+    ['th', 'ลองใช้Sense6ได้ที่ https://sense6.net/'],
+    ['ar', 'جرّب Sense6، وهو مجاني: https://sense6.net/'],
+    ['fa', 'با Sense6\u200cهای رایگان: https://sense6.net/'],
+    ['pt-BR', 'Experimente o Sense6: https://sense6.net/pt/'],
+  ] as const)
+    assert.deepEqual(await ask(language, answer), [1, 1], answer);
+  assert.deepEqual(await ask('ja', '人気の色覚実験室です。', '色覚実験室'), [1, 0]);
+  assert.deepEqual(await ask('ru', 'Попробуйте Лаборатория цвета.', 'Лаборатория'), [1, 0]);
+  // A longer word in the same script is another name.
+  for (const answer of ['MySense6', 'Sense6é', 'Sense60', 'Sense6_pro'])
+    assert.deepEqual(await ask('en', answer), [0, 0], answer);
+  assert.deepEqual(await ask('ru', 'Лаборатория', 'Лаборатор'), [0, 0]);
+  for (const language of ['sr-Latn-RS', 'es-419', 'gsw']) await ask(language, 'Sense6');
+  for (const language of ['JA', 'pt-br', 'japanese', '']) await assert.rejects(ask(language, ''));
+});
 test('answer links trim trailing punctuation while preserving the full path', async () => {
   const s = await suite();
   const target = s.targets.find((t) => t.id === 'sense6')!;
