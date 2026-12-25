@@ -10,7 +10,11 @@
 // - `latest` never moves backwards and never moves to a prerelease once a
 //   stable version exists. A stable publish sets `latest` itself.
 // - A prerelease channel tag (next, beta, rc, alpha, canary) that points below
-//   `latest` is removed. No other tag is touched.
+//   `latest` moves to it when `latest` is a version of that channel, such as
+//   `beta` for 0.2.0-beta.8. Otherwise it is removed. No other tag is touched.
+// - npm appears to take a package's README only from a publish that sets
+//   `latest` itself, so the release publishes under `latest` directly and
+//   `publishesAsLatest` first refuses one that would break the rules above.
 //
 // Usage:
 //   node scripts/sync-dist-tags.mjs --package @ponchia/<name> --version <released>
@@ -87,10 +91,24 @@ export function planDistTags({ tags, versions, released }) {
   }
   for (const tag of CHANNEL_TAGS) {
     const version = tags[tag];
-    if (latest && parseVersion(version) && compareVersions(version, latest) < 0)
-      changes.push({ action: 'rm', tag, version });
+    if (!latest || !parseVersion(version) || compareVersions(version, latest) >= 0) continue;
+    changes.push(
+      parseVersion(latest).pre[0] === tag
+        ? { action: 'add', tag, version: latest }
+        : { action: 'rm', tag, version },
+    );
   }
   return changes;
+}
+
+/** Refuses a release that must not become `latest`. */
+export function publishesAsLatest({ versions, released }) {
+  const others = versions.filter((version) => parseVersion(version));
+  if (isPrerelease(released) && others.some((version) => !isPrerelease(version)))
+    throw Error(`A stable version exists, so ${released} must not become latest`);
+  const newer = others.find((version) => compareVersions(version, released) >= 0);
+  if (newer) throw Error(`${newer} is already published, so latest would not move forwards`);
+  return true;
 }
 
 function parseArgs(argv) {

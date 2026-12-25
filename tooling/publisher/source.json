@@ -194,8 +194,8 @@
     "purpose": "npm-11.21.1-publisher-tar-8",
     "commands": ["--version", "pack", "publish"],
     "files": {
-      "archive-compat.cjs": "ecc7c476ac3a42874fd3af33ffae3aba78aef84bf0216faf8d95c1763da5aae2",
-      "archive-compat.test.cjs": "ab85b73d308c7cb1aa9c5769201529c26e837a89a2a461a0f6c35e3d2c8604bb",
+      "archive-compat.cjs": "fd8af369bc427887cc08a5527540a677c213b0d23b36c9c7a2ae80aba052d305",
+      "archive-compat.test.cjs": "f9092483e1b29379b7eaa19b86a5f04a2763f5767abd95b963542da7847b57d2",
       "publisher-cli.cjs": "37275503402308ec1ae7d84ffd79f0f77de73ca4a4b0017a78da2a817b6309b9"
     }
   }

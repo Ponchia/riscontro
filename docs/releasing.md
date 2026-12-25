@@ -7,9 +7,9 @@ Lifecycle: current
 The GitHub repository is public and MIT-licensed as a **source preview**. Public
 source, npm distribution and a hosted analytics deployment are three independent
 decisions. The maintainer decided npm distribution on 30 October 2026: betas only,
-as `@ponchia/riscontro` under the `beta` dist-tag, through the reviewed release
-workflow below. Since 6 November 2026 the workflow also owns the dist-tags,
-including `latest` (see [dist-tags](#dist-tags)); nobody moves them by hand.
+as `@ponchia/riscontro`, through the reviewed release workflow below. The workflow
+publishes a beta as `latest` and owns the other dist-tags (see
+[dist-tags](#dist-tags)); nobody moves them by hand.
 
 Collected analytics, credentials, backup archives and local deployment settings
 are never public release material. The checked-in Worker configuration disables
@@ -207,7 +207,8 @@ A tag `v<version>-beta.<n>` on reviewed main, matching `package.json`, starts
 
 1. `verify` reruns the complete CI unchanged, including its read-only audit of
    the source-locked npm publisher (which also runs on every push and pull request).
-2. `preflight` refuses an unbootstrapped package or an existing version, builds
+2. `preflight` refuses an unbootstrapped package, an existing version and a
+   version that must not become [`latest`](#dist-tags), builds
    with lifecycle scripts disabled, runs `package:check` and `publication:check`,
    packs one archive, checks its identity and contents, and records its SHA-256.
 3. `publish-npm` runs in the protected `npm-publish` environment. It checks out
@@ -216,7 +217,7 @@ A tag `v<version>-beta.<n>` on reviewed main, matching `package.json`, starts
 4. `verify-registry` (read-only) waits up to 20 minutes for both the version
    metadata and the downloadable archive. [npm's publication scan](https://github.blog/changelog/2026-07-28-npm-publish-time-malware-scanning-and-dual-use-metadata/)
    can delay either read. The job compares the registry's integrity and bytes
-   with the archive and checks the `beta` tag and provenance. If propagation
+   with the archive and checks the `latest` tag and provenance. If propagation
    takes longer, rerun only this job. Never publish a version twice.
 5. `sync-dist-tags` runs in the `npm-publish` environment after its own
    approval and applies the [dist-tag policy](#dist-tags). It never publishes.
@@ -241,7 +242,7 @@ Tar 8 uses different stream APIs. A separately hash-pinned `publisher-cli.cjs`
 entry point beside the upstream source adapts only the pinned npm/pacote archive
 calls: bounded creation, synchronous listing and validated extraction. It admits
 `--version`, packing the current directory and publishing one local `.tgz`, with
-scripts disabled and explicit public beta registry options. It does not claim
+scripts disabled and explicit public registry options. It does not claim
 compatibility for installation, execution, workspaces or arbitrary tar APIs.
 The original audited CLI remains the entry point for account login and the
 existing dist-tag workflow; neither operation loads the archive adapter.
@@ -286,8 +287,15 @@ separate from package publication.
 
 ### Dist-tags
 
-The maintainer decided on 6 November 2026 that the release workflow owns the
-dist-tags. After `verify-registry`, the `sync-dist-tags` job runs
+npm appears to take a package's README and description only from a publish that sets
+`latest` itself. It does not document this, but four Ponchia packages fit it. Up to
+beta.7 the workflow published under `beta` and moved `latest` later, and the
+registry held no README. On 25 December 2026 the maintainer decided to publish a
+beta as `latest` directly. The price: people can install a version while
+`verify-registry` still checks it.
+
+The release workflow owns the dist-tags. After `verify-registry`, the
+`sync-dist-tags` job runs
 `scripts/sync-dist-tags.mjs` with the same audited publisher, authenticated by
 the trusted publisher's **Allow npm dist-tag** permission. It applies one policy:
 
@@ -296,7 +304,12 @@ the trusted publisher's **Allow npm dist-tag** permission. It applies one policy
 - `latest` never moves backwards, and never to a prerelease once a stable
   version exists.
 - A prerelease channel tag (`next`, `beta`, `rc`, `alpha`, `canary`) that points
-  below `latest` is removed. Other tags are never touched.
+  below `latest` moves to it when `latest` is a version of that channel, so `beta`
+  follows the newest beta. Otherwise it is removed. Other tags are never touched.
+
+Before the publish, `preflight` applies the same policy with `publishesAsLatest`. It
+refuses a beta once a stable version exists, and any version that is not newer than
+all published ones.
 
 The job refuses a registry read that does not yet include the released version
 and confirms the resulting tags before it succeeds. Rerun it alone to reapply the
@@ -376,7 +389,7 @@ NPM_ACCOUNT_CLI="$PUBLISHER/npm/source/bin/npm-cli.js"
 export npm_config_userconfig="$PUBLISHER/npmrc"
 node "$NPM_ACCOUNT_CLI" login --auth-type=web --registry=https://registry.npmjs.org
 node "$NPM_ACCOUNT_CLI" whoami --registry=https://registry.npmjs.org
-node "$NPM_CLI" publish "$TARBALL" --ignore-scripts --access public --tag beta \
+node "$NPM_CLI" publish "$TARBALL" --ignore-scripts --access public --tag latest \
   --provenance=false --registry https://registry.npmjs.org
 node "$NPM_ACCOUNT_CLI" logout --registry=https://registry.npmjs.org
 rm -rf "$PUBLISHER"

@@ -135,7 +135,7 @@ test('real pinned npm packs a package and dry-runs publishing that exact archive
           '--access',
           'public',
           '--tag',
-          'beta',
+          'latest',
           '--registry',
           'https://registry.npmjs.org',
         ],
@@ -196,7 +196,7 @@ test('the entry point admits only reviewed operations and refuses alternate scri
       './package.tgz',
       '--ignore-scripts',
       '--tag',
-      'beta',
+      'latest',
       '--access',
       'public',
       '--registry',
@@ -214,7 +214,7 @@ test('the entry point admits only reviewed operations and refuses alternate scri
     ['publish', 'https://evil.invalid/package.tgz', '--ignore-scripts'],
     ['publish', './one.tgz', './two.tgz', '--ignore-scripts'],
     ['publish', './one.tgz', '--ignore-scripts', '--registry', 'https://evil.invalid'],
-    ['publish', './one.tgz', '--ignore-scripts', '--tag', 'latest'],
+    ['publish', './one.tgz', '--ignore-scripts', '--tag', 'beta'],
   ])
     assert.throws(() => admitArguments(args));
   assert.throws(() => tar.t({ onentry() {}, strict: false }));
