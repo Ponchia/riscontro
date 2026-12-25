@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Correct the folder in the command-line guide on the website. Its second command
+  failed, because the demo has written to `.riscontro/` since beta.7.
+
 ## 0.2.0-beta.8 — Count what your posts bring in, from more services
 
 Of the new services, Tally and Open Collective were tested with real data. Stripe

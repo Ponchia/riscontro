@@ -88,7 +88,7 @@ one commit.
    commit carries only the CHANGELOG section:
 
    ```sh
-   v=0.2.0-beta.7
+   v=0.2.0-beta.8
    gh pr create --base main --head dev --title "Riscontro $v" --body-file notes.md
    gh pr merge <number> --squash --subject "Riscontro $v" --body-file notes.md
    ```
