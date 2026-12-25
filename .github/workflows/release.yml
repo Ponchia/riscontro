@@ -226,7 +226,8 @@ jobs:
           test "$(sha256sum "$RUNNER_TEMP/checked-package/$TARBALL" | cut -d' ' -f1)" = "$SHA256"
           mkdir -p "$RUNNER_TEMP/registry"
           cd "$RUNNER_TEMP/registry"
-          # npm can expose the version before the archive finishes scanning.
+          # npm can expose the version before the archive finishes scanning, and
+          # `pack` can report ETARGET just after `view` found the version.
           # Share a 20-minute deadline across both reads. Never retry a write.
           deadline=$((SECONDS + 1200))
           while true; do
@@ -234,7 +235,7 @@ jobs:
                npm pack "@ponchia/riscontro@$VERSION" --ignore-scripts --prefer-online --fetch-retries=0 --fetch-timeout=20000 --registry https://registry.npmjs.org >/dev/null 2>read.log; then
               break
             fi
-            if ! grep -Eq 'code (E404|E429|E5[0-9]{2}|ETIMEDOUT|ECONNRESET|EAI_AGAIN|FETCH_ERROR)\b' read.log; then
+            if ! grep -Eq 'code (E404|ETARGET|E429|E5[0-9]{2}|ETIMEDOUT|ECONNRESET|EAI_AGAIN|FETCH_ERROR)\b' read.log; then
               cat read.log >&2
               exit 1
             fi

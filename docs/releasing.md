@@ -290,12 +290,12 @@ separate from package publication.
 
 ### Dist-tags
 
-npm appears to take a package's README and description only from a publish that sets
-`latest` itself. It does not document this, but four Ponchia packages fit it. Up to
-beta.7 the workflow published under `beta` and moved `latest` later, and the
-registry held no README. On 25 December 2026 the maintainer decided to publish a
-beta as `latest` directly. The price: people can install a version while
-`verify-registry` still checks it.
+npm takes a package's README and description only from a publish that sets `latest`
+itself. It does not document this. Up to beta.7 the workflow published under `beta`
+and moved `latest` later, and the registry held no README. Beta.8 was published as
+`latest`, and the README appeared with it. The maintainer decided this on
+25 December 2026. The price: people can install a version while `verify-registry`
+still checks it.
 
 The release workflow owns the dist-tags. After `verify-registry`, the
 `sync-dist-tags` job runs

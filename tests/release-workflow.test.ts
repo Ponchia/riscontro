@@ -165,15 +165,17 @@ test('registry verification retries missing metadata and archive but fails on in
         timeout: 5000,
       },
     );
-  const delayed = run('E404');
-  assert.equal(delayed.status, 0, delayed.stderr);
-  assert.deepEqual(delayed.stdout.match(/^(view|pack)$/gm), [
-    'view',
-    'view',
-    'pack',
-    'view',
-    'pack',
-  ]);
+  for (const failure of ['E404', 'ETARGET']) {
+    const delayed = run(failure);
+    assert.equal(delayed.status, 0, delayed.stderr);
+    assert.deepEqual(delayed.stdout.match(/^(view|pack)$/gm), [
+      'view',
+      'view',
+      'pack',
+      'view',
+      'pack',
+    ]);
+  }
   const invalid = run('EINTEGRITY');
   assert.equal(invalid.status, 1);
   assert.match(invalid.stderr, /EINTEGRITY/);
