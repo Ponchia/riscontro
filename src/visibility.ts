@@ -4,6 +4,11 @@ import { RiscontroError } from './errors.js';
 
 const id = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const label = z.string().trim().min(1).max(200);
+/** A BCP 47 tag in its usual case, so that one language never splits into two groups. */
+const language = z
+  .string()
+  .regex(/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-(?:[A-Z]{2}|[0-9]{3}))?$/)
+  .describe('Any language, as a tag such as en, ja, pt-BR or zh-Hans');
 const url = z
   .string()
   .max(2048)
@@ -34,7 +39,7 @@ export const visibilitySuiteSchema = z
           .object({
             id,
             kind: z.enum(['unbranded', 'branded']),
-            language: z.enum(['en', 'it', 'es']),
+            language,
             text: z.string().min(1).max(10000),
             targetIds: z.array(id).min(1).max(20),
           })
@@ -62,7 +67,7 @@ const runSchema = z
     sessionId: id,
     promptId: id,
     promptHash: z.string().regex(/^[a-f0-9]{64}$/),
-    language: z.enum(['en', 'it', 'es']),
+    language,
     repeat: z.number().int().min(1).max(10),
     status: z.enum(['completed', 'unrun', 'error']),
     rawAnswer: z.string().max(200000).nullable(),
@@ -158,14 +163,27 @@ export function targetUrlMatches(candidate: string, target: string): boolean {
     return false;
   }
 }
+// Japanese, Chinese, Thai and others put no space around a name, and Korean
+// attaches particles to it. So a Latin name ends where another script begins, and
+// a neighbouring letter of an unspaced script never hides a name.
+const latinWord = '[\\p{Script=Latin}\\p{N}_[\\p{M}&&\\p{Script=Inherited}]]';
+const unspaced = ['Han', 'Hira', 'Kana', 'Hang', 'Thai', 'Laoo', 'Khmr', 'Mymr']
+  .map((script) => `\\p{Script_Extensions=${script}}`)
+  .join('');
+const anyWord = `[[\\p{L}\\p{M}\\p{N}_]--[${unspaced}]]`;
 function mentions(answer: string, aliases: string[]): boolean {
+  const text = answer.normalize('NFKC');
   return aliases.some((alias) => {
-    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return new RegExp(`(?<![\\p{L}\\p{N}_])${escaped}(?![\\p{L}\\p{N}_])`, 'iu').test(answer);
+    const name = alias.normalize('NFKC');
+    const word = /^[\p{Script=Latin}\P{L}]+$/u.test(name) ? latinWord : anyWord;
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<!${word})${escaped}(?!${word})`, 'iv').test(text);
   });
 }
+// Full-width punctuation such as 。 and ） ends an address too.
+const address = new RegExp('https?://[^\\s<>"\'`\\]\\)\\}[\\p{P}--\\p{ASCII}]]+', 'gv');
 function links(answer: string): string[] {
-  return [...answer.matchAll(/https?:\/\/[^\s<>"'`\])}]+/g)].map(([link]) => {
+  return [...answer.matchAll(address)].map(([link]) => {
     let end = link.length;
     while (end > 0 && '.,;:!?'.includes(link[end - 1]!)) end--;
     return link.slice(0, end);
@@ -186,7 +204,7 @@ function signals(
   const answer = run.rawAnswer!;
   const matches = (candidate: string) => target.urls.some((t) => targetUrlMatches(candidate, t));
   const review = run.reviews.find((r) => r.targetId === target.id);
-  const visibleText = answer.replace(/https?:\/\/[^\s<>"'`\])}]+/g, '');
+  const visibleText = answer.replace(address, ' ');
   return {
     mention: mentions(visibleText, target.aliases),
     link: links(answer).some(matches),

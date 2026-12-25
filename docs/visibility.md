@@ -14,6 +14,7 @@ Package discovery prompts also score the portfolio target, so citations and
 links to both requested websites remain measurable. English is primary, with
 selected Italian and Spanish cases. Suite version `1.1.0` defines a curated
 sample, not a market-share estimate or a measure of overall market visibility.
+Your own suite can use [any language](#questions-in-other-languages).
 
 ## Prepare a session
 
@@ -40,6 +41,16 @@ format. Runtime validation also checks references, hashes and contradictory
 evidence. Do not change the prompt text, language, classification or target IDs
 after a run: its SHA-256 hash must match. Use a new suite version for revisions
 and retain the old suite alongside historical results.
+
+## Questions in other languages
+
+Set `language` to the tag of the language you ask in, such as `ja`, `pt-BR` or
+`zh-Hans`. Write it in this usual form, because `pt-br` is refused: two spellings
+would split one language into two groups.
+
+Names are found in text without spaces too, such as Japanese or Thai, and next to
+a Korean particle. If people write your name in another script, add that spelling
+to `aliases`.
 
 ## Capture and review evidence
 
