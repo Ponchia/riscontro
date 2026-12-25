@@ -1,6 +1,6 @@
 {
   "name": "@ponchia/riscontro",
-  "version": "0.2.0-beta.7",
+  "version": "0.2.0-beta.8",
   "description": "See which posts bring in clients, and what changed around a release. A local analytics CLI, SQLite dashboard and read-only MCP server.",
   "mcpName": "io.github.Ponchia/riscontro",
   "homepage": "https://docs.zeno.observer/riscontro/",

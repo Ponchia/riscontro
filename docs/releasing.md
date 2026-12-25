@@ -77,9 +77,12 @@ one commit.
 
 ### Release a version
 
-1. On `dev`, update `package.json`, the lockfile, `server.json` and the
-   CHANGELOG together through a normal pull request.
-2. Open the release pull request and merge it with a squash. Give the commit
+1. On `dev`, update `package.json`, the lockfile, `server.json`, the CHANGELOG
+   and "New in" in the README together through a normal pull request.
+2. Open the release pull request and merge it with a squash. When `main` holds a
+   commit that `dev` lacks, the two can conflict. Open the pull request from a
+   branch of `dev` that merges `main`, and check that `git diff` shows no
+   difference between that branch and `dev`. Give the squash commit
    its subject and body explicitly. The repository's default squash message
    lists every squashed commit, which `dev` needs (see below), but a release
    commit carries only the CHANGELOG section:
@@ -332,8 +335,9 @@ tag to bootstrap a different package.
 
 The [public website](https://docs.zeno.observer/riscontro/) pins the last
 verified public release in `site/published.json`. Update that pin and the npm
-install examples in the README, quickstart and agent guide **after**
-checking both registries. A source version bump alone must never advertise
+install examples in the quickstart and agent guide **after** checking both
+registries. The README names no version, because npm shows it on the page of the
+release that contains it. A source version bump alone must never advertise
 an unavailable package. Run `npm run build && npm run site:check` to generate
 and check the static artifact. Serve `artifacts/` locally and visit
 `/riscontro/`. The public build uses only in-memory synthetic data.
